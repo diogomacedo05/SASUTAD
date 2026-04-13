@@ -8,6 +8,7 @@ export function buildWorld(scene) {
     // Grupo master para o mundo estático
     const worldGroup = new THREE.Group();
     worldGroup.name = "WorldArchitecture";
+    const colliders = [];
 
     // ----------------------------------------------------
     // MATERIAIS BÁSICOS (Placeholders temporários para a T2)
@@ -25,6 +26,12 @@ export function buildWorld(scene) {
         mesh.receiveShadow = true;
         mesh.castShadow = true;
         return mesh;
+    }
+
+    function addWall(w, h, d, x, y, z, material) {
+        const wall = createWall(w, h, d, x, y, z, material);
+        worldGroup.add(wall);
+        colliders.push(wall);
     }
 
     function createFloor(w, d, x, y, z, material) {
@@ -60,16 +67,16 @@ export function buildWorld(scene) {
 
     // Paredes Sala 1
     // Parede Traseira
-    worldGroup.add(createWall(room1W, roomHeight, 1, room1X, roomHeight/2, room1Z - room1D/2, matWall));
+    addWall(room1W, roomHeight, 1, room1X, roomHeight/2, room1Z - room1D/2, matWall);
     // Parede Esquerda
-    worldGroup.add(createWall(1, roomHeight, room1D, room1X - room1W/2, roomHeight/2, room1Z, matWall));
+    addWall(1, roomHeight, room1D, room1X - room1W/2, roomHeight/2, room1Z, matWall);
     // Parede Direita
-    worldGroup.add(createWall(1, roomHeight, room1D, room1X + room1W/2, roomHeight/2, room1Z, matWall));
+    addWall(1, roomHeight, room1D, room1X + room1W/2, roomHeight/2, room1Z, matWall);
     // Parede Frontal (com uma abertura no meio para o corredor)
     // Parte esquerda da parede frontal
-    worldGroup.add(createWall(room1W/2 - 2, roomHeight, 1, room1X - (room1W/4 + 1), roomHeight/2, room1Z + room1D/2, matWall));
+    addWall(room1W/2 - 2, roomHeight, 1, room1X - (room1W/4 + 1), roomHeight/2, room1Z + room1D/2, matWall);
     // Parte direita da parede frontal
-    worldGroup.add(createWall(room1W/2 - 2, roomHeight, 1, room1X + (room1W/4 + 1), roomHeight/2, room1Z + room1D/2, matWall));
+    addWall(room1W/2 - 2, roomHeight, 1, room1X + (room1W/4 + 1), roomHeight/2, room1Z + room1D/2, matWall);
 
 
     // ----------------------------------------------------
@@ -84,9 +91,9 @@ export function buildWorld(scene) {
     worldGroup.add(createCeiling(corridorW, corridorD, corridorX, roomHeight, corridorZ, matCeiling));
 
     // Parede Esquerda do Corredor
-    worldGroup.add(createWall(1, roomHeight, corridorD, corridorX - corridorW/2, roomHeight/2, corridorZ, matCorridorWall));
+    addWall(1, roomHeight, corridorD, corridorX - corridorW/2, roomHeight/2, corridorZ, matCorridorWall);
     // Parede Direita do Corredor
-    worldGroup.add(createWall(1, roomHeight, corridorD, corridorX + corridorW/2, roomHeight/2, corridorZ, matCorridorWall));
+    addWall(1, roomHeight, corridorD, corridorX + corridorW/2, roomHeight/2, corridorZ, matCorridorWall);
 
 
     // ----------------------------------------------------
@@ -101,15 +108,15 @@ export function buildWorld(scene) {
     worldGroup.add(createCeiling(room2W, room2D, room2X, roomHeight, room2Z, matCeiling));
 
     // Parede Frontal (Fim da Sala 2)
-    worldGroup.add(createWall(room2W, roomHeight, 1, room2X, roomHeight/2, room2Z + room2D/2, matWall));
+    addWall(room2W, roomHeight, 1, room2X, roomHeight/2, room2Z + room2D/2, matWall);
     // Parede Esquerda
-    worldGroup.add(createWall(1, roomHeight, room2D, room2X - room2W/2, roomHeight/2, room2Z, matWall));
+    addWall(1, roomHeight, room2D, room2X - room2W/2, roomHeight/2, room2Z, matWall);
     // Parede Direita
-    worldGroup.add(createWall(1, roomHeight, room2D, room2X + room2W/2, roomHeight/2, room2Z, matWall));
+    addWall(1, roomHeight, room2D, room2X + room2W/2, roomHeight/2, room2Z, matWall);
     
     // Parede Traseira da Sala 2 (com abertura para o corredor de trás)
-    worldGroup.add(createWall((room2W - corridorW)/2, roomHeight, 1, room2X - corridorW/2 - (room2W - corridorW)/4, roomHeight/2, room2Z - room2D/2, matWall));
-    worldGroup.add(createWall((room2W - corridorW)/2, roomHeight, 1, room2X + corridorW/2 + (room2W - corridorW)/4, roomHeight/2, room2Z - room2D/2, matWall));
+    addWall((room2W - corridorW)/2, roomHeight, 1, room2X - corridorW/2 - (room2W - corridorW)/4, roomHeight/2, room2Z - room2D/2, matWall);
+    addWall((room2W - corridorW)/2, roomHeight, 1, room2X + corridorW/2 + (room2W - corridorW)/4, roomHeight/2, room2Z - room2D/2, matWall);
 
 
     // ----------------------------------------------------
@@ -132,11 +139,12 @@ export function buildWorld(scene) {
     const pillar1 = new THREE.Mesh(pillarGeo, matPillar);
     pillar1.position.set(room2X, roomHeight/2, room2Z);
     worldGroup.add(pillar1);
+    colliders.push(pillar1);
 
 
     // Adicionar tudo à cena
     scene.add(worldGroup);
 
-    // Retorna todos os objetos interativos para caso queiramos animá-los no update tick
-    return [item1]; 
+    // Retorna objetos animados + colliders para colisão Box3 com sliding
+    return { objetosAnimados: [item1], colliders };
 }

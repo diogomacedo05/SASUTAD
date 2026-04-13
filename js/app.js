@@ -24,7 +24,23 @@ document.body.appendChild(renderer.domElement);
 // 2. CONSTRUÇÃO DO MUNDO (Tarefa T2)
 // -------------------------------------------------------------------
 // Invoca o construtor do mundo primitivo (paredes, chãos)
-const objetosAnimados = buildWorld(cena);
+const { objetosAnimados, colliders } = buildWorld(cena);
+const colliderBoxes = colliders.map((mesh) => new THREE.Box3().setFromObject(mesh));
+const jogadorRaio = 0.3;
+const eixoY = new THREE.Vector3(0, 1, 0);
+const jogadorSphere = new THREE.Sphere(new THREE.Vector3(), jogadorRaio);
+
+function colideComMundo(x, z) {
+    jogadorSphere.center.set(x, 1.5, z);
+
+    for (const box of colliderBoxes) {
+        if (box.intersectsSphere(jogadorSphere)) {
+            return true;
+        }
+    }
+
+    return false;
+}
 
 // -------------------------------------------------------------------
 // 3. LUZES (Para conseguir visualizar a Geometria na T2)
@@ -109,11 +125,31 @@ function loop() {
 
     // Atualizar Movimento FPS
     if (controls.isLocked === true) {
-        if (estadoTeclas.w) controls.moveForward(velocidadeMovimento * delta);
-        if (estadoTeclas.s) controls.moveForward(-velocidadeMovimento * delta);
-        if (estadoTeclas.a) controls.moveRight(-velocidadeMovimento * delta);
-        if (estadoTeclas.d) controls.moveRight(velocidadeMovimento * delta);
-        
+        const moveStep = velocidadeMovimento * delta;
+        const frente = new THREE.Vector3();
+        camara.getWorldDirection(frente);
+        frente.y = 0;
+        frente.normalize();
+
+        const direita = new THREE.Vector3().crossVectors(frente, eixoY).normalize();
+        const movimento = new THREE.Vector3();
+
+        if (estadoTeclas.w) movimento.addScaledVector(frente, moveStep);
+        if (estadoTeclas.s) movimento.addScaledVector(frente, -moveStep);
+        if (estadoTeclas.a) movimento.addScaledVector(direita, -moveStep);
+        if (estadoTeclas.d) movimento.addScaledVector(direita, moveStep);
+
+        // Sliding por eixo: tenta X e Z separadamente para deslizar em paredes
+        const novoX = camara.position.x + movimento.x;
+        if (!colideComMundo(novoX, camara.position.z)) {
+            camara.position.x = novoX;
+        }
+
+        const novoZ = camara.position.z + movimento.z;
+        if (!colideComMundo(camara.position.x, novoZ)) {
+            camara.position.z = novoZ;
+        }
+
         // Manter a câmara à altura fixa de uma pessoa (y=3)
         camara.position.y = 3;
     }
