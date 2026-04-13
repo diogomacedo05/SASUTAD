@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { PointerLockControls } from 'PointerLockControls';
 import { buildWorld } from './world.js';
 
 // -------------------------------------------------------------------
@@ -60,7 +59,24 @@ cena.add(luzCorredor);
 // -------------------------------------------------------------------
 // 4. CONTROLOS DO JOGADOR (PointerLockControls adaptado do Tut 6)
 // -------------------------------------------------------------------
-const controls = new PointerLockControls(camara, renderer.domElement);
+let isLocked = false;
+
+const mouseLook = {
+    sensitivity: 0.002,
+    maxDelta: 320,
+    smoothFactor: 65,
+    pitchLimit: Math.PI / 2 - 0.05,
+    yaw: 0,
+    pitch: 0,
+    targetYaw: 0,
+    targetPitch: 0,
+};
+
+camara.rotation.order = 'YXZ';
+mouseLook.yaw = camara.rotation.y;
+mouseLook.pitch = camara.rotation.x;
+mouseLook.targetYaw = mouseLook.yaw;
+mouseLook.targetPitch = mouseLook.pitch;
 
 const divInstrucoes = document.createElement('div');
 divInstrucoes.style.position = 'absolute';
@@ -73,14 +89,30 @@ divInstrucoes.style.fontSize = '24px';
 divInstrucoes.innerHTML = 'Clica para jogar (W,A,S,D para mover)';
 document.body.appendChild(divInstrucoes);
 
-controls.addEventListener('lock', () => {
-    divInstrucoes.style.display = 'none';
+document.addEventListener('pointerlockchange', () => {
+    isLocked = document.pointerLockElement === renderer.domElement;
+    divInstrucoes.style.display = isLocked ? 'none' : 'block';
 });
-controls.addEventListener('unlock', () => {
-    divInstrucoes.style.display = 'block';
-});
+
+document.addEventListener('mousemove', (e) => {
+    if (!isLocked) {
+        return;
+    }
+
+    const dx = THREE.MathUtils.clamp(e.movementX, -mouseLook.maxDelta, mouseLook.maxDelta);
+    const dy = THREE.MathUtils.clamp(e.movementY, -mouseLook.maxDelta, mouseLook.maxDelta);
+
+    mouseLook.targetYaw -= dx * mouseLook.sensitivity;
+    mouseLook.targetPitch -= dy * mouseLook.sensitivity;
+    mouseLook.targetPitch = THREE.MathUtils.clamp(
+        mouseLook.targetPitch,
+        -mouseLook.pitchLimit,
+        mouseLook.pitchLimit
+    );
+}, false);
+
 document.addEventListener('click', () => {
-    controls.lock();
+    renderer.domElement.requestPointerLock();
 }, false);
 
 
@@ -121,10 +153,16 @@ function onWindowResize() {
 function loop() {
     requestAnimationFrame(loop);
 
-    const delta = relogio.getDelta();
+    const delta = Math.min(relogio.getDelta(), 0.05);
+
+    const alpha = 1 - Math.exp(-mouseLook.smoothFactor * delta);
+    mouseLook.yaw = THREE.MathUtils.lerp(mouseLook.yaw, mouseLook.targetYaw, alpha);
+    mouseLook.pitch = THREE.MathUtils.lerp(mouseLook.pitch, mouseLook.targetPitch, alpha);
+    camara.rotation.y = mouseLook.yaw;
+    camara.rotation.x = mouseLook.pitch;
 
     // Atualizar Movimento FPS
-    if (controls.isLocked === true) {
+    if (isLocked === true) {
         const moveStep = velocidadeMovimento * delta;
         const frente = new THREE.Vector3();
         camara.getWorldDirection(frente);
