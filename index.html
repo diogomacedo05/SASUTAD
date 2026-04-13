@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <title>SASUTAD - Shadow Anomaly</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden; /* Prevent scrolling */
+            background-color: #000;
+        }
+    </style>
+</head>
+<body>
+    <!-- Import map para carregar a biblioteca Three.js do unpkg tal como no Tutorial 6 -->
+    <script async src="https://unpkg.com/es-module-shims@2.0.10/dist/es-module-shims.js"></script>
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.173.0/build/three.module.js",
+            "PointerLockControls": "https://unpkg.com/three@0.173.0/examples/jsm/controls/PointerLockControls.js"
+        }
+    }
+    </script>
+    
+    <!-- Script principal da nossa aplicação (com type=module) -->
+    <script type="module" src="./js/app.js"></script> 
+</body>
+</html>
