@@ -28,6 +28,8 @@ const colliderBoxes = colliders.map((mesh) => new THREE.Box3().setFromObject(mes
 const jogadorRaio = 0.3;
 const eixoY = new THREE.Vector3(0, 1, 0);
 const jogadorSphere = new THREE.Sphere(new THREE.Vector3(), jogadorRaio);
+const pontoMaisProximo = new THREE.Vector3();
+const vetorSeparacao = new THREE.Vector3();
 
 function colideComMundo(x, z) {
     jogadorSphere.center.set(x, 1.5, z);
@@ -39,6 +41,56 @@ function colideComMundo(x, z) {
     }
 
     return false;
+}
+
+function resolverColisoes(posicao) {
+    const alturaCentro = 1.5;
+    const maxIter = 3;
+
+    for (let iter = 0; iter < maxIter; iter++) {
+        let houveCorrecao = false;
+        jogadorSphere.center.set(posicao.x, alturaCentro, posicao.z);
+
+        for (const box of colliderBoxes) {
+            box.clampPoint(jogadorSphere.center, pontoMaisProximo);
+            vetorSeparacao.subVectors(jogadorSphere.center, pontoMaisProximo);
+
+            const distSq = vetorSeparacao.lengthSq();
+            const raioSq = jogadorRaio * jogadorRaio;
+
+            if (distSq >= raioSq) {
+                continue;
+            }
+
+            if (distSq > 1e-8) {
+                const dist = Math.sqrt(distSq);
+                const push = (jogadorRaio - dist) / dist;
+                posicao.x += vetorSeparacao.x * push;
+                posicao.z += vetorSeparacao.z * push;
+            } else {
+                const left = Math.abs(jogadorSphere.center.x - box.min.x);
+                const right = Math.abs(box.max.x - jogadorSphere.center.x);
+                const back = Math.abs(jogadorSphere.center.z - box.min.z);
+                const front = Math.abs(box.max.z - jogadorSphere.center.z);
+
+                const minX = Math.min(left, right);
+                const minZ = Math.min(back, front);
+
+                if (minX < minZ) {
+                    posicao.x += left < right ? -(jogadorRaio + left) : (jogadorRaio + right);
+                } else {
+                    posicao.z += back < front ? -(jogadorRaio + back) : (jogadorRaio + front);
+                }
+            }
+
+            houveCorrecao = true;
+            jogadorSphere.center.set(posicao.x, alturaCentro, posicao.z);
+        }
+
+        if (!houveCorrecao) {
+            break;
+        }
+    }
 }
 
 // -------------------------------------------------------------------
@@ -71,6 +123,31 @@ const mouseLook = {
     targetYaw: 0,
     targetPitch: 0,
 };
+
+const debugHUD = document.createElement('div');
+debugHUD.style.position = 'absolute';
+debugHUD.style.left = '12px';
+debugHUD.style.top = '12px';
+debugHUD.style.padding = '10px 12px';
+debugHUD.style.background = 'rgba(0, 0, 0, 0.65)';
+debugHUD.style.border = '1px solid rgba(255, 255, 255, 0.25)';
+debugHUD.style.color = '#9CFF8A';
+debugHUD.style.fontFamily = 'Courier New';
+debugHUD.style.fontSize = '13px';
+debugHUD.style.lineHeight = '1.35';
+debugHUD.style.whiteSpace = 'pre';
+debugHUD.style.pointerEvents = 'none';
+debugHUD.style.zIndex = '10';
+debugHUD.style.display = 'none';
+document.body.appendChild(debugHUD);
+
+const debugInfo = {
+    enabled: false,
+    fpsSuavizado: 60,
+    updateAccum: 0,
+};
+
+const posicaoAnteriorFrame = new THREE.Vector3().copy(camara.position);
 
 camara.rotation.order = 'YXZ';
 mouseLook.yaw = camara.rotation.y;
@@ -119,7 +196,32 @@ document.addEventListener('click', () => {
 // Estado das teclas
 const estadoTeclas = { w: false, a: false, s: false, d: false };
 
+const alturaChao = 3;
+const gravidade = 24;
+const impulsoSalto = 9;
+let velocidadeVertical = 0;
+let estaNoChao = true;
+
 document.addEventListener('keydown', (e) => {
+    if (e.code === 'F8') {
+        e.preventDefault();
+        if (e.repeat) {
+            return;
+        }
+
+        debugInfo.enabled = !debugInfo.enabled;
+        debugHUD.style.display = debugInfo.enabled ? 'block' : 'none';
+        return;
+    }
+
+    if (e.code === 'Space') {
+        e.preventDefault();
+        if (!e.repeat && estaNoChao) {
+            velocidadeVertical = impulsoSalto;
+            estaNoChao = false;
+        }
+    }
+
     switch(e.code) {
         case 'KeyW': estadoTeclas.w = true; break;
         case 'KeyS': estadoTeclas.s = true; break;
@@ -129,6 +231,10 @@ document.addEventListener('keydown', (e) => {
 });
 
 document.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') {
+        e.preventDefault();
+    }
+
     switch(e.code) {
         case 'KeyW': estadoTeclas.w = false; break;
         case 'KeyS': estadoTeclas.s = false; break;
@@ -153,7 +259,8 @@ function onWindowResize() {
 function loop() {
     requestAnimationFrame(loop);
 
-    const delta = Math.min(relogio.getDelta(), 0.05);
+    const deltaBruto = relogio.getDelta();
+    const delta = Math.min(deltaBruto, 0.05);
 
     const alpha = 1 - Math.exp(-mouseLook.smoothFactor * delta);
     mouseLook.yaw = THREE.MathUtils.lerp(mouseLook.yaw, mouseLook.targetYaw, alpha);
@@ -177,20 +284,36 @@ function loop() {
         if (estadoTeclas.a) movimento.addScaledVector(direita, -moveStep);
         if (estadoTeclas.d) movimento.addScaledVector(direita, moveStep);
 
-        // Sliding por eixo: tenta X e Z separadamente para deslizar em paredes
-        const novoX = camara.position.x + movimento.x;
-        if (!colideComMundo(novoX, camara.position.z)) {
-            camara.position.x = novoX;
+        if (movimento.lengthSq() > 0) {
+            movimento.normalize().multiplyScalar(moveStep);
         }
 
-        const novoZ = camara.position.z + movimento.z;
-        if (!colideComMundo(camara.position.x, novoZ)) {
-            camara.position.z = novoZ;
-        }
+        camara.position.x += movimento.x;
+        resolverColisoes(camara.position);
 
-        // Manter a câmara à altura fixa de uma pessoa (y=3)
-        camara.position.y = 3;
+        camara.position.z += movimento.z;
+        resolverColisoes(camara.position);
     }
+
+    velocidadeVertical -= gravidade * delta;
+    camara.position.y += velocidadeVertical * delta;
+
+    if (camara.position.y <= alturaChao) {
+        camara.position.y = alturaChao;
+        velocidadeVertical = 0;
+        estaNoChao = true;
+    }
+
+    const dx = camara.position.x - posicaoAnteriorFrame.x;
+    const dz = camara.position.z - posicaoAnteriorFrame.z;
+    const distanciaHorizontal = Math.sqrt(dx * dx + dz * dz);
+    const velocidadeHorizontal = distanciaHorizontal / Math.max(delta, 1e-6);
+
+    posicaoAnteriorFrame.copy(camara.position);
+
+    const fpsInstantaneo = 1 / Math.max(deltaBruto, 1e-6);
+    debugInfo.fpsSuavizado = THREE.MathUtils.lerp(debugInfo.fpsSuavizado, fpsInstantaneo, 0.12);
+    debugInfo.updateAccum += deltaBruto;
 
     // Animar Objetos Interativos (Placeholders da Fase 1)
     for(let obj of objetosAnimados) {
@@ -199,6 +322,19 @@ function loop() {
     }
 
     renderer.render(cena, camara);
+
+    if (debugInfo.enabled && debugInfo.updateAccum >= 0.1) {
+        debugInfo.updateAccum = 0;
+
+        debugHUD.textContent = [
+            'DEBUG (F8)',
+            `FPS: ${debugInfo.fpsSuavizado.toFixed(1)}  |  Frame: ${(deltaBruto * 1000).toFixed(2)} ms`,
+            `Speed H: ${velocidadeHorizontal.toFixed(2)} u/s  |  Speed V: ${velocidadeVertical.toFixed(2)} u/s`,
+            `Pos: X ${camara.position.x.toFixed(2)}  Y ${camara.position.y.toFixed(2)}  Z ${camara.position.z.toFixed(2)}`,
+            `Grounded: ${estaNoChao ? 'yes' : 'no'}  |  Locked: ${isLocked ? 'yes' : 'no'}`,
+            `DrawCalls: ${renderer.info.render.calls}  |  Tris: ${renderer.info.render.triangles}`,
+        ].join('\n');
+    }
 }
 
 loop();
