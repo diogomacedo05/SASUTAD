@@ -113,7 +113,9 @@ function getPortaPerto() {
     let menorDist = Infinity;
 
     for (const porta of portas) {
-        const distancia = camara.position.distanceTo(porta.position);
+        const dx = camara.position.x - porta.position.x;
+        const dz = camara.position.z - porta.position.z;
+        const distancia = Math.hypot(dx, dz);
         const alcance = porta.userData.interactDistance ?? 3;
         if (distancia < alcance && distancia < menorDist) {
             candidata = porta;
