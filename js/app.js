@@ -66,23 +66,19 @@ cena.add(luzCorredor);
 // 4. CONTROLOS DO JOGADOR (PointerLockControls adaptado do Tut 6)
 // -------------------------------------------------------------------
 let isLocked = false;
+let ignorarProximoMouseMove = false;
 
 const mouseLook = {
-    sensitivity: 0.002,
+    sensitivity: 0.0015,
     maxDelta: 320,
-    smoothFactor: 65,
     pitchLimit: Math.PI / 2 - 0.05,
     yaw: 0,
     pitch: 0,
-    targetYaw: 0,
-    targetPitch: 0,
 };
 
 camara.rotation.order = 'YXZ';
 mouseLook.yaw = camara.rotation.y;
 mouseLook.pitch = camara.rotation.x;
-mouseLook.targetYaw = mouseLook.yaw;
-mouseLook.targetPitch = mouseLook.pitch;
 
 const divInstrucoes = document.createElement('div');
 divInstrucoes.style.position = 'absolute';
@@ -98,6 +94,7 @@ document.body.appendChild(divInstrucoes);
 document.addEventListener('pointerlockchange', () => {
     isLocked = document.pointerLockElement === renderer.domElement;
     divInstrucoes.style.display = isLocked ? 'none' : 'block';
+    ignorarProximoMouseMove = isLocked;
 });
 
 document.addEventListener('mousemove', (e) => {
@@ -105,13 +102,18 @@ document.addEventListener('mousemove', (e) => {
         return;
     }
 
+    if (ignorarProximoMouseMove) {
+        ignorarProximoMouseMove = false;
+        return;
+    }
+
     const dx = THREE.MathUtils.clamp(e.movementX, -mouseLook.maxDelta, mouseLook.maxDelta);
     const dy = THREE.MathUtils.clamp(e.movementY, -mouseLook.maxDelta, mouseLook.maxDelta);
 
-    mouseLook.targetYaw -= dx * mouseLook.sensitivity;
-    mouseLook.targetPitch -= dy * mouseLook.sensitivity;
-    mouseLook.targetPitch = THREE.MathUtils.clamp(
-        mouseLook.targetPitch,
+    mouseLook.yaw -= dx * mouseLook.sensitivity;
+    mouseLook.pitch -= dy * mouseLook.sensitivity;
+    mouseLook.pitch = THREE.MathUtils.clamp(
+        mouseLook.pitch,
         -mouseLook.pitchLimit,
         mouseLook.pitchLimit
     );
@@ -174,9 +176,6 @@ function loop() {
 
     const delta = Math.min(relogio.getDelta(), 0.05);
 
-    const alpha = 1 - Math.exp(-mouseLook.smoothFactor * delta);
-    mouseLook.yaw = THREE.MathUtils.lerp(mouseLook.yaw, mouseLook.targetYaw, alpha);
-    mouseLook.pitch = THREE.MathUtils.lerp(mouseLook.pitch, mouseLook.targetPitch, alpha);
     camara.rotation.y = mouseLook.yaw;
     camara.rotation.x = mouseLook.pitch;
 
