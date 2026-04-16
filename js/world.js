@@ -17,6 +17,7 @@ export function buildWorld(scene) {
     const matWall = new THREE.MeshStandardMaterial({ color: 0x8B0000 });  // Vermelho sangue escuro ("Retro Quake vibe")
     const matCeiling = new THREE.MeshStandardMaterial({ color: 0x111111 });// Quase preto
     const matCorridorWall = new THREE.MeshStandardMaterial({ color: 0x554433 }); // Castanho sujo
+    const matDoor = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.9, metalness: 0.1 });
 
     // Utilizando a classe genérica de paredes que ajudará na manutenção
     function createWall(w, h, d, x, y, z, material) {
@@ -122,17 +123,6 @@ export function buildWorld(scene) {
     // ----------------------------------------------------
     // OBJETOS INTERATIVOS / PLACEHOLDERS
     // ----------------------------------------------------
-    const matItem = new THREE.MeshStandardMaterial({ color: 0x00FF00, emissive: 0x003300 }); // Verde brilhante
-
-    // Item na Sala 1
-    const itemGeo = new THREE.OctahedronGeometry(1);
-    const item1 = new THREE.Mesh(itemGeo, matItem);
-    item1.position.set(room1X - 5, 2, room1Z - 5);
-    worldGroup.add(item1);
-
-    // Adicionar dados customizados para identificar que são objetos que vão rodar (animação futura)
-    item1.userData = { isPickup: true };
-
     // Pilar ou obstáculo no meio da Sala 2
     const pillarGeo = new THREE.CylinderGeometry(1, 1, roomHeight, 16);
     const matPillar = new THREE.MeshStandardMaterial({ color: 0x555555 });
@@ -141,10 +131,31 @@ export function buildWorld(scene) {
     worldGroup.add(pillar1);
     colliders.push(pillar1);
 
+    // Porta vertical no corredor (abre para cima ao interagir)
+    const doorWidth = corridorW - 0.25;
+    const doorHeight = 4.2;
+    const doorDepth = 0.35;
+    const doorGeo = new THREE.BoxGeometry(doorWidth, doorHeight, doorDepth);
+    const door1 = new THREE.Mesh(doorGeo, matDoor);
+    const doorClosedY = doorHeight / 2;
+    door1.position.set(corridorX, doorClosedY, corridorZ + 1.5);
+    door1.castShadow = true;
+    door1.receiveShadow = true;
+    door1.userData = {
+        isDoor: true,
+        isOpen: false,
+        closedY: doorClosedY,
+        openY: roomHeight + 2.0,
+        animSpeed: 4.0,
+        interactDistance: 3.2,
+    };
+    worldGroup.add(door1);
+    colliders.push(door1);
+
 
     // Adicionar tudo à cena
     scene.add(worldGroup);
 
     // Retorna objetos animados + colliders para colisão Box3 com sliding
-    return { objetosAnimados: [item1], colliders };
+    return { objetosAnimados: [], colliders, portas: [door1] };
 }

@@ -23,7 +23,7 @@ document.body.appendChild(renderer.domElement);
 // 2. CONSTRUÇÃO DO MUNDO (Tarefa T2)
 // -------------------------------------------------------------------
 // Invoca o construtor do mundo primitivo (paredes, chãos)
-const { objetosAnimados, colliders } = buildWorld(cena);
+const { objetosAnimados, colliders, portas = [] } = buildWorld(cena);
 const colliderBoxes = colliders.map((mesh) => new THREE.Box3().setFromObject(mesh));
 const jogadorRaio = 0.3;
 const eixoY = new THREE.Vector3(0, 1, 0);
@@ -31,6 +31,11 @@ const jogadorSphere = new THREE.Sphere(new THREE.Vector3(), jogadorRaio);
 
 function colideComMundo(x, z) {
     jogadorSphere.center.set(x, 1.5, z);
+
+    // Atualiza Box3 em runtime para suportar objetos que se movem (ex: portas)
+    for (let i = 0; i < colliders.length; i += 1) {
+        colliderBoxes[i].setFromObject(colliders[i]);
+    }
 
     for (const box of colliderBoxes) {
         if (box.intersectsSphere(jogadorSphere)) {
@@ -88,8 +93,45 @@ divInstrucoes.style.textAlign = 'center';
 divInstrucoes.style.color = 'white';
 divInstrucoes.style.fontFamily = 'Courier New';
 divInstrucoes.style.fontSize = '24px';
-divInstrucoes.innerHTML = 'Clica para jogar (W,A,S,D para mover)';
+divInstrucoes.innerHTML = 'Clica para jogar (W,A,S,D mover | Espaco saltar | E interagir)';
 document.body.appendChild(divInstrucoes);
+
+const dicaInteracao = document.createElement('div');
+dicaInteracao.style.position = 'absolute';
+dicaInteracao.style.bottom = '10%';
+dicaInteracao.style.width = '100%';
+dicaInteracao.style.textAlign = 'center';
+dicaInteracao.style.color = '#ffc06a';
+dicaInteracao.style.fontFamily = 'Courier New';
+dicaInteracao.style.fontSize = '20px';
+dicaInteracao.style.display = 'none';
+dicaInteracao.textContent = 'Prime E para abrir/fechar porta';
+document.body.appendChild(dicaInteracao);
+
+function getPortaPerto() {
+    let candidata = null;
+    let menorDist = Infinity;
+
+    for (const porta of portas) {
+        const distancia = camara.position.distanceTo(porta.position);
+        const alcance = porta.userData.interactDistance ?? 3;
+        if (distancia < alcance && distancia < menorDist) {
+            candidata = porta;
+            menorDist = distancia;
+        }
+    }
+
+    return candidata;
+}
+
+function alternarPortaProxima() {
+    const porta = getPortaPerto();
+    if (!porta) {
+        return;
+    }
+
+    porta.userData.isOpen = !porta.userData.isOpen;
+}
 
 document.addEventListener('pointerlockchange', () => {
     isLocked = document.pointerLockElement === renderer.domElement;
@@ -133,6 +175,13 @@ document.addEventListener('keydown', (e) => {
         if (!e.repeat && estaNoChao) {
             velocidadeVertical = impulsoSalto;
             estaNoChao = false;
+        }
+        return;
+    }
+
+    if (e.code === 'KeyE') {
+        if (!e.repeat && isLocked) {
+            alternarPortaProxima();
         }
         return;
     }
@@ -222,6 +271,15 @@ function loop() {
         obj.rotation.y += 1 * delta;
         obj.rotation.x += 0.5 * delta;
     }
+
+    // Animacao das portas (abre para cima)
+    for (const porta of portas) {
+        const targetY = porta.userData.isOpen ? porta.userData.openY : porta.userData.closedY;
+        porta.position.y = THREE.MathUtils.damp(porta.position.y, targetY, porta.userData.animSpeed, delta);
+    }
+
+    const portaPerto = isLocked ? getPortaPerto() : null;
+    dicaInteracao.style.display = portaPerto ? 'block' : 'none';
 
     renderer.render(cena, camara);
 }
