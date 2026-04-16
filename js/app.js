@@ -41,6 +41,12 @@ function colideComMundo(x, z) {
     return false;
 }
 
+const alturaChao = 3;
+const gravidade = 24;
+const impulsoSalto = 9;
+let velocidadeVertical = 0;
+let estaNoChao = true;
+
 // -------------------------------------------------------------------
 // 3. LUZES (Para conseguir visualizar a Geometria na T2)
 // -------------------------------------------------------------------
@@ -120,6 +126,15 @@ document.addEventListener('click', () => {
 const estadoTeclas = { w: false, a: false, s: false, d: false };
 
 document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') {
+        e.preventDefault();
+        if (!e.repeat && estaNoChao) {
+            velocidadeVertical = impulsoSalto;
+            estaNoChao = false;
+        }
+        return;
+    }
+
     switch(e.code) {
         case 'KeyW': estadoTeclas.w = true; break;
         case 'KeyS': estadoTeclas.s = true; break;
@@ -129,6 +144,10 @@ document.addEventListener('keydown', (e) => {
 });
 
 document.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') {
+        e.preventDefault();
+    }
+
     switch(e.code) {
         case 'KeyW': estadoTeclas.w = false; break;
         case 'KeyS': estadoTeclas.s = false; break;
@@ -188,8 +207,15 @@ function loop() {
             camara.position.z = novoZ;
         }
 
-        // Manter a câmara à altura fixa de uma pessoa (y=3)
-        camara.position.y = 3;
+    }
+
+    velocidadeVertical -= gravidade * delta;
+    camara.position.y += velocidadeVertical * delta;
+
+    if (camara.position.y <= alturaChao) {
+        camara.position.y = alturaChao;
+        velocidadeVertical = 0;
+        estaNoChao = true;
     }
 
     // Animar Objetos Interativos (Placeholders da Fase 1)
