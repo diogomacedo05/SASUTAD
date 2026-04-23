@@ -1,17 +1,287 @@
 <!DOCTYPE html>
 <html lang="pt">
+
 <head>
     <meta charset="UTF-8">
     <title>SASUTAD - Shadow Anomaly</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
     <style>
         body {
             margin: 0;
-            overflow: hidden; /* Prevent scrolling */
+            overflow: hidden;
             background-color: #000;
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        #menu-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: linear-gradient(rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.8)), url('./Images/menu_bg.png');
+            background-size: cover;
+            background-position: center;
+            z-index: 100;
+            transition: opacity 0.8s ease, visibility 0.8s;
+        }
+
+        #menu-container.hidden {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+
+        /* Ecrã de Entrada para permitir Áudio */
+        #overlay-inicio {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 200;
+            color: #ff3300;
+            font-size: 20px;
+            cursor: pointer;
+            letter-spacing: 5px;
+            transition: opacity 0.5s;
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        #overlay-inicio.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        h1 {
+            color: #ff3300;
+            font-size: 80px;
+            font-weight: 900;
+            margin: 0;
+            text-transform: uppercase;
+            letter-spacing: 10px;
+            text-shadow: 0 0 20px rgba(255, 51, 0, 0.6), 5px 5px 0px #330000;
+            animation: flicker 2s infinite alternate;
+        }
+
+        .subtitle {
+            color: #aaa;
+            font-size: 14px;
+            margin-bottom: 50px;
+            letter-spacing: 4px;
+        }
+
+        .menu-options {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .menu-btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 51, 0, 0.3);
+            color: #ccc;
+            padding: 15px 40px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 20px;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .menu-btn:hover {
+            background: rgba(255, 51, 0, 0.2);
+            color: #fff;
+            border-color: #ff3300;
+            box-shadow: 0 0 20px rgba(255, 51, 0, 0.4);
+            transform: scale(1.05);
+        }
+
+        .menu-btn::before {
+            content: '>';
+            position: absolute;
+            left: 15px;
+            opacity: 0;
+            transition: 0.3s;
+        }
+
+        .menu-btn:hover::before {
+            opacity: 1;
+        }
+
+        /* Modal de Controlos */
+        #controls-modal {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 500px;
+            background: rgba(20, 0, 0, 0.95);
+            border: 2px solid #ff3300;
+            padding: 40px;
+            display: none;
+            flex-direction: column;
+            z-index: 150;
+            box-shadow: 0 0 50px rgba(0, 0, 0, 1);
+        }
+
+        #controls-modal h2 {
+            color: #ff3300;
+            text-align: center;
+            margin-top: 0;
+            letter-spacing: 5px;
+        }
+
+        .control-row {
+            display: flex;
+            justify-content: space-between;
+            margin: 15px 0;
+            border-bottom: 1px solid rgba(255, 51, 0, 0.2);
+            padding-bottom: 5px;
+        }
+
+        .control-key {
+            color: #ff3300;
+            font-weight: bold;
+        }
+
+        .control-desc {
+            color: #ccc;
+        }
+
+        opacity: 0;
+        transition: 0.3s;
+        }
+
+        .menu-btn:hover::before {
+            opacity: 1;
+        }
+
+        /* Menu de Pausa */
+        #pause-menu {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(5px);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 180;
+        }
+
+        #pause-menu h2 {
+            color: #ff3300;
+            font-size: 50px;
+            margin-bottom: 30px;
+            letter-spacing: 10px;
+        }
+
+        @keyframes flicker {
+
+            0%,
+            19.999%,
+            22%,
+            62.999%,
+            64%,
+            64.999%,
+            70%,
+            100% {
+                opacity: 1;
+            }
+
+            20%,
+            21.999%,
+            63%,
+            63.999%,
+            65%,
+            69.999% {
+                opacity: 0.8;
+            }
+        }
+
+        #crosshair {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(255, 51, 0, 0.7);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 50;
+            display: none;
         }
     </style>
 </head>
+
 <body>
+    <div id="overlay-inicio">
+        CLICK TO ENTER EXPERIENCE
+    </div>
+
+    <div id="menu-container" class="hidden" style="opacity: 0;">
+        <h1>SASUTAD</h1>
+        <div class="subtitle">Shadow Anomaly Surveillance: Underground Terror Abyssal Division</div>
+
+        <div class="menu-options">
+            <button class="menu-btn" id="start-btn">Start Game</button>
+            <button class="menu-btn" id="controls-btn">Controls</button>
+            <button class="menu-btn"
+                onclick="alert('SASUTAD v1.0\nInspirado no clássico Quake\nComputação Gráfica 2025/2026\nCriadores:\nDiogo Macedo, Américo Sousa, Pedro Fernandes')">Credits</button>
+        </div>
+    </div>
+
+    <div id="controls-modal">
+        <h2>CONTROLS</h2>
+        <div class="control-row">
+            <span class="control-key">W, A, S, D</span>
+            <span class="control-desc">MOVER</span>
+        </div>
+        <div class="control-row">
+            <span class="control-key">SPACE</span>
+            <span class="control-desc">SALTAR</span>
+        </div>
+        <div class="control-row">
+            <span class="control-key">E</span>
+            <span class="control-desc">INTERAGIR / PORTAS</span>
+        </div>
+        <div class="control-row">
+            <span class="control-key">MOUSE</span>
+            <span class="control-desc">OLHAR</span>
+        </div>
+        <div class="control-row">
+            <span class="control-key">ESC</span>
+            <span class="control-desc">PAUSA / MENU</span>
+        </div>
+        <button class="menu-btn" id="back-btn" style="margin-top: 30px; font-size: 14px;">VOLTAR</button>
+    </div>
+
+    <div id="pause-menu">
+        <h2>PAUSED</h2>
+        <div class="menu-options">
+            <button class="menu-btn" id="resume-btn">Resume</button>
+            <button class="menu-btn" id="pause-controls-btn">Controls</button>
+            <button class="menu-btn" onclick="window.location.reload()">Quit to Menu</button>
+        </div>
+    </div>
+
+    <div id="crosshair"></div>
     <!-- Import map para carregar a biblioteca Three.js do unpkg tal como no Tutorial 6 -->
     <script async src="https://unpkg.com/es-module-shims@2.0.10/dist/es-module-shims.js"></script>
     <script type="importmap">
@@ -22,8 +292,9 @@
         }
     }
     </script>
-    
+
     <!-- Script principal da nossa aplicação (com type=module) -->
-    <script type="module" src="./js/app.js"></script> 
+    <script type="module" src="./js/app.js"></script>
 </body>
+
 </html>

@@ -12,12 +12,37 @@ cena.fog = new THREE.FogExp2(0x000000, 0.02);
 
 const camara = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
 // Spawn position (Sala 1)
-camara.position.set(0, 3, 0); 
+camara.position.set(0, 3, 0);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true; // Ligar sombras
 document.body.appendChild(renderer.domElement);
+
+// -------------------------------------------------------------------
+// 1.1 SISTEMA DE ÁUDIO (Requisito de Som)
+// -------------------------------------------------------------------
+const listener = new THREE.AudioListener();
+camara.add(listener);
+
+// Som Global para Música de Fundo
+const musicaBackground = new THREE.Audio(listener);
+const audioLoader = new THREE.AudioLoader();
+
+// Carregar a música
+console.log("A tentar carregar áudio: ./Sounds/music.mp3");
+audioLoader.load('./Sounds/music.mp3', function(buffer) {
+    console.log("Áudio carregado com sucesso!");
+    musicaBackground.setBuffer(buffer);
+    musicaBackground.setLoop(true);
+    musicaBackground.setVolume(0.5); // Aumentei um pouco o volume
+}, function(xhr) {
+    // Progresso de carregamento (opcional)
+    console.log((xhr.loaded / xhr.total * 100) + '% carregado');
+}, function(err) {
+    console.error("ERRO ao carregar áudio:", err);
+    console.warn("Dica: Se estás a usar file://, o áudio será bloqueado. Usa um servidor local (Live Server).");
+});
 
 // -------------------------------------------------------------------
 // 2. CONSTRUÇÃO DO MUNDO (Tarefa T2)
@@ -72,6 +97,7 @@ cena.add(luzCorredor);
 // -------------------------------------------------------------------
 let isLocked = false;
 let ignorarProximoMouseMove = false;
+let jogoIniciado = false; // Flag para saber se já passamos do menu inicial
 
 const mouseLook = {
     sensitivity: 0.0015,
@@ -85,16 +111,7 @@ camara.rotation.order = 'YXZ';
 mouseLook.yaw = camara.rotation.y;
 mouseLook.pitch = camara.rotation.x;
 
-const divInstrucoes = document.createElement('div');
-divInstrucoes.style.position = 'absolute';
-divInstrucoes.style.top = '50%';
-divInstrucoes.style.width = '100%';
-divInstrucoes.style.textAlign = 'center';
-divInstrucoes.style.color = 'white';
-divInstrucoes.style.fontFamily = 'Courier New';
-divInstrucoes.style.fontSize = '24px';
-divInstrucoes.innerHTML = 'Clica para jogar (W,A,S,D mover | Espaco saltar | E interagir)';
-document.body.appendChild(divInstrucoes);
+// divInstrucoes removida, agora usamos o Menu Inicial HTML
 
 const dicaInteracao = document.createElement('div');
 dicaInteracao.style.position = 'absolute';
@@ -137,8 +154,86 @@ function alternarPortaProxima() {
 
 document.addEventListener('pointerlockchange', () => {
     isLocked = document.pointerLockElement === renderer.domElement;
-    divInstrucoes.style.display = isLocked ? 'none' : 'block';
+    
+    // Visibilidade do Crosshair
+    document.getElementById('crosshair').style.display = isLocked ? 'block' : 'none';
+    
+    // Lógica de Pausa
+    const pauseMenu = document.getElementById('pause-menu');
+    if (jogoIniciado && !isLocked) {
+        pauseMenu.style.display = 'flex';
+        // Se quisermos que a música volte na pausa
+        if (musicaBackground.buffer && !musicaBackground.isPlaying) {
+            musicaBackground.play();
+        }
+    } else {
+        pauseMenu.style.display = 'none';
+    }
+    
     ignorarProximoMouseMove = isLocked;
+});
+
+// Lógica do Ecrã de Entrada (para ativar áudio)
+const overlayInicio = document.getElementById('overlay-inicio');
+
+overlayInicio.addEventListener('click', () => {
+    overlayInicio.classList.add('hidden');
+    menuContainer.classList.remove('hidden');
+    menuContainer.style.opacity = "1";
+    
+    // Tocar a música no Menu
+    if (musicaBackground.buffer && !musicaBackground.isPlaying) {
+        console.log("Música do menu iniciada.");
+        musicaBackground.play();
+    }
+});
+
+// Lógica do Botão START no Menu (Entrar no Jogo)
+const startBtn = document.getElementById('start-btn');
+const menuContainer = document.getElementById('menu-container');
+
+startBtn.addEventListener('click', () => {
+    // 1. Esconder o menu
+    menuContainer.classList.add('hidden');
+    jogoIniciado = true; // Agora o jogo começou oficialmente
+    
+    // 2. Bloquear o rato
+    renderer.domElement.requestPointerLock();
+    
+    // 3. PARAR a música ao entrar no jogo (como pediste)
+    if (musicaBackground.isPlaying) {
+        console.log("A parar música do menu para entrar no jogo.");
+        musicaBackground.stop();
+    }
+});
+
+// Lógica do Modal de Controlos
+const controlsBtn = document.getElementById('controls-btn');
+const backBtn = document.getElementById('back-btn');
+const controlsModal = document.getElementById('controls-modal');
+
+controlsBtn.addEventListener('click', () => {
+    controlsModal.style.display = 'flex';
+});
+
+backBtn.addEventListener('click', () => {
+    controlsModal.style.display = 'none';
+});
+
+// Lógica do Menu de Pausa
+const resumeBtn = document.getElementById('resume-btn');
+const pauseControlsBtn = document.getElementById('pause-controls-btn');
+const pauseMenu = document.getElementById('pause-menu');
+
+resumeBtn.addEventListener('click', () => {
+    renderer.domElement.requestPointerLock(); // Bloquear rato esconde o menu automaticamente
+    if (musicaBackground.isPlaying) {
+        musicaBackground.stop(); // Parar música ao voltar ao jogo
+    }
+});
+
+pauseControlsBtn.addEventListener('click', () => {
+    controlsModal.style.display = 'flex'; // Reutilizamos o modal de controlos
 });
 
 document.addEventListener('mousemove', (e) => {
@@ -163,9 +258,12 @@ document.addEventListener('mousemove', (e) => {
     );
 }, false);
 
+// Removido o click genérico para não conflitar com o menu
+/*
 document.addEventListener('click', () => {
     renderer.domElement.requestPointerLock();
 }, false);
+*/
 
 
 // Estado das teclas
@@ -188,7 +286,7 @@ document.addEventListener('keydown', (e) => {
         return;
     }
 
-    switch(e.code) {
+    switch (e.code) {
         case 'KeyW': estadoTeclas.w = true; break;
         case 'KeyS': estadoTeclas.s = true; break;
         case 'KeyA': estadoTeclas.a = true; break;
@@ -201,7 +299,7 @@ document.addEventListener('keyup', (e) => {
         e.preventDefault();
     }
 
-    switch(e.code) {
+    switch (e.code) {
         case 'KeyW': estadoTeclas.w = false; break;
         case 'KeyS': estadoTeclas.s = false; break;
         case 'KeyA': estadoTeclas.a = false; break;
@@ -269,7 +367,7 @@ function loop() {
     }
 
     // Animar Objetos Interativos (Placeholders da Fase 1)
-    for(let obj of objetosAnimados) {
+    for (let obj of objetosAnimados) {
         obj.rotation.y += 1 * delta;
         obj.rotation.x += 0.5 * delta;
     }
