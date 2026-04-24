@@ -9,6 +9,7 @@ export function buildWorld(scene) {
     const worldGroup = new THREE.Group();
     worldGroup.name = "WorldArchitecture";
     const colliders = [];
+    const tetos = []; // Array para guardar os tetos e escondê-los no mapa
 
     // ----------------------------------------------------
     // CARREGAMENTO DE TEXTURAS (Requisito 1 - Texturas Importadas)
@@ -20,7 +21,7 @@ export function buildWorld(scene) {
         const tex = textureLoader.load(path);
         tex.wrapS = THREE.RepeatWrapping;
         tex.wrapT = THREE.RepeatWrapping;
-        
+
         // Se repeat for menor que 1, estamos a recortar um Atlas
         tex.repeat.set(repeatX, repeatY);
         tex.offset.set(offsetX, offsetY);
@@ -33,7 +34,8 @@ export function buildWorld(scene) {
     // Nota: Se a tua imagem 'floor_metal.png' for uma grelha 3x3:
     // Para a 2ª fila (meio) e 2ª coluna (meio), o offset é 1/3, 1/3
     const texWall = loadRetroTexture('./Images/wall_stone.png', 2, 1);
-    const texFloor = loadRetroTexture('./Images/floor_metal.png', 1/3, 1/3, 1/3, 1/3);
+    const texFloor = loadRetroTexture('./Images/floor.png', 4, 4);
+    const texDoor = loadRetroTexture('./Images/porta.png', 1, 1);
 
     // ----------------------------------------------------
     // MATERIAIS (Requisito 1 - Mistura de Nativos e Texturas)
@@ -49,8 +51,18 @@ export function buildWorld(scene) {
     });
 
     const matCeiling = new THREE.MeshStandardMaterial({ color: 0x111111 }); // Apenas cor (Material Nativo)
-    const matCorridorWall = new THREE.MeshStandardMaterial({ color: 0x554433 });
-    const matDoor = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.9, metalness: 0.1 });
+
+    const matCorridorWall = new THREE.MeshStandardMaterial({
+        map: texWall,
+        color: 0xffffff
+    });
+
+    const matDoor = new THREE.MeshStandardMaterial({ 
+        map: texDoor,
+        color: 0xffffff,
+        roughness: 0.8, 
+        metalness: 0.2 
+    });
 
     // Funções auxiliares de construção
     function createWall(w, h, d, x, y, z, material) {
@@ -83,15 +95,16 @@ export function buildWorld(scene) {
         mesh.rotation.x = Math.PI / 2;
         mesh.position.set(x, y, z);
         mesh.receiveShadow = true;
+        tetos.push(mesh); // Guardar referência
         return mesh;
     }
 
     // ----------------------------------------------------
     // SALA 1 (Sala de Spawn) - Foco da T3
     // ----------------------------------------------------
-    const room1W = 20;
-    const room1D = 20;
-    const roomHeight = 6;
+    const room1W = 40;
+    const room1D = 40;
+    const roomHeight = 7;
     const room1X = 0;
     const room1Z = 0;
 
@@ -109,7 +122,7 @@ export function buildWorld(scene) {
     // ----------------------------------------------------
     // CORREDOR E SALA 2
     // ----------------------------------------------------
-    const corridorW = 4;
+    const corridorW = 6;
     const corridorD = 15;
     const corridorX = room1X;
     const corridorZ = room1Z + room1D / 2 + corridorD / 2;
@@ -139,7 +152,7 @@ export function buildWorld(scene) {
     // ----------------------------------------------------
     // OBJETOS COMPLEXOS (Requisito 1 - Construção com Primitivas)
     // ----------------------------------------------------
-    
+
     // 1. Lança-Mísseis (Usa Materiais Nativos)
     function createWeaponPickup(x, y, z) {
         const group = new THREE.Group();
@@ -167,15 +180,15 @@ export function buildWorld(scene) {
     // 2. Caixa de Munições (Mistura Textura Importada + Materiais Nativos)
     function createAmmoCrate(x, y, z) {
         const group = new THREE.Group();
-        const crateTex = textureLoader.load('./Images/wall_stone.png');
+        const crateTex = textureLoader.load('./Images/ammunition.png');
         const crateMat = new THREE.MeshStandardMaterial({ map: crateTex });
-        
+
         const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), crateMat);
         group.add(body);
 
         const metalMat = new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.9 });
         const edgeGeo = new THREE.BoxGeometry(0.85, 0.1, 0.1);
-        for(let i=0; i<4; i++) {
+        for (let i = 0; i < 4; i++) {
             const edge = new THREE.Mesh(edgeGeo, metalMat);
             edge.position.y = (i < 2 ? 0.4 : -0.4);
             edge.position.z = (i % 2 === 0 ? 0.4 : -0.4);
@@ -217,6 +230,7 @@ export function buildWorld(scene) {
     return {
         objetosAnimados: [weapon1, ammo1],
         colliders,
-        portas: [door1]
+        portas: [door1],
+        tetos // Retornar para o app.js poder controlar
     };
 }
