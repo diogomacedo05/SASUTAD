@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { FBXLoader } from 'FBXLoader';
+import { GLTFLoader } from 'GLTFLoader';
 import { GUI } from 'lil-gui';
 import { buildWorld } from './world.js';
+import { Enemy } from './enemy.js';
 
 // -------------------------------------------------------------------
 // 1. INICIALIZAÇÃO DA CENA, CÂMARA E RENDERER
@@ -36,16 +38,82 @@ const loader = new FBXLoader();
 loader.load('./Models/Samba Dancing.fbx', (fbx) => {
     personagem = fbx;
     personagem.scale.set(0.02, 0.02, 0.02); // FBX costumam ser gigantes
-    personagem.position.set(0, 0, 0);
-    personagem.visible = false; // Esconder inicialmente no modo FPS
-    cena.add(personagem);
+    
+    // O Samba fica apenas carregado na memória. O Inimigo vai usar o Sackboy!
 
     mixer = new THREE.AnimationMixer(personagem);
     const action = mixer.clipAction(fbx.animations[0]);
     action.play();
-    console.log("Personagem carregado e a dançar!");
+    console.log("Personagem carregado (Inimigo) e a dançar!");
 }, undefined, (error) => {
     console.error("Erro ao carregar o bacano:", error);
+});
+
+// --- CARREGAR O NOVO INIMIGO (SACKBOY .GLB) ---
+const gltfLoader = new GLTFLoader();
+let enemyMixer;
+
+gltfLoader.load('./Models/sackboy.glb', (gltf) => {
+    const sackboy = gltf.scene;
+    // Reduzido drasticamente para caber na sala
+    sackboy.scale.set(0.05, 0.05, 0.05); 
+    
+    // Ativar sombras para todas as partes do modelo
+    sackboy.traverse((child) => {
+        if (child.isMesh) {
+            child.castShadow = true;
+            child.receiveShadow = true;
+        }
+    });
+
+    if (inimigos.length > 0) {
+        inimigos[0].setModel(sackboy);
+    }
+    
+    // Se o Sackboy tiver alguma animação embutida, toca a primeira
+    if (gltf.animations && gltf.animations.length > 0) {
+        enemyMixer = new THREE.AnimationMixer(sackboy);
+        const action = enemyMixer.clipAction(gltf.animations[0]);
+        action.play();
+        console.log("Sackboy (Inimigo) carregado COM animação!");
+    } else {
+        console.log("Sackboy (Inimigo) carregado SEM animação!");
+    }
+}, undefined, (error) => {
+    console.error("Erro ao carregar o Sackboy:", error);
+});
+
+// --- CARREGAR O SEGUNDO INIMIGO (GANGNAM STYLE) ---
+let enemyMixer2;
+
+gltfLoader.load('./Models/gangnam_style_sackboy.glb', (gltf) => {
+    const gangnamSackboy = gltf.scene;
+    // O segundo modelo pode ter vindo de um criador diferente com uma escala diferente
+    // Vou pôr a 1.5. Se ficar um monstro gigante, avisa!
+    gangnamSackboy.scale.set(1.5, 1.5, 1.5); 
+    
+    gangnamSackboy.traverse((child) => {
+        if (child.isMesh) {
+            child.castShadow = true;
+            child.receiveShadow = true;
+        }
+    });
+
+    // Atribuir ao segundo inimigo no array
+    if (inimigos.length > 1) {
+        inimigos[1].setModel(gangnamSackboy);
+    }
+    
+    if (gltf.animations && gltf.animations.length > 0) {
+        enemyMixer2 = new THREE.AnimationMixer(gangnamSackboy);
+        const action = enemyMixer2.clipAction(gltf.animations[0]);
+        action.play();
+        console.log("Segundo Inimigo (Gangnam) carregado COM animação!");
+    } else {
+        console.log("Segundo Inimigo (Gangnam) carregado SEM animação!");
+    }
+}, undefined, (error) => {
+    console.error("Erro ao carregar o Segundo Inimigo:", error);
 });
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -88,6 +156,117 @@ const jogadorRaio = 0.3;
 const eixoY = new THREE.Vector3(0, 1, 0);
 const jogadorSphere = new THREE.Sphere(new THREE.Vector3(), jogadorRaio);
 
+// --- INIMIGOS ---
+// Instanciar dois inimigos na Sala 2
+const inimigos = [
+    new Enemy(0, 0, 45, cena, 1, 4.0), // Inimigo 1 (Sackboy Normal): Patrulha + Raycast (velocidade 4.0)
+    new Enemy(4, 0, 45, cena, 2, 7.0)  // Inimigo 2 (Gangnam): Emboscada / Predição (velocidade 7.0)
+];
+
+// --- SISTEMA DE VIDA DO JOGADOR ---
+let playerHP = 100;
+const dmgFlash = document.createElement('div');
+dmgFlash.style.position = 'absolute';
+dmgFlash.style.top = '0';
+dmgFlash.style.left = '0';
+dmgFlash.style.width = '100%';
+dmgFlash.style.height = '100%';
+dmgFlash.style.backgroundColor = 'red';
+dmgFlash.style.opacity = '0';
+dmgFlash.style.pointerEvents = 'none';
+dmgFlash.style.transition = 'opacity 0.2s';
+document.body.appendChild(dmgFlash);
+
+const hudVidas = document.createElement('div');
+hudVidas.style.position = 'absolute';
+hudVidas.style.bottom = '20px';
+hudVidas.style.left = '20px';
+hudVidas.style.color = '#ff4444';
+hudVidas.style.fontFamily = 'Courier New';
+hudVidas.style.fontSize = '32px';
+hudVidas.style.fontWeight = 'bold';
+hudVidas.style.textShadow = '2px 2px 0 #000';
+// --- SISTEMA DE COMBATE E INVENTÁRIO ---
+let temArma = false;
+let municao = 0;
+let ammoRespawnTimer = 0;
+const AMMO_RESPAWN_TIME = 10.0;
+const projeteis = [];
+const explosioes = []; // Array para as Shockwaves
+let modeloArmaCamera = null;
+
+const weaponPickupModel = objetosAnimados.length > 0 ? objetosAnimados[0] : null;
+const ammoPickupModel = objetosAnimados.length > 1 ? objetosAnimados[1] : null;
+if (ammoPickupModel) ammoPickupModel.userData = { active: true };
+
+// --- EVENTO DE DISPARO ---
+document.addEventListener('mousedown', (e) => {
+    // Só dispara se clicar botão esquerdo, jogo a correr, com rato preso, com arma e com balas!
+    if (e.button === 0 && jogoIniciado && isLocked && temArma && municao > 0) {
+        municao--;
+        hudVidas.innerHTML = `HP: ${playerHP} | AMMO: ${municao}`;
+        
+        // Efeito de coice visual na arma
+        if (modeloArmaCamera) {
+            modeloArmaCamera.position.z += 0.05;
+            setTimeout(() => {
+                if (modeloArmaCamera) modeloArmaCamera.position.z -= 0.05;
+            }, 100);
+        }
+
+        // Criar o Míssil Físico MAIOR
+        const geometry = new THREE.CylinderGeometry(0.15, 0.15, 0.8, 8); // Mais grosso e mais comprido
+        const material = new THREE.MeshBasicMaterial({ color: 0xffaa00 }); // Laranja/Amarelo brilhante
+        const missil = new THREE.Mesh(geometry, material);
+        
+        // Posição inicial: câmara
+        missil.position.copy(camara.position);
+        missil.quaternion.copy(camara.quaternion);
+        missil.rotateX(Math.PI / 2); // Deitar o cilindro
+        cena.add(missil);
+        
+        // Vetor de direção
+        const direction = new THREE.Vector3();
+        camara.getWorldDirection(direction);
+        const velocidadeMissil = direction.multiplyScalar(30.0); // 30m/s
+        
+        projeteis.push({
+            mesh: missil,
+            velocity: velocidadeMissil,
+            lifetime: 3.0 // Desaparece em 3 segs se voar infinitamente
+        });
+    }
+});
+
+// Atualizar HUD para mostrar a munição também
+hudVidas.innerHTML = `HP: ${playerHP} | AMMO: ${municao}`;
+document.body.appendChild(hudVidas);
+
+function levarDano(dano) {
+    playerHP -= dano;
+    hudVidas.innerHTML = `HP: ${playerHP} | AMMO: ${municao}`;
+    
+    // Efeito de flash vermelho
+    dmgFlash.style.opacity = '0.5';
+    setTimeout(() => {
+        dmgFlash.style.opacity = '0';
+    }, 200);
+
+    if (playerHP <= 0) {
+        console.log("GAME OVER!");
+        // Faz reset do jogador
+        playerHP = 100;
+        municao = 0; // Perde as balas ao morrer
+        camara.position.set(0, 3, 0); // Respawn na Sala 1
+        hudVidas.innerHTML = `HP: ${playerHP} | AMMO: ${municao}`;
+        
+        // Faz reset de todos os inimigos para as suas posições iniciais
+        for (const inimigo of inimigos) {
+            inimigo.reset();
+        }
+    }
+}
+
 function colideComMundo(x, z) {
     jogadorSphere.center.set(x, 1.5, z);
 
@@ -99,6 +278,24 @@ function colideComMundo(x, z) {
     for (const box of colliderBoxes) {
         if (box.intersectsSphere(jogadorSphere)) {
             return true;
+        }
+    }
+
+    // --- NOVA COLISÃO: Jogador vs Inimigos ---
+    if (typeof inimigos !== 'undefined') {
+        for (const inimigo of inimigos) {
+            if (inimigo.state !== 'DEAD') {
+                // Sincronizar temporariamente o colisor do inimigo com a sua posição atual para o check
+                inimigo.colliderSphere.center.set(
+                    inimigo.container.position.x, 
+                    inimigo.container.position.y + 1.0, 
+                    inimigo.container.position.z
+                );
+                
+                if (jogadorSphere.intersectsSphere(inimigo.colliderSphere)) {
+                    return true; // Bateu num inimigo!
+                }
+            }
         }
     }
 
@@ -405,8 +602,7 @@ document.addEventListener('keydown', (e) => {
                 const noMapa = (camaraAtiva === camaraOrtografica);
                 tetos.forEach(t => t.visible = !noMapa);
                 
-                // Mostrar personagem apenas no mapa
-                if (personagem) personagem.visible = noMapa;
+                // O modelo do personagem agora é o inimigo, não precisa ser escondido
                 
                 // --- AJUSTES VISUAIS PARA O MAPA (T5) ---
                 luzAmbiente.intensity = noMapa ? 1.5 : 0.2; // Mais luz no mapa
@@ -554,10 +750,174 @@ function loop() {
         estaNoChao = true;
     }
 
-    // Animar Objetos Interativos (Placeholders da Fase 1)
-    for (let obj of objetosAnimados) {
-        obj.rotation.y += 1 * delta;
-        obj.rotation.x += 0.5 * delta;
+    // --- LÓGICA DE PICKUPS E PROJÉTEIS ---
+    if (jogoIniciado && isLocked) {
+        // Animar Pickups
+        for (let obj of objetosAnimados) {
+            if (obj && obj.visible && (obj.userData.active !== false)) {
+                obj.rotation.y += 1 * delta;
+                if (obj !== ammoPickupModel) obj.rotation.x += 0.5 * delta;
+            }
+        }
+
+        // Apanhar Arma
+        if (weaponPickupModel && weaponPickupModel.visible) {
+            // Aumentar a distância para 3.0 porque a câmara está alta (y=3) e a arma está no chão (y=1)
+            if (camara.position.distanceTo(weaponPickupModel.position) < 3.0) {
+                temArma = true;
+                weaponPickupModel.visible = false; // Esconder do chão
+                document.getElementById('crosshair').style.display = 'block'; // Mostrar mira
+                
+                // Colar na câmara
+                modeloArmaCamera = weaponPickupModel.clone();
+                modeloArmaCamera.visible = true; // MUITO IMPORTANTE: O clone herda o invisível do chão!
+                
+                // Mudar os materiais para BasicMaterial para não depender da luz do mapa (brilhar sempre)
+                modeloArmaCamera.traverse((child) => {
+                    if (child.isMesh) {
+                        child.material = new THREE.MeshBasicMaterial({ color: child.material.color });
+                    }
+                });
+                
+                // Posição no ecrã mais apertada à lente
+                modeloArmaCamera.position.set(0.3, -0.3, -0.8); // Canto inferior direito
+                modeloArmaCamera.rotation.set(0, Math.PI, 0); // Apontar para a frente
+                modeloArmaCamera.scale.set(0.3, 0.3, 0.3); 
+                
+                camara.add(modeloArmaCamera);
+            }
+        }
+
+        // Apanhar Munição
+        if (ammoPickupModel) {
+            if (!ammoPickupModel.userData.active) {
+                // Temporizador de Respawn
+                ammoRespawnTimer -= delta;
+                if (ammoRespawnTimer <= 0) {
+                    ammoPickupModel.userData.active = true;
+                    ammoPickupModel.traverse(c => {
+                        if (c.isMesh && c.material) {
+                            c.material.transparent = false;
+                            c.material.opacity = 1.0;
+                        }
+                    });
+                }
+            } else {
+                // Apanhar se estiver perto
+                if (camara.position.distanceTo(ammoPickupModel.position) < 3.0) {
+                    municao += 10;
+                    hudVidas.innerHTML = `HP: ${playerHP} | AMMO: ${municao}`;
+                    ammoPickupModel.userData.active = false;
+                    ammoRespawnTimer = AMMO_RESPAWN_TIME;
+                    
+                    // Ficar Transparente
+                    ammoPickupModel.traverse(c => {
+                        if (c.isMesh && c.material) {
+                            c.material.transparent = true;
+                            c.material.opacity = 0.2;
+                        }
+                    });
+                }
+            }
+        }
+
+        // Movimentar Projéteis
+        for (let i = projeteis.length - 1; i >= 0; i--) {
+            const p = projeteis[i];
+            p.lifetime -= delta;
+            
+            if (p.lifetime <= 0) {
+                cena.remove(p.mesh);
+                projeteis.splice(i, 1);
+                continue;
+            }
+
+            // Mover míssil
+            const mov = p.velocity.clone().multiplyScalar(delta);
+            p.mesh.position.add(mov);
+
+            // Colisões do míssil
+            const missilSphere = new THREE.Sphere(p.mesh.position, 0.2);
+            let hit = false;
+            let hitPoint = p.mesh.position.clone();
+
+            // 1. Paredes
+            for (const box of colliderBoxes) {
+                if (box.intersectsSphere(missilSphere)) {
+                    hit = true; break;
+                }
+            }
+
+            // 1.5 Colisão com o Chão!
+            if (p.mesh.position.y <= 0.2) {
+                hit = true;
+            }
+
+            // 2. Inimigos (Impacto Direto)
+            if (!hit) {
+                for (const ini of inimigos) {
+                    if (ini.state !== 'DEAD') {
+                        ini.colliderSphere.center.set(ini.container.position.x, ini.container.position.y + 1.0, ini.container.position.z);
+                        if (ini.colliderSphere.intersectsSphere(missilSphere)) {
+                            hit = true;
+                            break; // Se bateu no inimigo em cheio, faz trigger da explosão!
+                        }
+                    }
+                }
+            }
+
+            if (hit) {
+                // EXPLOSÃO: Dano em Área (Splash Damage)
+                const raioExplosao = 4.0;
+                for (const ini of inimigos) {
+                    if (ini.state !== 'DEAD') {
+                        const distToExplosion = ini.container.position.distanceTo(hitPoint);
+                        if (distToExplosion <= raioExplosao) {
+                            if (distToExplosion < 1.0) {
+                                ini.takeDamage(60); // Acertou em cheio
+                            } else {
+                                ini.takeDamage(30); // Foi apanhado na onda de choque
+                            }
+                        }
+                    }
+                }
+
+                // EFEITO VISUAL: Shockwave
+                const geomExplosao = new THREE.SphereGeometry(1, 16, 16);
+                const matExplosao = new THREE.MeshBasicMaterial({ color: 0xffff00, transparent: true, opacity: 0.6, depthWrite: false });
+                const shockwave = new THREE.Mesh(geomExplosao, matExplosao);
+                shockwave.position.copy(hitPoint);
+                cena.add(shockwave);
+
+                explosioes.push({
+                    mesh: shockwave,
+                    scale: 1.0,
+                    maxScale: raioExplosao,
+                    lifetime: 0.3 // Dura 300ms
+                });
+
+                cena.remove(p.mesh);
+                projeteis.splice(i, 1); // Destrói o míssil se bater em algo
+            }
+        }
+
+        // --- ATUALIZAR EXPLOSÕES (SHOCKWAVES) ---
+        for (let i = explosioes.length - 1; i >= 0; i--) {
+            const exp = explosioes[i];
+            exp.lifetime -= delta;
+            
+            // Expandir a esfera
+            exp.scale += (exp.maxScale / 0.3) * delta;
+            exp.mesh.scale.set(exp.scale, exp.scale, exp.scale);
+            
+            // Desvanecer a esfera (fading)
+            exp.mesh.material.opacity = Math.max(0, (exp.lifetime / 0.3) * 0.6);
+
+            if (exp.lifetime <= 0) {
+                cena.remove(exp.mesh);
+                explosioes.splice(i, 1);
+            }
+        }
     }
 
     // Animacao das portas (abre para cima)
@@ -569,13 +929,19 @@ function loop() {
     const portaPerto = isLocked ? getPortaPerto() : null;
     dicaInteracao.style.display = portaPerto ? 'block' : 'none';
 
-    // --- ATUALIZAR PERSONAGEM (Bacano do Tutorial 6) ---
+    // --- ATUALIZAR ANIMAÇÃO ---
     if (mixer) mixer.update(delta);
-    if (personagem) {
-        // Sincronizar posição (no chão) com a câmara do jogador
-        personagem.position.set(camara.position.x, 0, camara.position.z);
-        // O personagem olha para a direção da câmara (compensando o offset do modelo se necessário)
-        personagem.rotation.y = mouseLook.yaw + Math.PI; 
+    if (enemyMixer) enemyMixer.update(delta);
+    if (enemyMixer2) enemyMixer2.update(delta);
+
+    // --- ATUALIZAR INIMIGOS ---
+    if (jogoIniciado && isLocked) { // Só agem se o jogo não estiver em pausa
+        for (const inimigo of inimigos) {
+            const dano = inimigo.update(delta, camara.position, colliderBoxes, inimigos);
+            if (dano > 0) {
+                levarDano(dano);
+            }
+        }
     }
 
     renderer.render(cena, camaraAtiva);

@@ -200,9 +200,9 @@ export function buildWorld(scene) {
         return group;
     }
 
-    // Criar os objetos na Sala 2
-    const weapon1 = createWeaponPickup(room2X - 3, 1.2, room2Z + 5);
-    const ammo1 = createAmmoCrate(room2X + 3, 0.5, room2Z + 5);
+    // Criar os objetos na Sala 1
+    const weapon1 = createWeaponPickup(room1X - 3, 1.2, room1Z + 5);
+    const ammo1 = createAmmoCrate(room1X + 3, 0.5, room1Z + 5);
 
     // Porta vertical
     const doorWidth = corridorW - 0.25;
