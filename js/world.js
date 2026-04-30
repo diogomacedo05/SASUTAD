@@ -35,7 +35,7 @@ export function buildWorld(scene) {
     // Para a 2ª fila (meio) e 2ª coluna (meio), o offset é 1/3, 1/3
     const texWall = loadRetroTexture('./Images/wall_stone.png', 2, 1);
     const texFloor = loadRetroTexture('./Images/floor.png', 4, 4);
-    const texDoor = loadRetroTexture('./Images/porta.png', 1, 1);
+    const texDoor = loadRetroTexture('./Images/porta.svg', 1, 1);
 
     // ----------------------------------------------------
     // MATERIAIS (Requisito 1 - Mistura de Nativos e Texturas)

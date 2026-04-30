@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 128" width="64" height="128" shape-rendering="crispEdges">
+  <!-- Retro door texture (64x128) -->
+  <defs>
+    <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2c2f35"/>
+      <stop offset="1" stop-color="#1a1c20"/>
+    </linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#30343b"/>
+      <stop offset="0.5" stop-color="#252830"/>
+      <stop offset="1" stop-color="#1e2128"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Frame -->
+  <rect x="0" y="0" width="64" height="128" fill="#0d0e10"/>
+  <rect x="2" y="2" width="60" height="124" fill="url(#steel)"/>
+
+  <!-- Inner frame bevel -->
+  <rect x="6" y="6" width="52" height="116" fill="#0f1013"/>
+  <rect x="7" y="7" width="50" height="114" fill="#181b20"/>
+
+  <!-- Main door slab -->
+  <rect x="10" y="10" width="44" height="108" fill="url(#panel)"/>
+
+  <!-- Horizontal braces -->
+  <rect x="10" y="26" width="44" height="4" fill="#12141a"/>
+  <rect x="10" y="60" width="44" height="4" fill="#12141a"/>
+  <rect x="10" y="94" width="44" height="4" fill="#12141a"/>
+
+  <!-- Panels (raised) -->
+  <rect x="14" y="34" width="36" height="18" fill="#1a1d24"/>
+  <rect x="15" y="35" width="34" height="16" fill="#222632"/>
+
+  <rect x="14" y="68" width="36" height="18" fill="#1a1d24"/>
+  <rect x="15" y="69" width="34" height="16" fill="#222632"/>
+
+  <!-- Warning stripe (small) -->
+  <rect x="12" y="14" width="40" height="6" fill="#1a1c21"/>
+  <path d="M12 14h40v6H12z" fill="none"/>
+  <!-- diagonal stripes using simple rectangles -->
+  <g opacity="0.95">
+    <rect x="12" y="14" width="6" height="6" fill="#caa400"/>
+    <rect x="18" y="14" width="6" height="6" fill="#1a1c21"/>
+    <rect x="24" y="14" width="6" height="6" fill="#caa400"/>
+    <rect x="30" y="14" width="6" height="6" fill="#1a1c21"/>
+    <rect x="36" y="14" width="6" height="6" fill="#caa400"/>
+    <rect x="42" y="14" width="6" height="6" fill="#1a1c21"/>
+    <rect x="48" y="14" width="4" height="6" fill="#caa400"/>
+  </g>
+
+  <!-- Handle + key panel -->
+  <rect x="44" y="78" width="6" height="10" fill="#101219"/>
+  <rect x="45" y="79" width="4" height="8" fill="#7a1c1c"/>
+  <rect x="42" y="83" width="8" height="3" fill="#cfcfcf"/>
+
+  <!-- Bolts -->
+  <g fill="#b0b4bd">
+    <rect x="12" y="28" width="2" height="2"/>
+    <rect x="50" y="28" width="2" height="2"/>
+    <rect x="12" y="62" width="2" height="2"/>
+    <rect x="50" y="62" width="2" height="2"/>
+    <rect x="12" y="96" width="2" height="2"/>
+    <rect x="50" y="96" width="2" height="2"/>
+  </g>
+
+  <!-- Subtle vertical scratches -->
+  <g opacity="0.18" fill="#ffffff">
+    <rect x="22" y="18" width="1" height="96"/>
+    <rect x="33" y="22" width="1" height="90"/>
+    <rect x="40" y="16" width="1" height="100"/>
+  </g>
+</svg>

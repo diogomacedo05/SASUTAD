@@ -18,6 +18,10 @@ cena.fog = nevoeiroOriginal;
 const camara = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
 camara.position.set(0, 3, 0);
 
+// Importante: tudo o que for `camara.add(...)` (ex.: arma 1ª pessoa)
+// só é renderizado se a câmara fizer parte do grafo da cena.
+cena.add(camara);
+
 // --- CÂMARA ORTOGRÁFICA (Tarefa T5 - Mapa Superior) ---
 const tamanhoMapa = 60; // Área visível do mapa
 const aspeto = window.innerWidth / window.innerHeight;
@@ -198,6 +202,49 @@ let modeloArmaCamera = null;
 const weaponPickupModel = objetosAnimados.length > 0 ? objetosAnimados[0] : null;
 const ammoPickupModel = objetosAnimados.length > 1 ? objetosAnimados[1] : null;
 if (ammoPickupModel) ammoPickupModel.userData = { active: true };
+
+function distanciaHorizontal(a, b) {
+    const dx = a.x - b.x;
+    const dz = a.z - b.z;
+    return Math.hypot(dx, dz);
+}
+
+function criarArmaPrimeiraPessoa(sourceModel) {
+    if (!sourceModel) {
+        return;
+    }
+
+    if (modeloArmaCamera) {
+        camara.remove(modeloArmaCamera);
+        modeloArmaCamera = null;
+    }
+
+    modeloArmaCamera = sourceModel.clone(true);
+    modeloArmaCamera.visible = true;
+
+    // Viewmodel: não depender de luz/fog e não ser escondida por depth-test.
+    modeloArmaCamera.traverse((child) => {
+        if (!child.isMesh) {
+            return;
+        }
+
+        const originalMat = Array.isArray(child.material) ? child.material[0] : child.material;
+        const color = (originalMat && originalMat.color) ? originalMat.color : 0xffffff;
+        child.material = new THREE.MeshBasicMaterial({ color });
+        child.material.depthTest = false;
+        child.material.depthWrite = false;
+
+        child.frustumCulled = false;
+        child.castShadow = false;
+        child.receiveShadow = false;
+        child.renderOrder = 999;
+    });
+
+    modeloArmaCamera.position.set(0.3, -0.3, -0.8);
+    modeloArmaCamera.rotation.set(0, Math.PI, 0);
+    modeloArmaCamera.scale.set(0.3, 0.3, 0.3);
+    camara.add(modeloArmaCamera);
+}
 
 // --- EVENTO DE DISPARO ---
 document.addEventListener('mousedown', (e) => {
@@ -385,6 +432,10 @@ const mouseLook = {
 };
 
 camara.rotation.order = 'YXZ';
+
+// Começar virado para o corredor/pickups (layout do mundo avança em +Z).
+camara.rotation.y = Math.PI;
+
 mouseLook.yaw = camara.rotation.y;
 mouseLook.pitch = camara.rotation.x;
 
@@ -761,30 +812,14 @@ function loop() {
         }
 
         // Apanhar Arma
-        if (weaponPickupModel && weaponPickupModel.visible) {
-            // Aumentar a distância para 3.0 porque a câmara está alta (y=3) e a arma está no chão (y=1)
-            if (camara.position.distanceTo(weaponPickupModel.position) < 3.0) {
+        if (weaponPickupModel && weaponPickupModel.visible && !temArma) {
+            // Distância só em X/Z para não penalizar a altura da câmara.
+            if (distanciaHorizontal(camara.position, weaponPickupModel.position) < 2.6) {
                 temArma = true;
                 weaponPickupModel.visible = false; // Esconder do chão
-                document.getElementById('crosshair').style.display = 'block'; // Mostrar mira
-                
-                // Colar na câmara
-                modeloArmaCamera = weaponPickupModel.clone();
-                modeloArmaCamera.visible = true; // MUITO IMPORTANTE: O clone herda o invisível do chão!
-                
-                // Mudar os materiais para BasicMaterial para não depender da luz do mapa (brilhar sempre)
-                modeloArmaCamera.traverse((child) => {
-                    if (child.isMesh) {
-                        child.material = new THREE.MeshBasicMaterial({ color: child.material.color });
-                    }
-                });
-                
-                // Posição no ecrã mais apertada à lente
-                modeloArmaCamera.position.set(0.3, -0.3, -0.8); // Canto inferior direito
-                modeloArmaCamera.rotation.set(0, Math.PI, 0); // Apontar para a frente
-                modeloArmaCamera.scale.set(0.3, 0.3, 0.3); 
-                
-                camara.add(modeloArmaCamera);
+                console.log('Arma apanhada!');
+
+                criarArmaPrimeiraPessoa(weaponPickupModel);
             }
         }
 
@@ -804,7 +839,7 @@ function loop() {
                 }
             } else {
                 // Apanhar se estiver perto
-                if (camara.position.distanceTo(ammoPickupModel.position) < 3.0) {
+                if (distanciaHorizontal(camara.position, ammoPickupModel.position) < 2.6) {
                     municao += 10;
                     hudVidas.innerHTML = `HP: ${playerHP} | AMMO: ${municao}`;
                     ammoPickupModel.userData.active = false;
