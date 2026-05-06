@@ -154,7 +154,7 @@ audioLoader.load('./Sounds/music.mp3', function(buffer) {
 // 2. CONSTRUÇÃO DO MUNDO (Tarefa T2)
 // -------------------------------------------------------------------
 // Invoca o construtor do mundo primitivo (paredes, chãos)
-const { objetosAnimados, colliders, portas = [], tetos = [] } = buildWorld(cena);
+const { objetosAnimados, colliders, portas = [], tetos = [], torchLights = [] } = buildWorld(cena);
 const colliderBoxes = colliders.map((mesh) => new THREE.Box3().setFromObject(mesh));
 const jogadorRaio = 0.3;
 const eixoY = new THREE.Vector3(0, 1, 0);
@@ -190,13 +190,21 @@ hudVidas.style.fontFamily = 'Courier New';
 hudVidas.style.fontSize = '32px';
 hudVidas.style.fontWeight = 'bold';
 hudVidas.style.textShadow = '2px 2px 0 #000';
+hudVidas.style.pointerEvents = 'none';
+
 // --- SISTEMA DE COMBATE E INVENTÁRIO ---
+let kills = 0;
+
+function atualizarHUD() {
+    hudVidas.innerHTML = `HP: ${playerHP} | AMMO: ${municao} | KILLS: ${kills}`;
+}
 let temArma = false;
 let municao = 0;
 let ammoRespawnTimer = 0;
 const AMMO_RESPAWN_TIME = 10.0;
 const projeteis = [];
-const explosioes = []; // Array para as Shockwaves
+const explosioes = [];   // Array para as Shockwaves
+const particulas = [];   // Array para partículas de explosão
 let modeloArmaCamera = null;
 
 const weaponPickupModel = objetosAnimados.length > 0 ? objetosAnimados[0] : null;
@@ -251,7 +259,7 @@ document.addEventListener('mousedown', (e) => {
     // Só dispara se clicar botão esquerdo, jogo a correr, com rato preso, com arma e com balas!
     if (e.button === 0 && jogoIniciado && isLocked && temArma && municao > 0) {
         municao--;
-        hudVidas.innerHTML = `HP: ${playerHP} | AMMO: ${municao}`;
+        atualizarHUD();
         
         // Efeito de coice visual na arma
         if (modeloArmaCamera) {
@@ -286,12 +294,12 @@ document.addEventListener('mousedown', (e) => {
 });
 
 // Atualizar HUD para mostrar a munição também
-hudVidas.innerHTML = `HP: ${playerHP} | AMMO: ${municao}`;
+atualizarHUD();
 document.body.appendChild(hudVidas);
 
 function levarDano(dano) {
     playerHP -= dano;
-    hudVidas.innerHTML = `HP: ${playerHP} | AMMO: ${municao}`;
+    atualizarHUD();
     
     // Efeito de flash vermelho
     dmgFlash.style.opacity = '0.5';
@@ -300,17 +308,37 @@ function levarDano(dano) {
     }, 200);
 
     if (playerHP <= 0) {
-        console.log("GAME OVER!");
-        // Faz reset do jogador
-        playerHP = 100;
-        municao = 0; // Perde as balas ao morrer
-        camara.position.set(0, 3, 0); // Respawn na Sala 1
-        hudVidas.innerHTML = `HP: ${playerHP} | AMMO: ${municao}`;
-        
-        // Faz reset de todos os inimigos para as suas posições iniciais
-        for (const inimigo of inimigos) {
-            inimigo.reset();
-        }
+        // --- GAME OVER ---
+        jogoIniciado = false;
+        isLocked = false;
+        document.exitPointerLock();
+
+        // Mostrar overlay de Game Over
+        const goOverlay = document.getElementById('game-over-overlay');
+        document.getElementById('go-kills-text').textContent = `KILLS: ${kills}`;
+        goOverlay.style.display = 'flex';
+        document.getElementById('minimap-container').style.display = 'none';
+        document.getElementById('crosshair').style.display = 'none';
+
+        // Botão Play Again: reset tudo sem reload de página
+        const restartBtn = document.getElementById('restart-btn');
+        restartBtn.onclick = () => {
+            goOverlay.style.display = 'none';
+            playerHP = 100;
+            municao = 0;
+            kills = 0;
+            camara.position.set(0, 3, 0);
+            camara.rotation.set(0, Math.PI, 0);
+            mouseLook.yaw = Math.PI;
+            mouseLook.pitch = 0;
+            temArma = false;
+            if (modeloArmaCamera) { camara.remove(modeloArmaCamera); modeloArmaCamera = null; }
+            if (weaponPickupModel) weaponPickupModel.visible = true;
+            for (const inimigo of inimigos) { inimigo.reset(); }
+            atualizarHUD();
+            jogoIniciado = true;
+            renderer.domElement.requestPointerLock();
+        };
     }
 }
 
@@ -383,6 +411,7 @@ const guiParams = {
     ambient: luzAmbiente.visible,
     directional: luzDirecional.visible,
     pointLights: true,
+    torches: true,
     showModel: true,
     animationSpeed: 1.0,
     showCeilings: true
@@ -401,6 +430,14 @@ lightFolder.add(guiParams, 'pointLights').name('Point Lights').onChange(v => {
     luzPonto1.visible = v;
     luzPonto2.visible = v;
     document.getElementById('check-point').checked = v;
+});
+lightFolder.add(guiParams, 'torches').name('Wall Torches').onChange(v => {
+    torchLights.forEach(t => {
+        t.light.visible = v;
+        if (t.flameMesh) t.flameMesh.visible = v;
+        if (t.emberMesh) t.emberMesh.visible = v;
+    });
+    if (checkTorches) checkTorches.checked = v;
 });
 
 const modelFolder = gui.addFolder('Character');
@@ -496,10 +533,7 @@ document.addEventListener('pointerlockchange', () => {
     const pauseMenu = document.getElementById('pause-menu');
     if (jogoIniciado && !isLocked && !isGuiOpen) {
         pauseMenu.style.display = 'flex';
-        if (musicaBackground.buffer && !musicaBackground.isPlaying) {
-            musicaBackground.play();
-        }
-    } else {
+    } else if (isLocked || isGuiOpen) {
         pauseMenu.style.display = 'none';
     }
     
@@ -533,13 +567,19 @@ startBtn.addEventListener('click', () => {
     
     jogoIniciado = true; // Agora o jogo começou oficialmente
     
+    // Mostrar o minimap
+    document.getElementById('minimap-container').style.display = 'block';
+
     // 2. Bloquear o rato
     renderer.domElement.requestPointerLock();
     
-    // 3. PARAR a música ao entrar no jogo (como pediste)
-    if (musicaBackground.isPlaying) {
-        console.log("A parar música do menu para entrar no jogo.");
-        musicaBackground.stop();
+    // 3. Música: Baixar o volume durante o jogo em vez de parar
+    if (musicaBackground.buffer) {
+        if (!musicaBackground.isPlaying) {
+            musicaBackground.play();
+        }
+        musicaBackground.setVolume(0.25); // Volume baixo durante o jogo
+        console.log("Música a tocar em loop com volume reduzido.");
     }
 });
 
@@ -564,6 +604,7 @@ closeLightsBtn.addEventListener('click', () => lightsModal.style.display = 'none
 const checkAmbient = document.getElementById('check-ambient');
 const checkDirectional = document.getElementById('check-directional');
 const checkPoint = document.getElementById('check-point');
+const checkTorches = document.getElementById('check-torches'); // Pode ser null se não existir no HTML
 
 checkAmbient.addEventListener('change', (e) => luzAmbiente.visible = e.target.checked);
 checkDirectional.addEventListener('change', (e) => luzDirecional.visible = e.target.checked);
@@ -571,6 +612,17 @@ checkPoint.addEventListener('change', (e) => {
     luzPonto1.visible = e.target.checked;
     luzPonto2.visible = e.target.checked;
 });
+if (checkTorches) {
+    checkTorches.addEventListener('change', (e) => {
+        const v = e.target.checked;
+        torchLights.forEach(t => {
+            t.light.visible = v;
+            if (t.flameMesh) t.flameMesh.visible = v;
+            if (t.emberMesh) t.emberMesh.visible = v;
+        });
+        guiParams.torches = v;
+    });
+}
 
 // Lógica do Menu de Pausa
 const resumeBtn = document.getElementById('resume-btn');
@@ -580,9 +632,7 @@ resumeBtn.addEventListener('click', () => {
     pauseMenu.style.display = 'none';
     controlsModal.style.display = 'none';
     renderer.domElement.requestPointerLock(); 
-    if (musicaBackground.isPlaying) {
-        musicaBackground.stop(); 
-    }
+    // Música continua (não é preciso fazer nada)
 });
 
 pauseControlsBtn.addEventListener('click', () => {
@@ -623,6 +673,15 @@ document.addEventListener('click', () => {
 const estadoTeclas = { w: false, a: false, s: false, d: false };
 
 document.addEventListener('keydown', (e) => {
+    // ESC: Pausa explícita — garante que isGuiOpen não bloqueia o pause menu
+    if (e.code === 'Escape') {
+        if (jogoIniciado && isLocked) {
+            isGuiOpen = false; // Não é o GUI, é a pausa normal
+            // O browser já trata de libertar o pointer lock ao receber ESC
+        }
+        return;
+    }
+
     if (e.code === 'Space') {
         e.preventDefault();
         if (!e.repeat && estaNoChao) {
@@ -686,6 +745,19 @@ document.addEventListener('keydown', (e) => {
             luzPonto1.visible = !luzPonto1.visible;
             luzPonto2.visible = !luzPonto2.visible;
             checkPoint.checked = luzPonto1.visible; // Sincronizar com menu
+            break;
+        case 'Digit4': // Alternar Tochas (T8)
+            {
+                const torchesOn = torchLights.length > 0 ? torchLights[0].light.visible : true;
+                const novoEstado = !torchesOn;
+                torchLights.forEach(t => {
+                    t.light.visible = novoEstado;
+                    if (t.flameMesh) t.flameMesh.visible = novoEstado;
+                    if (t.emberMesh) t.emberMesh.visible = novoEstado;
+                });
+                if (checkTorches) checkTorches.checked = novoEstado;
+                guiParams.torches = novoEstado;
+            }
             break;
     }
 });
@@ -841,7 +913,7 @@ function loop() {
                 // Apanhar se estiver perto
                 if (distanciaHorizontal(camara.position, ammoPickupModel.position) < 2.6) {
                     municao += 10;
-                    hudVidas.innerHTML = `HP: ${playerHP} | AMMO: ${municao}`;
+                    atualizarHUD();
                     ammoPickupModel.userData.active = false;
                     ammoRespawnTimer = AMMO_RESPAWN_TIME;
                     
@@ -904,14 +976,21 @@ function loop() {
             if (hit) {
                 // EXPLOSÃO: Dano em Área (Splash Damage)
                 const raioExplosao = 4.0;
+                // Registar kill se o inimigo morreu
                 for (const ini of inimigos) {
                     if (ini.state !== 'DEAD') {
                         const distToExplosion = ini.container.position.distanceTo(hitPoint);
                         if (distToExplosion <= raioExplosao) {
+                            const eraVivo = ini.state !== 'DEAD';
                             if (distToExplosion < 1.0) {
-                                ini.takeDamage(60); // Acertou em cheio
+                                ini.takeDamage(60);
                             } else {
-                                ini.takeDamage(30); // Foi apanhado na onda de choque
+                                ini.takeDamage(30);
+                            }
+                            // Verificar se morreu agora
+                            if (eraVivo && ini.state === 'DEAD') {
+                                kills++;
+                                atualizarHUD();
                             }
                         }
                     }
@@ -928,8 +1007,37 @@ function loop() {
                     mesh: shockwave,
                     scale: 1.0,
                     maxScale: raioExplosao,
-                    lifetime: 0.3 // Dura 300ms
+                    lifetime: 0.3
                 });
+
+                // PARTÍCULAS DE EXPLOSÃO: 25 esferas pequenas lançadas em direções aleatórias
+                const cores = [0xff4400, 0xff8800, 0xffcc00, 0xffffff, 0xff2200];
+                for (let p = 0; p < 25; p++) {
+                    const geomP = new THREE.SphereGeometry(0.08 + Math.random() * 0.1, 4, 4);
+                    const matP = new THREE.MeshBasicMaterial({
+                        color: cores[Math.floor(Math.random() * cores.length)],
+                        transparent: true,
+                        opacity: 1.0,
+                        depthWrite: false
+                    });
+                    const meshP = new THREE.Mesh(geomP, matP);
+                    meshP.position.copy(hitPoint);
+                    cena.add(meshP);
+
+                    // Velocidade aleatória em todas as direções
+                    const vel = new THREE.Vector3(
+                        (Math.random() - 0.5) * 2,
+                        Math.random() * 1.5,       // tendência a subir
+                        (Math.random() - 0.5) * 2
+                    ).normalize().multiplyScalar(3.0 + Math.random() * 5.0);
+
+                    particulas.push({
+                        mesh: meshP,
+                        velocity: vel,
+                        lifetime: 0.5 + Math.random() * 0.3, // 0.5 – 0.8s
+                        maxLifetime: 0.6
+                    });
+                }
 
                 cena.remove(p.mesh);
                 projeteis.splice(i, 1); // Destrói o míssil se bater em algo
@@ -940,18 +1048,31 @@ function loop() {
         for (let i = explosioes.length - 1; i >= 0; i--) {
             const exp = explosioes[i];
             exp.lifetime -= delta;
-            
-            // Expandir a esfera
             exp.scale += (exp.maxScale / 0.3) * delta;
             exp.mesh.scale.set(exp.scale, exp.scale, exp.scale);
-            
-            // Desvanecer a esfera (fading)
             exp.mesh.material.opacity = Math.max(0, (exp.lifetime / 0.3) * 0.6);
-
             if (exp.lifetime <= 0) {
                 cena.remove(exp.mesh);
                 explosioes.splice(i, 1);
             }
+        }
+
+        // --- ATUALIZAR PARTÍCULAS DE EXPLOSÃO ---
+        for (let i = particulas.length - 1; i >= 0; i--) {
+            const p = particulas[i];
+            p.lifetime -= delta;
+            if (p.lifetime <= 0) {
+                cena.remove(p.mesh);
+                particulas.splice(i, 1);
+                continue;
+            }
+            // Mover com gravidade
+            p.velocity.y -= 9.8 * delta;
+            p.mesh.position.addScaledVector(p.velocity, delta);
+            // Fade e shrink
+            const pct = p.lifetime / p.maxLifetime;
+            p.mesh.material.opacity = pct;
+            p.mesh.scale.setScalar(pct);
         }
     }
 
@@ -964,13 +1085,34 @@ function loop() {
     const portaPerto = isLocked ? getPortaPerto() : null;
     dicaInteracao.style.display = portaPerto ? 'block' : 'none';
 
-    // --- ATUALIZAR ANIMAÇÃO ---
-    if (mixer) mixer.update(delta);
-    if (enemyMixer) enemyMixer.update(delta);
-    if (enemyMixer2) enemyMixer2.update(delta);
+    // --- ATUALIZAR ANIMAÇÃO (só quando o jogo está a correr, não em pausa) ---
+    if (jogoIniciado && isLocked) {
+        if (mixer) mixer.update(delta);
+        if (enemyMixer) enemyMixer.update(delta);
+        if (enemyMixer2) enemyMixer2.update(delta);
+    }
+
+    // --- FLICKERING DAS TOCHAS (efeito de chama viva) ---
+    const t = relogio.elapsedTime;
+    for (const torch of torchLights) {
+        // Ruido quasi-aleatório com múltiplas frequências
+        const flicker = 0.7 + 0.3 * Math.sin(t * 7.3 + torch.light.position.x)
+                            + 0.15 * Math.sin(t * 13.1 + torch.light.position.z)
+                            + 0.05 * Math.sin(t * 23.7);
+        torch.light.intensity = torch.baseIntensity * flicker;
+        // Escalar a chama verticalmente para dar sensação de movimento
+        if (torch.flameMesh) {
+            torch.flameMesh.scale.y = 0.85 + 0.3 * Math.sin(t * 11.0 + torch.light.position.x);
+            torch.flameMesh.scale.x = 0.9 + 0.1 * Math.sin(t * 9.0);
+        }
+        // Pulsar o brilho da brasa
+        if (torch.emberMesh && torch.emberMesh.material) {
+            torch.emberMesh.material.emissiveIntensity = 1.5 + 0.8 * Math.sin(t * 8.5 + torch.light.position.z);
+        }
+    }
 
     // --- ATUALIZAR INIMIGOS ---
-    if (jogoIniciado && isLocked) { // Só agem se o jogo não estiver em pausa
+    if (jogoIniciado && isLocked) {
         for (const inimigo of inimigos) {
             const dano = inimigo.update(delta, camara.position, colliderBoxes, inimigos);
             if (dano > 0) {
@@ -979,7 +1121,36 @@ function loop() {
         }
     }
 
+    // --- RENDER PRINCIPAL ---
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
     renderer.render(cena, camaraAtiva);
+
+    // --- MINIMAP (canto superior direito, sempre visível durante o jogo) ---
+    if (jogoIniciado) {
+        const mmSize = 180;
+        const mmX = window.innerWidth - mmSize - 16;
+        const mmY = 16;
+
+        // Guardar estados das luzes para o mapa (mais iluminado)
+        const fogAntes = cena.fog;
+        const ambAntes = luzAmbiente.intensity;
+        cena.fog = null;
+        luzAmbiente.intensity = 1.5;
+
+        renderer.setScissorTest(true);
+        renderer.setScissor(mmX, window.innerHeight - mmY - mmSize, mmSize, mmSize);
+        renderer.setViewport(mmX, window.innerHeight - mmY - mmSize, mmSize, mmSize);
+        renderer.render(cena, camaraOrtografica);
+        renderer.setScissorTest(false);
+
+        // Repor estados originais
+        cena.fog = fogAntes;
+        luzAmbiente.intensity = ambAntes;
+
+        // Repor viewport para o frame seguinte
+        renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+    }
 }
 
 loop();

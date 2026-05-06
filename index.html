@@ -275,6 +275,61 @@
             z-index: 50;
             display: none;
         }
+        @keyframes pulse-red {
+            0%, 100% { text-shadow: 0 0 20px rgba(255,0,0,0.8), 0 0 60px rgba(255,0,0,0.4); }
+            50%       { text-shadow: 0 0 40px rgba(255,0,0,1.0), 0 0 100px rgba(255,0,0,0.6); }
+        }
+
+        #game-over-overlay {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 400;
+        }
+
+        #game-over-overlay h1 {
+            font-size: 100px;
+            color: #ff0000;
+            letter-spacing: 15px;
+            animation: pulse-red 1.5s infinite;
+            margin-bottom: 10px;
+        }
+
+        #game-over-overlay .go-stats {
+            color: #aaa;
+            font-size: 18px;
+            letter-spacing: 4px;
+            margin-bottom: 40px;
+        }
+
+        #minimap-container {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            width: 180px;
+            height: 180px;
+            border: 2px solid rgba(255, 51, 0, 0.6);
+            box-shadow: 0 0 12px rgba(255, 51, 0, 0.3);
+            display: none; /* mostrado via JS quando jogo inicia */
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        #minimap-label {
+            position: absolute;
+            top: 4px;
+            left: 6px;
+            color: rgba(255, 51, 0, 0.8);
+            font-size: 9px;
+            letter-spacing: 2px;
+            pointer-events: none;
+            z-index: 11;
+        }
     </style>
 </head>
 
@@ -323,7 +378,7 @@
         </div>
         <div class="control-row" style="margin-top: 20px; border-top: 1px solid #ff3300; padding-top: 10px;">
             <span class="control-key">1, 2, 3, 4</span>
-            <span class="control-desc">TOGGLE LIGHTS</span>
+            <span class="control-desc">TOGGLE LIGHTS / TORCHES</span>
         </div>
         <button class="menu-btn" id="back-btn" style="margin-top: 30px; font-size: 14px;">VOLTAR</button>
     </div>
@@ -361,7 +416,30 @@
                 <span class="slider"></span>
             </label>
         </div>
+        <div class="light-option">
+            <span>Wall Torches</span>
+            <label class="switch">
+                <input type="checkbox" id="check-torches" checked>
+                <span class="slider"></span>
+            </label>
+        </div>
         <button class="menu-btn" id="close-lights-btn" style="margin-top: 20px; width: 100%; font-size: 14px;">CLOSE</button>
+    </div>
+
+
+    <!-- Game Over Overlay -->
+    <div id="game-over-overlay">
+        <h1>GAME OVER</h1>
+        <div class="go-stats" id="go-kills-text">KILLS: 0</div>
+        <div class="menu-options">
+            <button class="menu-btn" id="restart-btn">PLAY AGAIN</button>
+            <button class="menu-btn" onclick="window.location.reload()">QUIT TO MENU</button>
+        </div>
+    </div>
+
+    <!-- Minimap border overlay (renderização feita pelo Three.js via setScissor) -->
+    <div id="minimap-container">
+        <span id="minimap-label">MAP</span>
     </div>
 
     <div id="crosshair"></div>

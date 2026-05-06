@@ -10,6 +10,7 @@ export function buildWorld(scene) {
     worldGroup.name = "WorldArchitecture";
     const colliders = [];
     const tetos = []; // Array para guardar os tetos e escondê-los no mapa
+    const torchLights = []; // Array para luzes das tochas (animação de flickering)
 
     // ----------------------------------------------------
     // CARREGAMENTO DE TEXTURAS (Requisito 1 - Texturas Importadas)
@@ -50,7 +51,15 @@ export function buildWorld(scene) {
         color: 0xffffff
     });
 
-    const matCeiling = new THREE.MeshStandardMaterial({ color: 0x111111 }); // Apenas cor (Material Nativo)
+    // Teto: textura de pedra importada com tonalidade escura (material misto: textura + cor nativa)
+    const texCeiling = loadRetroTexture('./Images/wall_stone.png', 3, 3);
+    const matCeiling = new THREE.MeshStandardMaterial({
+        map: texCeiling,
+        color: 0x555555,      // Tonalidade cinzenta escura sobre a textura
+        roughness: 1.0,
+        side: THREE.DoubleSide // Essencial: o PlaneGeometry do teto pode ter a normal para baixo
+    });
+
 
     const matCorridorWall = new THREE.MeshStandardMaterial({
         map: texWall,
@@ -150,8 +159,137 @@ export function buildWorld(scene) {
 
 
     // ----------------------------------------------------
+    // OBJETOS DECORATIVOS: PILARES (Construção com Primitivas)
+    // ----------------------------------------------------
+    // Pilares de pedra na Sala 1 — objeto complexo: CylinderGeometry stacked com topper
+    function createPillar(x, z) {
+        const group = new THREE.Group();
+        const matPillar = new THREE.MeshStandardMaterial({
+            map: texWall, // Textura importada de pedra
+            roughness: 0.9,
+            metalness: 0.0
+        });
+        const matCapital = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.5 }); // Material nativo
+
+        // Base (ligeiramente elevada do chão)
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.8, 0.5, 8), matCapital);
+        base.position.y = 0.25;
+        group.add(base);
+
+        // Fuste (corpo do pilar) — mais alto, até ao teto
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.55, roomHeight - 0.6, 8), matPillar);
+        shaft.position.y = roomHeight / 2 + 0.1;
+        shaft.castShadow = true;
+        shaft.receiveShadow = true;
+        group.add(shaft);
+
+        // Capitel (topo) — encostado ao teto
+        const capital = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.52, 0.55, 8), matCapital);
+        capital.position.y = roomHeight - 0.15;
+        group.add(capital);
+
+        group.position.set(x, 0, z);
+        scene.add(group);
+        colliders.push(shaft); // O fuste bloqueia o jogador
+        return group;
+    }
+
+    // Criar 4 pilares nas extremidades da Sala 1
+    createPillar(-10, -8);
+    createPillar( 10, -8);
+    createPillar(-10,  8);
+    createPillar( 10,  8);
+
+    // ----------------------------------------------------
     // OBJETOS COMPLEXOS (Requisito 1 - Construção com Primitivas)
     // ----------------------------------------------------
+
+    // ----------------------------------------------------
+    // OBJETO COMPLEXO 3: TOCHA DE PAREDE (5 primitivas + textura emissiva + PointLight)
+    // Demonstra: BoxGeo + CylinderGeo + ConeGeo + TorusGeo + SphereGeo
+    //            Material nativo (suporte) + Textura importada (parede) + Emissive (chama)
+    // ----------------------------------------------------
+    function createWallTorch(x, y, z, rotY) {
+        const group = new THREE.Group();
+
+        // 1. Suporte de parede (BoxGeometry — material nativo metálico)
+        const matIron = new THREE.MeshStandardMaterial({
+            color: 0x3a3a3a,
+            metalness: 0.9,
+            roughness: 0.3
+        });
+        const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.35), matIron);
+        bracket.position.set(0, 0, 0.175);
+        group.add(bracket);
+
+        // 2. Haste vertical (CylinderGeometry — material nativo)
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.6, 6), matIron);
+        stem.position.set(0, 0.3, 0.35);
+        group.add(stem);
+
+        // 3. Recipiente da chama (CylinderGeometry c/ textura wall — material misto)
+        const matCup = new THREE.MeshStandardMaterial({
+            map: texWall, // Textura importada
+            color: 0x4a3010,
+            roughness: 0.8
+        });
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.08, 0.18, 8), matCup);
+        cup.position.set(0, 0.64, 0.35);
+        group.add(cup);
+
+        // 4. Rebordo (TorusGeometry — material nativo)
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.025, 6, 8), matIron);
+        rim.position.set(0, 0.73, 0.35);
+        rim.rotation.x = Math.PI / 2;
+        group.add(rim);
+
+        // 5. Chama (ConeGeometry — material emissivo, sem textura = material nativo puro)
+        const matFlame = new THREE.MeshStandardMaterial({
+            color: 0xff6600,
+            emissive: new THREE.Color(0xff3300),
+            emissiveIntensity: 1.5,
+            roughness: 1.0,
+            transparent: true,
+            opacity: 0.9
+        });
+        const flame = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.28, 6), matFlame);
+        flame.position.set(0, 0.92, 0.35);
+        group.add(flame);
+
+        // 6. Brasa central (SphereGeometry — emissive intenso = efeito de núcleo quente)
+        const matEmber = new THREE.MeshStandardMaterial({
+            color: 0xffcc00,
+            emissive: new THREE.Color(0xffaa00),
+            emissiveIntensity: 2.0
+        });
+        const ember = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), matEmber);
+        ember.position.set(0, 0.74, 0.35);
+        group.add(ember);
+
+        group.position.set(x, y, z);
+        group.rotation.y = rotY;
+        scene.add(group);
+
+        // PointLight que simula a luz da tocha
+        const torchLight = new THREE.PointLight(0xff8833, 2.0, 12);
+        torchLight.position.set(x + Math.sin(rotY) * 0.5, y + 0.9, z + Math.cos(rotY) * 0.5);
+        scene.add(torchLight);
+        torchLights.push({ light: torchLight, baseIntensity: 2.0, flameMesh: flame, emberMesh: ember });
+
+        return group;
+    }
+
+    // Colocar tochas nas paredes da Sala 1 (y=5.0 para ficarem mais altas na parede)
+    createWallTorch(room1X - room1W / 2 + 0.2, 5.0, room1Z - 8, Math.PI / 2);   // Parede esquerda Norte
+    createWallTorch(room1X - room1W / 2 + 0.2, 5.0, room1Z + 8, Math.PI / 2);   // Parede esquerda Sul
+    createWallTorch(room1X + room1W / 2 - 0.2, 5.0, room1Z - 8, -Math.PI / 2);  // Parede direita Norte
+    createWallTorch(room1X + room1W / 2 - 0.2, 5.0, room1Z + 8, -Math.PI / 2);  // Parede direita Sul
+    // Tochas no Corredor
+    createWallTorch(corridorX - corridorW / 2 + 0.2, 5.0, corridorZ, Math.PI / 2);
+    createWallTorch(corridorX + corridorW / 2 - 0.2, 5.0, corridorZ, -Math.PI / 2);
+    // Tochas na Sala 2
+    createWallTorch(room2X - room2W / 2 + 0.2, 5.0, room2Z - 5, Math.PI / 2);
+    createWallTorch(room2X + room2W / 2 - 0.2, 5.0, room2Z - 5, -Math.PI / 2);
 
     // 1. Lança-Mísseis (Usa Materiais Nativos)
     function createWeaponPickup(x, y, z) {
@@ -231,6 +369,7 @@ export function buildWorld(scene) {
         objetosAnimados: [weapon1, ammo1],
         colliders,
         portas: [door1],
-        tetos // Retornar para o app.js poder controlar
+        tetos,       // Para o app.js poder controlar visibilidade no mapa
+        torchLights  // Para o app.js animar o flickering das tochas
     };
 }
