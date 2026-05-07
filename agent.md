@@ -22,22 +22,25 @@
 - [X] Implementar Máquina de Estados (IDLE, CHASE, ATTACK, DEAD)
 - [X] Implementar sistema de navegação e colisões (sliding nas paredes)
 - [X] Colisão Inimigo-Inimigo e Inimigo-Jogador
-- [X] Adicionar representação visual (Sackboy.glb)
+- [X] Adicionar representação visual (Grunt — `Models/grunt.glb`)
+- [X] Suporte a modelos rigados (clone via `SkeletonUtils` para `SkinnedMesh`)
+- [X] Corrigir "hit feedback" no inimigo certo (materiais clonados por inimigo)
+- [X] Hitbox dinâmica por inimigo (raio/offset calculados pelo tamanho real do modelo)
 - [X] Integrar os inimigos no ficheiro principal (`app.js`)
 - [X] Adicionar sistema de vida (HP) ao jogador e dano causado pelo inimigo
 
 ## Fase 2: Inteligência Artificial (Concluído)
 
 - [X] Suporte a múltiplos cérebros (aiType) e velocidades personalizadas
-- [X] Inimigo 1 (Sackboy): Patrulha aleatória + Raycasting para Linha de Visão
-- [X] Inimigo 2 (Gangnam): Predição de velocidade do jogador (Emboscada/Flanking)
+- [X] Inimigo 1 (Grunt Normal): Patrulha aleatória + Raycasting para Linha de Visão
+- [X] Inimigo 2 (Grunt Veloz): Predição de velocidade do jogador (Emboscada/Flanking)
 - [X] Separação entre inimigos para não se sobreporem
 
 ## Fase 3: Sistema de Combate e Novas Armas (Concluído)
 
 - [X] Apanhar Lança-Mísseis do chão (viewmodel colado à câmara)
 - [X] **NOVA ARMA: Shotgun** (Modelo `.glb` importado)
-  - [X] Balística hitscan rápida
+  - [X] Hitscan com múltiplos pellets (spread leve) + oclusão por paredes
   - [X] Sons dedicados (`shotgunsound.wav` e `reloadshotgun.wav`)
   - [X] Perspetiva centrada Quake-style
 - [X] Munições separadas: `municaoShotgun` (30) e `municaoRPG` (0)
@@ -46,6 +49,11 @@
 - [X] **Weapon Bobbing:** Movimento sinusoidal da arma ao caminhar
 - [X] Disparar Projéteis Físicos (RPG) e Splash Damage em área
 - [X] Inimigos caem para o chão ao morrer e perdem colisão
+
+### Balanceamento atual (rápido)
+
+- Shotgun: pensada para matar um inimigo (~100 HP) em ~6 tiros (depende do spread/distância)
+- RPG: pensado para matar em ~2 hits em cheio ou ~3 no raio de explosão
 
 ## Fase 4: Mundo e Cenário (Concluído)
 
@@ -101,3 +109,7 @@
 - [ ] Lógica de vitória (Ex: "Chega ao Slipgate para vencer")
 - [ ] Mais salas importadas ou ligar melhor os corredores
 - [ ] Partículas de sangue/impacto ao atingir inimigos com a Shotgun
+- [ ] Hitmarker no crosshair (flash branco/"X") + som curtinho ao acertar
+- [ ] Pickups de vida/armadura (melhora pacing e aumenta tempo de jogo)
+- [ ] Pequeno "telegraph" do ataque do inimigo (som/anim mais evidente antes de dar dano)
+- [ ] Dificuldade escalável (mais inimigos, mais HP, mais speed conforme kills)

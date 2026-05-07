@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { clone as skeletonClone } from 'SkeletonUtils';
 
 export class Enemy {
     constructor(x, y, z, scene, aiType = 1, speed = 5.0) {
@@ -23,12 +24,18 @@ export class Enemy {
 
         this.container = new THREE.Group();
         this.container.position.set(x, y, z);
+        // Ajuda para identificar rapidamente a que inimigo pertence um mesh (raycasts/hitscan)
+        this.container.userData.enemy = this;
         scene.add(this.container);
 
         this.model = null;
+        this.mixer = null;
+        this.actions = {};
+        this.currentAction = null;
 
         this.initialPos = new THREE.Vector3(x, y, z);
         this.colliderSphere = new THREE.Sphere(new THREE.Vector3(), 0.6);
+        this.colliderOffsetY = 1.0;
     }
 
     reset() {
@@ -39,6 +46,7 @@ export class Enemy {
         this.attackCooldown = 0;
         this.deathTimer = 0;
         this.container.visible = true;
+        this.playAnimation('idle');
     }
 
     takeDamage(amount) {
@@ -50,20 +58,15 @@ export class Enemy {
         if (this.model) {
             this.model.traverse((child) => {
                 if (child.isMesh && child.material) {
-                    // Guarda o emissive original se ainda não estiver guardado
                     if (child.userData.origEmissive === undefined) {
                         child.userData.origEmissive = child.material.emissive ? child.material.emissive.clone() : new THREE.Color(0x000000);
                     }
-                    // Pinta a vermelho
-                    if (child.material.emissive) {
-                        child.material.emissive.setHex(0xff0000);
-                    }
+                    if (child.material.emissive) child.material.emissive.setHex(0xff0000);
                 }
             });
 
-            // Passado 150ms, repõe a cor original
             setTimeout(() => {
-                if (this.model && this.state !== 'DEAD') { // Se entretanto não morreu e foi apagado
+                if (this.model && this.state !== 'DEAD') {
                     this.model.traverse((child) => {
                         if (child.isMesh && child.material && child.userData.origEmissive) {
                             child.material.emissive.copy(child.userData.origEmissive);
@@ -76,14 +79,13 @@ export class Enemy {
         if (this.health <= 0) {
             this.state = 'DEAD';
             this.health = 0;
-            this.deathTimer = 8.0; // Desaparecer passados 8 segundos
-            // Rodar para o chão (efeito de morte)
+            this.deathTimer = 8.0;
             this.container.rotation.x = -Math.PI / 2;
-            this.container.position.y = 0.3; // Deitar no chão
-            // Esconder o colisor de forma rápida atirando-o para debaixo do mapa
+            this.container.position.y = 0.3;
             this.colliderSphere.center.y = -100;
 
-            // Retira o vermelho (fica morto com cor normal)
+            this.playAnimation('death');
+
             if (this.model) {
                 this.model.traverse((child) => {
                     if (child.isMesh && child.material && child.userData.origEmissive) {
@@ -92,19 +94,118 @@ export class Enemy {
                 });
             }
         } else {
-            // Se levou um tiro mas sobreviveu, acorda e persegue-nos logo!
             this.state = 'CHASE';
         }
     }
 
-    setModel(mesh) {
-        this.model = mesh;
-        this.model.position.set(0, 0, 0);
+    setModel(gltf) {
+        if (this.model) this.container.remove(this.model);
+
+        // Alguns modelos (ex.: personagens) vêm rigados com SkinnedMesh.
+        // Nesses casos, `scene.clone()` pode quebrar o skeleton/skin e o modelo pode não renderizar.
+        let hasSkinnedMesh = false;
+        gltf.scene.traverse((child) => {
+            if (child.isSkinnedMesh) {
+                hasSkinnedMesh = true;
+            }
+        });
+
+        this.model = hasSkinnedMesh ? skeletonClone(gltf.scene) : gltf.scene.clone(true);
+        this.model.traverse(child => {
+            if (child.isMesh) {
+                child.visible = true;
+                child.castShadow = true;
+                child.receiveShadow = true;
+
+                // Segurança: evita que bounding volumes errados façam o inimigo desaparecer.
+                child.frustumCulled = false;
+
+                // IMPORTANTÍSSIMO: cada inimigo precisa dos seus próprios materiais.
+                // Caso contrário, quando um leva dano e alteramos emissive, o outro também "pisca".
+                if (child.material) {
+                    if (Array.isArray(child.material)) {
+                        child.material = child.material.map((m) => (m && m.clone) ? m.clone() : m);
+                    } else if (child.material.clone) {
+                        child.material = child.material.clone();
+                    }
+                }
+            }
+        });
+        
+        // Aplicar escala (o grunt.glb estava a ficar gigante)
+        this.model.scale.set(1.0, 1.0, 1.0);
         this.container.add(this.model);
+
+        // --- CORREÇÃO DE POSIÇÃO (FORÇAR PARA CIMA) ---
+        // Forçar um update de matrizes para o Box3 ler os valores reais
+        this.model.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(this.model);
+        const size = box.getSize(new THREE.Vector3());
+
+        // Atualizar hitbox do inimigo com base no tamanho real do modelo
+        // (melhora muito a sensação de acertar: não fica preso a "mirar nos pés").
+        this.colliderOffsetY = Math.max(0.8, size.y * 0.5);
+        this.colliderSphere.radius = Math.max(0.8, Math.max(size.x, size.z) * 0.45);
+        
+        // Posição relativa ao container (que está no Y=0)
+        const worldMinY = box.min.y;
+        const containerY = this.container.position.y;
+        const localMinY = worldMinY - containerY;
+        
+        // Movemos o modelo para cima para que o ponto mais baixo fique no 0 do container
+        let desiredY = -localMinY;
+
+        // Segurança: em personagens rigados o bounding box pode incluir "restos" (bounds enormes)
+        // e isto faz o modelo flutuar. Permitimos só um offset pequeno e proporcional à altura.
+        const maxReasonableOffset = Math.max(0.25, size.y * 0.15);
+        if (!Number.isFinite(desiredY) || Math.abs(desiredY) > maxReasonableOffset) {
+            desiredY = 0;
+        }
+
+        this.model.position.y = desiredY;
+
+        // Configurar animações
+        if (gltf.animations && gltf.animations.length > 0) {
+            this.mixer = new THREE.AnimationMixer(this.model);
+            
+            gltf.animations.forEach(clip => {
+                const name = clip.name.toLowerCase();
+                if (name.includes('idle') || name.includes('static')) this.actions['idle'] = this.mixer.clipAction(clip);
+                if (name.includes('walk') || name.includes('run') || name.includes('chase') || name.includes('wlk')) this.actions['walk'] = this.mixer.clipAction(clip);
+                if (name.includes('attack') || name.includes('fire') || name.includes('hit')) this.actions['attack'] = this.mixer.clipAction(clip);
+                if (name.includes('death') || name.includes('die') || name.includes('dk')) this.actions['death'] = this.mixer.clipAction(clip);
+            });
+
+            if (!this.actions['idle']) this.actions['idle'] = this.mixer.clipAction(gltf.animations[0]);
+            if (!this.actions['walk']) this.actions['walk'] = this.actions['idle'];
+            if (!this.actions['attack']) this.actions['attack'] = this.actions['idle'];
+            if (!this.actions['death']) this.actions['death'] = this.actions['idle'];
+
+            this.playAnimation('idle');
+        }
+    }
+
+    playAnimation(name) {
+        if (!this.mixer || !this.actions[name]) return;
+        
+        const action = this.actions[name];
+        if (this.currentAction === action) return;
+
+        if (this.currentAction) {
+            this.currentAction.fadeOut(0.2);
+        }
+
+        action.reset().fadeIn(0.2).play();
+        this.currentAction = action;
+
+        if (name === 'death') {
+            action.setLoop(THREE.LoopOnce);
+            action.clampWhenFinished = true;
+        }
     }
 
     checkCollision(x, z, colliderBoxes) {
-        this.colliderSphere.center.set(x, this.container.position.y + 1.0, z);
+        this.colliderSphere.center.set(x, this.container.position.y + this.colliderOffsetY, z);
         for (const box of colliderBoxes) {
             if (box.intersectsSphere(this.colliderSphere)) {
                 return true;
@@ -113,9 +214,8 @@ export class Enemy {
         return false;
     }
 
-    // IA 1: Verifica se há paredes entre o inimigo e o jogador
     hasLineOfSight(playerPos, colliderBoxes) {
-        const origin = new THREE.Vector3(this.container.position.x, this.container.position.y + 1.0, this.container.position.z);
+        const origin = new THREE.Vector3(this.container.position.x, this.container.position.y + this.colliderOffsetY, this.container.position.z);
         const target = new THREE.Vector3(playerPos.x, playerPos.y + 1.0, playerPos.z);
         const dir = new THREE.Vector3().subVectors(target, origin);
         const distanceToPlayer = dir.length();
@@ -128,14 +228,16 @@ export class Enemy {
             if (this.raycaster.ray.intersectBox(box, intersectionPoint)) {
                 const distToWall = origin.distanceTo(intersectionPoint);
                 if (distToWall < distanceToPlayer) {
-                    return false; // Parede bateu primeiro!
+                    return false;
                 }
             }
         }
-        return true; // Caminho limpo
+        return true;
     }
 
     update(delta, playerPos, colliderBoxes, todosInimigos) {
+        if (this.mixer) this.mixer.update(delta);
+
         if (this.state === 'DEAD') {
             if (this.deathTimer > 0) {
                 this.deathTimer -= delta;
@@ -146,7 +248,6 @@ export class Enemy {
             return 0;
         }
 
-        // Calcular a velocidade do jogador (para IA 2 usá-la na previsão)
         if (this.lastPlayerPos.lengthSq() > 0) {
             this.lastPlayerVel.subVectors(playerPos, this.lastPlayerPos).divideScalar(delta);
         }
@@ -156,16 +257,16 @@ export class Enemy {
         const dz = playerPos.z - this.container.position.z;
         const distanceToPlayer = Math.hypot(dx, dz);
 
-        let targetMovePos = null; // Para onde ele vai andar
-        let lookPos = playerPos;  // Para onde ele vai olhar
+        let targetMovePos = null;
+        let lookPos = playerPos;
 
         switch (this.state) {
             case 'PATROL':
+                this.playAnimation('walk');
                 lookPos = this.patrolTarget;
                 this.patrolTimer -= delta;
 
                 if (this.patrolTimer <= 0) {
-                    // Escolhe ponto aleatório num raio de 5 à volta do ponto inicial
                     const angulo = Math.random() * Math.PI * 2;
                     const raio = Math.random() * 5.0;
                     this.patrolTarget.set(
@@ -173,19 +274,19 @@ export class Enemy {
                         this.initialPos.y,
                         this.initialPos.z + Math.sin(angulo) * raio
                     );
-                    this.patrolTimer = 2.0 + Math.random() * 2.0; // Pára durante 2 a 4 segs
+                    this.patrolTimer = 2.0 + Math.random() * 2.0;
+                    this.playAnimation('idle');
                 }
 
-                targetMovePos = this.patrolTarget;
+                if (this.patrolTimer > 1.0) targetMovePos = this.patrolTarget;
 
-                // Só te persegue se te VIR diretamente sem paredes à frente
                 if (distanceToPlayer < this.aggroRange && this.hasLineOfSight(playerPos, colliderBoxes)) {
                     this.state = 'CHASE';
                 }
                 break;
 
             case 'IDLE':
-                // Inimigo 2 usa Idle, salta para Chase mal chegas perto (sem usar Raycast)
+                this.playAnimation('idle');
                 lookPos = playerPos;
                 if (distanceToPlayer < this.aggroRange) {
                     this.state = 'CHASE';
@@ -193,27 +294,24 @@ export class Enemy {
                 break;
 
             case 'CHASE':
+                this.playAnimation('walk');
                 if (distanceToPlayer < this.attackRange) {
                     this.state = 'ATTACK';
                 } else if (distanceToPlayer > this.aggroRange * 2.0) {
-                    this.state = this.aiType === 1 ? 'PATROL' : 'IDLE'; // Perdeu o interesse
+                    this.state = this.aiType === 1 ? 'PATROL' : 'IDLE';
                 } else {
                     if (this.aiType === 1) {
-                        // O inimigo "Visão" tenta não perder contacto visual
                         if (!this.hasLineOfSight(playerPos, colliderBoxes)) {
-                            // Deixou de te ver. Vai para onde te viu pela última vez
                             this.patrolTarget.copy(playerPos);
                             this.state = 'PATROL'; 
                         } else {
                             targetMovePos = playerPos;
                         }
                     } else if (this.aiType === 2) {
-                        // IA 2 "Emboscada": Projetar a posição do jogador!
                         targetMovePos = new THREE.Vector3().copy(playerPos);
                         const velPrevisao = this.lastPlayerVel.clone();
                         velPrevisao.y = 0; 
-                        velPrevisao.clampLength(0, 15); // Limitar para não prever tiros para fora do mapa
-                        // Prevê onde vais estar daqui a 0.5s e corre para lá para te intersetar
+                        velPrevisao.clampLength(0, 15);
                         targetMovePos.add(velPrevisao.multiplyScalar(0.5)); 
                         lookPos = targetMovePos; 
                     }
@@ -221,6 +319,7 @@ export class Enemy {
                 break;
 
             case 'ATTACK':
+                this.playAnimation('attack');
                 lookPos = playerPos;
                 if (distanceToPlayer > this.attackRange + 0.5) {
                     this.state = 'CHASE';
@@ -233,21 +332,17 @@ export class Enemy {
                 break;
         }
 
-        // --- APLICAR ROTAÇÃO ---
         const targetLook = new THREE.Vector3(lookPos.x, this.container.position.y, lookPos.z);
         if (targetLook.distanceTo(this.container.position) > 0.1) {
             this.container.lookAt(targetLook);
         }
 
-        // --- APLICAR MOVIMENTO E COLISÕES ---
         if (targetMovePos) {
             const dir = new THREE.Vector3().subVectors(targetMovePos, this.container.position);
             dir.y = 0;
 
             if (dir.length() > 0.1) {
                 dir.normalize();
-                
-                // Se estiver a patrulhar, anda a metade da velocidade normal
                 const currentSpeed = this.state === 'PATROL' ? this.speed * 0.5 : this.speed;
                 const movement = dir.multiplyScalar(currentSpeed * delta);
                 
@@ -261,7 +356,6 @@ export class Enemy {
                     this.container.position.z = novoZ;
                 }
 
-                // Evitar sobreposição com outros inimigos (Separation)
                 if (todosInimigos) {
                     for (const outro of todosInimigos) {
                         if (outro !== this && outro.state !== 'DEAD') {

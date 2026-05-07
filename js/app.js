@@ -16,7 +16,7 @@ const nevoeiroOriginal = new THREE.FogExp2(0x000000, 0.02);
 cena.fog = nevoeiroOriginal;
 
 const camara = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-camara.position.set(0, 5, -70); // Começar baixo e dentro do mapa
+camara.position.set(0, 3, 0); // Voltar ao spawn original na Sala 1
 
 // Importante: tudo o que for `camara.add(...)` (ex.: arma 1ª pessoa)
 // só é renderizado se a câmara fizer parte do grafo da cena.
@@ -39,73 +39,7 @@ let camaraAtiva = camara; // Começamos com a Perspetiva
 let personagem = null;
 let mixer = null;
 
-// --- CARREGAR O NOVO INIMIGO (SACKBOY .GLB) ---
 const gltfLoader = new GLTFLoader();
-let enemyMixer;
-
-gltfLoader.load('./Models/sackboy.glb', (gltf) => {
-    const sackboy = gltf.scene;
-    // Reduzido drasticamente para caber na sala
-    sackboy.scale.set(0.05, 0.05, 0.05); 
-    
-    // Ativar sombras para todas as partes do modelo
-    sackboy.traverse((child) => {
-        if (child.isMesh) {
-            child.castShadow = true;
-            child.receiveShadow = true;
-        }
-    });
-
-    if (inimigos.length > 0) {
-        inimigos[0].setModel(sackboy);
-    }
-    
-    // Se o Sackboy tiver alguma animação embutida, toca a primeira
-    if (gltf.animations && gltf.animations.length > 0) {
-        enemyMixer = new THREE.AnimationMixer(sackboy);
-        const action = enemyMixer.clipAction(gltf.animations[0]);
-        action.play();
-        console.log("Sackboy (Inimigo) carregado COM animação!");
-    } else {
-        console.log("Sackboy (Inimigo) carregado SEM animação!");
-    }
-}, undefined, (error) => {
-    console.error("Erro ao carregar o Sackboy:", error);
-});
-
-// --- CARREGAR O SEGUNDO INIMIGO (GANGNAM STYLE) ---
-let enemyMixer2;
-
-gltfLoader.load('./Models/gangnam_style_sackboy.glb', (gltf) => {
-    const gangnamSackboy = gltf.scene;
-    // O segundo modelo pode ter vindo de um criador diferente com uma escala diferente
-    // Vou pôr a 1.5. Se ficar um monstro gigante, avisa!
-    gangnamSackboy.scale.set(1.5, 1.5, 1.5); 
-    
-    gangnamSackboy.traverse((child) => {
-        if (child.isMesh) {
-            child.castShadow = true;
-            child.receiveShadow = true;
-        }
-    });
-
-    // Atribuir ao segundo inimigo no array
-    if (inimigos.length > 1) {
-        inimigos[1].setModel(gangnamSackboy);
-    }
-    
-    if (gltf.animations && gltf.animations.length > 0) {
-        enemyMixer2 = new THREE.AnimationMixer(gangnamSackboy);
-        const action = enemyMixer2.clipAction(gltf.animations[0]);
-        action.play();
-        console.log("Segundo Inimigo (Gangnam) carregado COM animação!");
-    } else {
-        console.log("Segundo Inimigo (Gangnam) carregado SEM animação!");
-    }
-}, undefined, (error) => {
-    console.error("Erro ao carregar o Segundo Inimigo:", error);
-});
-
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true; // Ligar sombras
@@ -180,9 +114,26 @@ const jogadorSphere = new THREE.Sphere(new THREE.Vector3(), jogadorRaio);
 // --- INIMIGOS ---
 // Instanciar dois inimigos na Sala 2
 const inimigos = [
-    new Enemy(0, 0, 45, cena, 1, 4.0), // Inimigo 1 (Sackboy Normal): Patrulha + Raycast (velocidade 4.0)
-    new Enemy(4, 0, 45, cena, 2, 7.0)  // Inimigo 2 (Gangnam): Emboscada / Predição (velocidade 7.0)
+    new Enemy(0, 0, 45, cena, 1, 4.0), // Inimigo 1 (Grunt Normal): Patrulha + Raycast
+    new Enemy(4, 0, 45, cena, 2, 7.0)  // Inimigo 2 (Grunt Veloz): Emboscada / Predição
 ];
+
+// --- CARREGAR O MODELO DOS INIMIGOS (GRUNT .GLB) ---
+gltfLoader.load('./Models/grunt.glb', (gltf) => {
+    gltf.scene.traverse((child) => {
+        if (child.isMesh) {
+            child.castShadow = true;
+            child.receiveShadow = true;
+        }
+    });
+
+    // Atribuir o modelo a todos os inimigos
+    inimigos.forEach(inimigo => {
+        inimigo.setModel(gltf);
+    });
+
+    console.log("Modelos Grunt atribuídos aos dois tipos de inimigos!");
+});
 
 // --- SISTEMA DE VIDA DO JOGADOR ---
 let playerHP = 100;
@@ -201,6 +152,108 @@ document.body.appendChild(dmgFlash);
 // --- SISTEMA DE COMBATE E INVENTÁRIO ---
 let kills = 0;
 let gameOverAtivo = false; // Guard contra double-trigger
+
+// -------------------------------------------------------------------
+// HITMARKER (Crosshair)
+// -------------------------------------------------------------------
+const crosshairEl = document.getElementById('crosshair');
+let hitmarkerTimer = null;
+function showHitmarker() {
+    if (!crosshairEl) return;
+    crosshairEl.classList.add('hit');
+    if (hitmarkerTimer) clearTimeout(hitmarkerTimer);
+    hitmarkerTimer = setTimeout(() => crosshairEl.classList.remove('hit'), 80);
+}
+
+// -------------------------------------------------------------------
+// DROPS (Medkit)
+// -------------------------------------------------------------------
+let modeloMedkit = null;
+const medkitsNoChao = [];
+const MEDKIT_HEAL = 25;
+
+function snapObjectToFloor(obj, x, z) {
+    const ray = new THREE.Raycaster(new THREE.Vector3(x, 60, z), new THREE.Vector3(0, -1, 0), 0, 200);
+    const objectsToCheck = [...colliders, ...groundColliders];
+    const hits = ray.intersectObjects(objectsToCheck, true);
+    const y = hits.length > 0 ? hits[0].point.y : 0;
+
+    // Colocar no chão usando o bounding box para evitar ficar "enterrado"
+    obj.position.set(x, y, z);
+    obj.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(obj);
+
+    // Ajustar para que o ponto mais baixo encoste no chão e subir um bocadinho
+    const extraOffset = 0.12;
+    obj.position.y += (y - box.min.y) + extraOffset;
+}
+
+function criarInstanciaMedkit() {
+    if (modeloMedkit) {
+        const mk = modeloMedkit.clone(true);
+        mk.traverse((child) => {
+            if (child.isMesh) {
+                child.castShadow = true;
+                child.receiveShadow = true;
+                child.frustumCulled = false;
+                if (child.material) {
+                    if (Array.isArray(child.material)) {
+                        child.material = child.material.map((m) => (m && m.clone) ? m.clone() : m);
+                    } else if (child.material.clone) {
+                        child.material = child.material.clone();
+                    }
+                }
+            }
+        });
+
+        // Normalizar tamanho: colocar com ~0.6m de altura
+        mk.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(mk);
+        const size = box.getSize(new THREE.Vector3());
+        const targetH = 0.6;
+        const s = (size.y > 0.0001) ? (targetH / size.y) : 1.0;
+        mk.scale.setScalar(s);
+
+        mk.updateMatrixWorld(true);
+        const box2 = new THREE.Box3().setFromObject(mk);
+        mk.position.y += (0 - box2.min.y);
+
+        return mk;
+    }
+
+    // Fallback (caso o GLB ainda não tenha carregado)
+    const geom = new THREE.BoxGeometry(0.5, 0.25, 0.35);
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+    const mesh = new THREE.Mesh(geom, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+}
+
+function droparMedkit(enemy) {
+    if (!enemy || !enemy.container) return;
+
+    const mk = criarInstanciaMedkit();
+    if (!mk) return;
+
+    const x = enemy.container.position.x;
+    const z = enemy.container.position.z;
+    snapObjectToFloor(mk, x, z);
+
+    mk.userData.isMedkit = true;
+    cena.add(mk);
+    medkitsNoChao.push(mk);
+}
+
+function onEnemyKilled(enemy) {
+    kills++;
+    atualizarHUD();
+    if (somMorte.buffer) {
+        if (somMorte.isPlaying) somMorte.stop();
+        somMorte.play();
+    }
+    droparMedkit(enemy);
+}
 
 function atualizarHUD() {
     const hudHp   = document.getElementById('hud-hp');
@@ -316,6 +369,19 @@ gltfLoader.load('./ObjetosExportados/shotgunshells.glb', (gltf) => {
     }
 });
 
+// Carregar Medkit (drop dos inimigos)
+gltfLoader.load('./ObjetosExportados/medical_container.glb', (gltf) => {
+    modeloMedkit = gltf.scene;
+    modeloMedkit.traverse((child) => {
+        if (child.isMesh) {
+            child.castShadow = true;
+            child.receiveShadow = true;
+            child.frustumCulled = false;
+        }
+    });
+    console.log('Medkit (medical_container.glb) carregado.');
+}, undefined, (err) => console.warn('Erro ao carregar medical_container.glb', err));
+
 function trocarArma(id) {
     if (id === 1 && modeloShotgun) {
         armaAtual = 1;
@@ -382,20 +448,83 @@ document.addEventListener('mousedown', (e) => {
                 }
             }, 400);
 
-            // Projetil Shotgun (pequeno e muito rápido, sem explosão em área)
-            const geometry = new THREE.SphereGeometry(0.05, 4, 4);
-            const material = new THREE.MeshBasicMaterial({ color: 0xffff00 });
-            const bala = new THREE.Mesh(geometry, material);
-            bala.position.copy(camara.position);
-            cena.add(bala);
-            
-            projeteis.push({
-                mesh: bala,
-                velocity: direction.multiplyScalar(80.0), // Muito mais rápido
-                lifetime: 1.0,
-                type: 'shotgun',
-                damage: 40 // Dano por tiro de shotgun
-            });
+            // Hitscan (shotgun): 6 pellets com ligeiro spread.
+            // Dano total aproximado: 6 * 3 = 18 (≈ 6 tiros para matar 100 HP se acertar bem).
+            const pellets = 6;
+            const pelletDamage = 3;
+            const spread = 0.03;
+            const range = 45;
+
+            const baseDir = direction.clone().normalize();
+            const raycaster = new THREE.Raycaster();
+            raycaster.far = range;
+
+            const worldTargets = [...colliders, ...groundColliders];
+
+            let fezHit = false;
+            let primeiroHitPoint = null;
+
+            for (let k = 0; k < pellets; k++) {
+                const pelletDir = new THREE.Vector3(
+                    baseDir.x + (Math.random() - 0.5) * spread,
+                    baseDir.y + (Math.random() - 0.5) * spread,
+                    baseDir.z + (Math.random() - 0.5) * spread
+                ).normalize();
+
+                raycaster.set(camara.position, pelletDir);
+
+                const hitWorld = raycaster.intersectObjects(worldTargets, true)[0] ?? null;
+
+                const maxDist = Math.min(range, hitWorld ? hitWorld.distance : Infinity);
+
+                // Ray vs esfera (hitbox) — mais robusto do que raycast no mesh.
+                let bestEnemy = null;
+                let bestT = maxDist;
+
+                for (const enemy of inimigos) {
+                    if (!enemy || enemy.state === 'DEAD') continue;
+
+                    const cy = enemy.container.position.y + (enemy.colliderOffsetY ?? 1.0);
+                    const center = new THREE.Vector3(enemy.container.position.x, cy, enemy.container.position.z);
+                    const r = enemy.colliderSphere?.radius ?? 0.8;
+
+                    const oc = new THREE.Vector3().subVectors(camara.position, center);
+                    const b = oc.dot(pelletDir);
+                    const c = oc.dot(oc) - r * r;
+                    const disc = b * b - c;
+                    if (disc < 0) continue;
+
+                    const tHit = -b - Math.sqrt(disc);
+                    if (tHit > 0 && tHit < bestT) {
+                        bestT = tHit;
+                        bestEnemy = enemy;
+                    }
+                }
+
+                if (bestEnemy) {
+                    fezHit = true;
+                    if (!primeiroHitPoint) {
+                        primeiroHitPoint = camara.position.clone().addScaledVector(pelletDir, bestT);
+                    }
+
+                    const eraVivo = bestEnemy.state !== 'DEAD';
+                    bestEnemy.takeDamage(pelletDamage);
+                    if (eraVivo && bestEnemy.state === 'DEAD') {
+                        onEnemyKilled(bestEnemy);
+                    }
+                }
+            }
+
+            // Feedback visual simples quando acertou (evita sensação de "não está a funcionar")
+            if (fezHit && primeiroHitPoint) {
+                showHitmarker();
+                const geomFaisca = new THREE.SphereGeometry(0.15, 4, 4);
+                const matFaisca = new THREE.MeshBasicMaterial({ color: 0xffffaa, transparent: true, opacity: 0.8 });
+                const faisca = new THREE.Mesh(geomFaisca, matFaisca);
+                faisca.position.copy(primeiroHitPoint);
+                cena.add(faisca);
+                explosioes.push({ mesh: faisca, scale: 1.0, maxScale: 0.5, lifetime: 0.1 });
+            }
 
             // Cadência
             setTimeout(() => { canShoot = true; }, 800);
@@ -461,7 +590,7 @@ function levarDano(dano) {
             gameOverAtivo = false; // Repor o guard
             playerHP = 100;
             kills = 0;
-            camara.position.set(0, 5, -70); // Reset para o spawn no start.glb baixo
+            camara.position.set(0, 3, 0); // Reset para o spawn original na Sala 1
             camara.rotation.set(0, Math.PI, 0);
             mouseLook.yaw = Math.PI;
             mouseLook.pitch = 0;
@@ -471,6 +600,13 @@ function levarDano(dano) {
             if (modeloArmaCamera) { camara.remove(modeloArmaCamera); modeloArmaCamera = null; }
             if (weaponPickupModel) weaponPickupModel.visible = true;
             for (const inimigo of inimigos) { inimigo.reset(); }
+            
+            // --- REPOR AS PORTAS ---
+            portas.forEach(porta => {
+                porta.userData.isOpen = false;
+                porta.position.y = porta.userData.closedY;
+            });
+
             atualizarHUD();
             document.getElementById('quake-hud').style.display = 'flex';
             document.getElementById('minimap-container').style.display = 'block';
@@ -501,7 +637,7 @@ function colideComMundo(x, z) {
                 // Sincronizar temporariamente o colisor do inimigo com a sua posição atual para o check
                 inimigo.colliderSphere.center.set(
                     inimigo.container.position.x, 
-                    inimigo.container.position.y + 1.0, 
+                    inimigo.container.position.y + (inimigo.colliderOffsetY ?? 1.0), 
                     inimigo.container.position.z
                 );
                 
@@ -807,6 +943,13 @@ document.addEventListener('click', () => {
 // Estado das teclas
 const estadoTeclas = { w: false, a: false, s: false, d: false };
 
+// -------------------------------------------------------------------
+// MODO VIAGEM (noclip / spectator)
+// -------------------------------------------------------------------
+let modoViagemAtivo = false;
+const velocidadeModoViagem = 22.0;
+const velocidadeVerticalModoViagem = 14.0;
+
 document.addEventListener('keydown', (e) => {
     // ESC: Pausa explícita — garante que isGuiOpen não bloqueia o pause menu
     if (e.code === 'Escape') {
@@ -819,9 +962,13 @@ document.addEventListener('keydown', (e) => {
 
     if (e.code === 'Space') {
         e.preventDefault();
-        if (!e.repeat && estaNoChao) {
-            velocidadeVertical = impulsoSalto;
-            estaNoChao = false;
+        if (!modoViagemAtivo) {
+            if (!e.repeat && estaNoChao) {
+                velocidadeVertical = impulsoSalto;
+                estaNoChao = false;
+            }
+        } else {
+            estadoTeclas.up = true;
         }
         return;
     }
@@ -839,6 +986,21 @@ document.addEventListener('keydown', (e) => {
         case 'KeyA': estadoTeclas.a = true; break;
         case 'KeyD': estadoTeclas.d = true; break;
         case 'ShiftLeft': estadoTeclas.shift = true; break;
+        case 'ControlLeft':
+        case 'ControlRight':
+            estadoTeclas.down = true;
+            break;
+        case 'KeyV':
+            if (!e.repeat && jogoIniciado) {
+                modoViagemAtivo = !modoViagemAtivo;
+                // Ao ativar, parar a queda para evitar “pulos”
+                if (modoViagemAtivo) {
+                    velocidadeVertical = 0;
+                    estaNoChao = false;
+                }
+                console.log('Modo viagem:', modoViagemAtivo ? 'ON' : 'OFF');
+            }
+            break;
         case 'KeyM': // Alternar Câmaras (T5)
             if(!e.repeat && isLocked) {
                 camaraAtiva = (camaraAtiva === camara) ? camaraOrtografica : camara;
@@ -918,6 +1080,13 @@ document.addEventListener('keyup', (e) => {
         case 'KeyA': estadoTeclas.a = false; break;
         case 'KeyD': estadoTeclas.d = false; break;
         case 'ShiftLeft': estadoTeclas.shift = false; break;
+        case 'ControlLeft':
+        case 'ControlRight':
+            estadoTeclas.down = false;
+            break;
+        case 'Space':
+            estadoTeclas.up = false;
+            break;
     }
 });
 
@@ -973,60 +1142,76 @@ function loop() {
         if (estadoTeclas.d) inputDir.add(direita);
         inputDir.normalize();
 
-        // Aplicar Aceleração
-        const multiAcel = estadoTeclas.shift ? 1.8 : 1.0;
-        const targetVel = inputDir.multiplyScalar(velocidadeBase * multiAcel);
-        
-        // Interpolação suave para inércia
-        velocidadeJogador.lerp(targetVel, aceleracao * delta / 10);
-        
-        // Aplicar Movimento com Colisões
-        const movimento = velocidadeJogador.clone().multiplyScalar(delta);
+        if (!modoViagemAtivo) {
+            // Aplicar Aceleração
+            const multiAcel = estadoTeclas.shift ? 1.8 : 1.0;
+            const targetVel = inputDir.multiplyScalar(velocidadeBase * multiAcel);
 
-        // Deslizar em paredes (Sliding)
-        const novoX = camara.position.x + movimento.x;
-        if (!colideComMundo(novoX, camara.position.z)) {
-            camara.position.x = novoX;
+            // Interpolação suave para inércia
+            velocidadeJogador.lerp(targetVel, aceleracao * delta / 10);
+
+            // Aplicar Movimento com Colisões
+            const movimento = velocidadeJogador.clone().multiplyScalar(delta);
+
+            // Deslizar em paredes (Sliding)
+            const novoX = camara.position.x + movimento.x;
+            if (!colideComMundo(novoX, camara.position.z)) {
+                camara.position.x = novoX;
+            } else {
+                velocidadeJogador.x = 0; // Para ao bater
+            }
+
+            const novoZ = camara.position.z + movimento.z;
+            if (!colideComMundo(camara.position.x, novoZ)) {
+                camara.position.z = novoZ;
+            } else {
+                velocidadeJogador.z = 0;
+            }
+
+            // Head Bobbing (Oscilação da câmara ao andar)
+            if (inputDir.lengthSq() > 0 && estaNoChao) {
+                const freq = estadoTeclas.shift ? 12 : 8;
+                const amp = estadoTeclas.shift ? 0.15 : 0.08;
+                camara.position.y += Math.sin(relogio.elapsedTime * freq) * amp * delta * 10;
+            }
         } else {
-            velocidadeJogador.x = 0; // Para ao bater
-        }
+            // Modo viagem: sem colisões, sem inércia, movimento mais “solto”
+            const multiAcel = estadoTeclas.shift ? 1.8 : 1.0;
+            const v = velocidadeModoViagem * multiAcel;
+            camara.position.x += inputDir.x * v * delta;
+            camara.position.z += inputDir.z * v * delta;
 
-        const novoZ = camara.position.z + movimento.z;
-        if (!colideComMundo(camara.position.x, novoZ)) {
-            camara.position.z = novoZ;
-        } else {
-            velocidadeJogador.z = 0;
-        }
+            if (estadoTeclas.up) camara.position.y += velocidadeVerticalModoViagem * delta;
+            if (estadoTeclas.down) camara.position.y -= velocidadeVerticalModoViagem * delta;
 
-        // Head Bobbing (Oscilação da câmara ao andar)
-        if (inputDir.lengthSq() > 0 && estaNoChao) {
-            const freq = estadoTeclas.shift ? 12 : 8;
-            const amp = estadoTeclas.shift ? 0.15 : 0.08;
-            camara.position.y += Math.sin(relogio.elapsedTime * freq) * amp * delta * 10;
+            // Evitar que “suba/desça” com o bobbing quando entra/sai de modos
+            velocidadeJogador.set(0, 0, 0);
         }
     } else {
         // Se estiver em pausa, a velocidade abranda gradualmente
         velocidadeJogador.multiplyScalar(0.9);
     }
 
-    // Detetar o chão dinamicamente
-    // Verificamos tanto os colliders do mundo original como o novo mapa (groundColliders)
-    const rayDown = new THREE.Raycaster(camara.position, new THREE.Vector3(0, -1, 0), 0, 100);
-    const objectsToCheck = [...colliders, ...groundColliders];
-    const intersects = rayDown.intersectObjects(objectsToCheck, true);
-    if (intersects.length > 0) {
-        alturaChao = intersects[0].point.y + 3;
-    } else {
-        alturaChao = 3;
-    }
+    if (!modoViagemAtivo) {
+        // Detetar o chão dinamicamente
+        // Verificamos tanto os colliders do mundo original como o novo mapa (groundColliders)
+        const rayDown = new THREE.Raycaster(camara.position, new THREE.Vector3(0, -1, 0), 0, 100);
+        const objectsToCheck = [...colliders, ...groundColliders];
+        const intersects = rayDown.intersectObjects(objectsToCheck, true);
+        if (intersects.length > 0) {
+            alturaChao = intersects[0].point.y + 3;
+        } else {
+            alturaChao = 3;
+        }
 
-    velocidadeVertical -= gravidade * delta;
-    camara.position.y += velocidadeVertical * delta;
+        velocidadeVertical -= gravidade * delta;
+        camara.position.y += velocidadeVertical * delta;
 
-    if (camara.position.y <= alturaChao) {
-        camara.position.y = alturaChao;
-        velocidadeVertical = 0;
-        estaNoChao = true;
+        if (camara.position.y <= alturaChao) {
+            camara.position.y = alturaChao;
+            velocidadeVertical = 0;
+            estaNoChao = true;
+        }
     }
 
     // --- LÓGICA DE PICKUPS E PROJÉTEIS ---
@@ -1089,6 +1274,22 @@ function loop() {
             }
         }
 
+        // Apanhar Medkits (drops dos inimigos)
+        for (let i = medkitsNoChao.length - 1; i >= 0; i--) {
+            const mk = medkitsNoChao[i];
+            if (!mk) {
+                medkitsNoChao.splice(i, 1);
+                continue;
+            }
+
+            if (distanciaHorizontal(camara.position, mk.position) < 2.2) {
+                playerHP = Math.min(100, playerHP + MEDKIT_HEAL);
+                atualizarHUD();
+                cena.remove(mk);
+                medkitsNoChao.splice(i, 1);
+            }
+        }
+
         // Movimentar Projéteis
         for (let i = projeteis.length - 1; i >= 0; i--) {
             const p = projeteis[i];
@@ -1125,7 +1326,11 @@ function loop() {
             if (!hit) {
                 for (const ini of inimigos) {
                     if (ini.state !== 'DEAD') {
-                        ini.colliderSphere.center.set(ini.container.position.x, ini.container.position.y + 1.0, ini.container.position.z);
+                        ini.colliderSphere.center.set(
+                            ini.container.position.x,
+                            ini.container.position.y + (ini.colliderOffsetY ?? 1.0),
+                            ini.container.position.z
+                        );
                         if (ini.colliderSphere.intersectsSphere(missilSphere)) {
                             hit = true;
                             break; // Se bateu no inimigo em cheio, faz trigger!
@@ -1138,26 +1343,33 @@ function loop() {
                 if (p.type === 'rpg') {
                     // EXPLOSÃO RPG: Dano em Área (Splash Damage)
                     const raioExplosao = 4.0;
+                    let rpgFezDano = false;
                     for (const ini of inimigos) {
                         if (ini.state !== 'DEAD') {
-                            const distToExplosion = ini.container.position.distanceTo(hitPoint);
+                            // Usar o centro do inimigo (não os pés), senão impactos no tronco contam como "longe".
+                            const enemyCenter = new THREE.Vector3(
+                                ini.container.position.x,
+                                ini.container.position.y + (ini.colliderOffsetY ?? 1.0),
+                                ini.container.position.z
+                            );
+                            const distToExplosion = enemyCenter.distanceTo(hitPoint);
                             if (distToExplosion <= raioExplosao) {
                                 const eraVivo = ini.state !== 'DEAD';
-                                if (distToExplosion < 1.0) {
-                                    ini.takeDamage(60);
+                                if (distToExplosion < 1.2) {
+                                    ini.takeDamage(60); // ~2 impactos em cheio
                                 } else {
-                                    ini.takeDamage(30);
+                                    ini.takeDamage(40); // ~3 impactos dentro do raio
                                 }
+                                rpgFezDano = true;
                                 if (eraVivo && ini.state === 'DEAD') {
-                                    kills++;
-                                    atualizarHUD();
-                                    if (somMorte.buffer) {
-                                        if (somMorte.isPlaying) somMorte.stop();
-                                        somMorte.play();
-                                    }
+                                    onEnemyKilled(ini);
                                 }
                             }
                         }
+                    }
+
+                    if (rpgFezDano) {
+                        showHitmarker();
                     }
 
                     // EFEITO VISUAL RPG: Shockwave
@@ -1204,22 +1416,23 @@ function loop() {
                 } else if (p.type === 'shotgun') {
                     // IMPACTO SHOTGUN: Dano a inimigos muito perto do raio de impacto
                     const raioImpacto = 1.0;
+                    let shotgunFezDano = false;
                     for (const ini of inimigos) {
                         if (ini.state !== 'DEAD') {
                             const distToImpact = ini.container.position.distanceTo(hitPoint);
                             if (distToImpact <= raioImpacto) {
                                 const eraVivo = ini.state !== 'DEAD';
                                 ini.takeDamage(p.damage);
+                                shotgunFezDano = true;
                                 if (eraVivo && ini.state === 'DEAD') {
-                                    kills++;
-                                    atualizarHUD();
-                                    if (somMorte.buffer) {
-                                        if (somMorte.isPlaying) somMorte.stop();
-                                        somMorte.play();
-                                    }
+                                    onEnemyKilled(ini);
                                 }
                             }
                         }
+                    }
+
+                    if (shotgunFezDano) {
+                        showHitmarker();
                     }
                     
                     // Pequena faísca
@@ -1280,8 +1493,6 @@ function loop() {
     // --- ATUALIZAR ANIMAÇÃO (só quando o jogo está a correr, não em pausa) ---
     if (jogoIniciado && isLocked) {
         if (mixer) mixer.update(delta);
-        if (enemyMixer) enemyMixer.update(delta);
-        if (enemyMixer2) enemyMixer2.update(delta);
     }
 
     // --- FLICKERING DAS TOCHAS (efeito de chama viva) ---

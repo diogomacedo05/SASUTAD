@@ -275,6 +275,29 @@
             z-index: 50;
             display: none;
         }
+
+        /* Hitmarker: flash rápido no crosshair quando acertas */
+        #crosshair::before,
+        #crosshair::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 18px;
+            height: 2px;
+            background: rgba(255, 255, 255, 0);
+            transform-origin: center;
+        }
+        #crosshair::before { transform: translate(-50%, -50%) rotate(45deg); }
+        #crosshair::after  { transform: translate(-50%, -50%) rotate(-45deg); }
+
+        #crosshair.hit {
+            border-color: rgba(255, 255, 255, 0.95);
+        }
+        #crosshair.hit::before,
+        #crosshair.hit::after {
+            background: rgba(255, 255, 255, 0.95);
+        }
         @keyframes pulse-red {
             0%, 100% { text-shadow: 0 0 20px rgba(255,0,0,0.8), 0 0 60px rgba(255,0,0,0.4); }
             50%       { text-shadow: 0 0 40px rgba(255,0,0,1.0), 0 0 100px rgba(255,0,0,0.6); }
@@ -554,6 +577,7 @@
             "PointerLockControls": "https://unpkg.com/three@0.173.0/examples/jsm/controls/PointerLockControls.js",
             "FBXLoader": "https://unpkg.com/three@0.173.0/examples/jsm/loaders/FBXLoader.js",
             "GLTFLoader": "https://unpkg.com/three@0.173.0/examples/jsm/loaders/GLTFLoader.js",
+            "SkeletonUtils": "https://unpkg.com/three@0.173.0/examples/jsm/utils/SkeletonUtils.js",
             "lil-gui": "https://cdn.jsdelivr.net/npm/lil-gui@0.20.0/dist/lil-gui.esm.min.js",
             "fflate": "https://cdn.jsdelivr.net/npm/fflate@0.8.0/dist/fflate.module.min.js"
         }
