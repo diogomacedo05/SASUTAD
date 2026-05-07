@@ -16,7 +16,7 @@ const nevoeiroOriginal = new THREE.FogExp2(0x000000, 0.02);
 cena.fog = nevoeiroOriginal;
 
 const camara = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-camara.position.set(0, 3, 0);
+camara.position.set(0, 5, -70); // Começar baixo e dentro do mapa
 
 // Importante: tudo o que for `camara.add(...)` (ex.: arma 1ª pessoa)
 // só é renderizado se a câmara fizer parte do grafo da cena.
@@ -144,6 +144,34 @@ const somReload   = carregarSom('./Sounds/reloadshotgun.wav', false, 0.6);
 // -------------------------------------------------------------------
 // Invoca o construtor do mundo primitivo (paredes, chãos)
 const { objetosAnimados, colliders, portas = [], tetos = [], torchLights = [] } = buildWorld(cena);
+const groundColliders = []; // Novo array para detetar o chão sem travar o movimento horizontal
+
+// --- CARREGAR O MAPA INICIAL (START.GLB) ---
+gltfLoader.load('./ObjetosExportados/start.glb', (gltf) => {
+    const startMap = gltf.scene;
+    startMap.scale.set(3, 3, 3); // Escalar se necessário
+    
+    // Centralizar o mapa dinamicamente para o ponto de spawn
+    const box = new THREE.Box3().setFromObject(startMap);
+    const center = box.getCenter(new THREE.Vector3());
+    
+    // Move o mapa para que o seu centro X/Z fique em (0, -70) e o chão (min Y) fique no 0
+    startMap.position.x += (0 - center.x);
+    startMap.position.z += (-70 - center.z);
+    startMap.position.y += (0 - box.min.y); 
+    
+    cena.add(startMap);
+    
+    // Adicionar os meshes do mapa APENAS ao groundColliders para detetar altura
+    // Se adicionarmos ao 'colliders' normal, as Bounding Boxes gigantes do modelo travam o movimento
+    startMap.traverse((child) => {
+        if (child.isMesh) {
+            groundColliders.push(child);
+        }
+    });
+    
+    console.log("Mapa de início carregado e centrado!");
+});
 const colliderBoxes = colliders.map((mesh) => new THREE.Box3().setFromObject(mesh));
 const jogadorRaio = 0.3;
 const eixoY = new THREE.Vector3(0, 1, 0);
@@ -433,7 +461,7 @@ function levarDano(dano) {
             gameOverAtivo = false; // Repor o guard
             playerHP = 100;
             kills = 0;
-            camara.position.set(0, 3, 0);
+            camara.position.set(0, 5, -70); // Reset para o spawn no start.glb baixo
             camara.rotation.set(0, Math.PI, 0);
             mouseLook.yaw = Math.PI;
             mouseLook.pitch = 0;
@@ -487,7 +515,7 @@ function colideComMundo(x, z) {
     return false;
 }
 
-const alturaChao = 3;
+let alturaChao = 3;
 const gravidade = 24;
 const impulsoSalto = 9;
 let velocidadeVertical = 0;
@@ -979,6 +1007,17 @@ function loop() {
     } else {
         // Se estiver em pausa, a velocidade abranda gradualmente
         velocidadeJogador.multiplyScalar(0.9);
+    }
+
+    // Detetar o chão dinamicamente
+    // Verificamos tanto os colliders do mundo original como o novo mapa (groundColliders)
+    const rayDown = new THREE.Raycaster(camara.position, new THREE.Vector3(0, -1, 0), 0, 100);
+    const objectsToCheck = [...colliders, ...groundColliders];
+    const intersects = rayDown.intersectObjects(objectsToCheck, true);
+    if (intersects.length > 0) {
+        alturaChao = intersects[0].point.y + 3;
+    } else {
+        alturaChao = 3;
     }
 
     velocidadeVertical -= gravidade * delta;
