@@ -4,6 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <title>SASUTAD - Shadow Anomaly</title>
+    <link rel="icon" href="./favicon.ico" sizes="any">
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Press+Start+2P&display=swap" rel="stylesheet">
     <style>
         body {
@@ -330,6 +331,69 @@
             margin-bottom: 40px;
         }
 
+        /* Level Complete Overlay (Quake-style) */
+        #level-complete-overlay {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.55);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 410;
+            font-family: 'Press Start 2P', monospace;
+            text-transform: uppercase;
+        }
+
+        #level-complete-overlay .title {
+            color: #b58a55;
+            font-size: 44px;
+            letter-spacing: 6px;
+            margin: 0 0 24px 0;
+            text-shadow: 0 0 12px rgba(0,0,0,0.9);
+        }
+
+        #level-complete-overlay .stats {
+            display: grid;
+            grid-template-columns: auto auto;
+            gap: 18px 40px;
+            align-items: center;
+            color: #b58a55;
+            font-size: 16px;
+            letter-spacing: 2px;
+            padding: 18px 22px;
+            border: 2px solid rgba(181, 138, 85, 0.45);
+            background: rgba(0,0,0,0.25);
+        }
+
+        #level-complete-overlay .stats .label { opacity: 0.85; }
+        #level-complete-overlay .stats .value { text-align: right; opacity: 0.95; }
+
+        #level-complete-overlay .continue {
+            margin-top: 26px;
+            color: rgba(181, 138, 85, 0.75);
+            font-size: 12px;
+            letter-spacing: 2px;
+        }
+
+        #lc-next-level-btn {
+            margin-top: 18px;
+            padding: 14px 24px;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 12px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            cursor: pointer;
+            color: #b58a55;
+            background: rgba(0,0,0,0.25);
+            border: 2px solid rgba(181, 138, 85, 0.45);
+        }
+
+        #lc-next-level-btn:hover {
+            background: rgba(181, 138, 85, 0.12);
+        }
+
         /* =============================================
            QUAKE-STYLE HUD
         ============================================= */
@@ -529,6 +593,20 @@
             <button class="menu-btn" id="restart-btn">PLAY AGAIN</button>
             <button class="menu-btn" onclick="window.location.reload()">QUIT TO MENU</button>
         </div>
+    </div>
+
+    <!-- Level Complete Overlay -->
+    <div id="level-complete-overlay">
+        <div class="title" id="lc-title">COMPLETED!</div>
+        <div class="stats">
+            <div class="label">TIME</div>
+            <div class="value" id="lc-time">0:00</div>
+
+            <div class="label">KILLS</div>
+            <div class="value" id="lc-kills">0/0</div>
+        </div>
+        <div class="continue" id="lc-continue">CONTINUE IN 3...</div>
+        <button id="lc-next-level-btn" style="display:none;">IR PARA O NÍVEL 2</button>
     </div>
 
     <!-- Minimap border overlay (renderização feita pelo Three.js via setScissor) -->

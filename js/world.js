@@ -142,6 +142,7 @@ export function buildWorld(scene) {
     addWall(1, roomHeight, corridorD, corridorX - corridorW / 2, roomHeight / 2, corridorZ, matCorridorWall);
     addWall(1, roomHeight, corridorD, corridorX + corridorW / 2, roomHeight / 2, corridorZ, matCorridorWall);
 
+    // Sala 2: dimensões originais (manter no mesmo local de antes)
     const room2W = 30;
     const room2D = 20;
     const room2X = corridorX;
@@ -156,6 +157,24 @@ export function buildWorld(scene) {
 
     addWall((room2W - corridorW) / 2, roomHeight, 1, room2X - corridorW / 2 - (room2W - corridorW) / 4, roomHeight / 2, room2Z - room2D / 2, matWall);
     addWall((room2W - corridorW) / 2, roomHeight, 1, room2X + corridorW / 2 + (room2W - corridorW) / 4, roomHeight / 2, room2Z - room2D / 2, matWall);
+
+
+    // ----------------------------------------------------
+    // NÍVEL 2 (novo bloco longe do original)
+    // Mantém as salas originais no mesmo local.
+    // ----------------------------------------------------
+    const level2W = 80;
+    const level2D = 80;
+    const level2X = 140;
+    const level2Z = 0;
+
+    worldGroup.add(createFloor(level2W, level2D, level2X, 0, level2Z, matFloor));
+    worldGroup.add(createCeiling(level2W, level2D, level2X, roomHeight, level2Z, matCeiling));
+
+    addWall(level2W, roomHeight, 1, level2X, roomHeight / 2, level2Z - level2D / 2, matWall);
+    addWall(level2W, roomHeight, 1, level2X, roomHeight / 2, level2Z + level2D / 2, matWall);
+    addWall(1, roomHeight, level2D, level2X - level2W / 2, roomHeight / 2, level2Z, matWall);
+    addWall(1, roomHeight, level2D, level2X + level2W / 2, roomHeight / 2, level2Z, matWall);
 
 
     // ----------------------------------------------------
@@ -379,6 +398,13 @@ export function buildWorld(scene) {
         colliders,
         portas: [door1],
         tetos,       // Para o app.js poder controlar visibilidade no mapa
-        torchLights  // Para o app.js animar o flickering das tochas
+        torchLights,  // Para o app.js animar o flickering das tochas
+        layout: {
+            roomHeight,
+            room1: { x: room1X, z: room1Z, w: room1W, d: room1D },
+            corridor: { x: corridorX, z: corridorZ, w: corridorW, d: corridorD },
+            room2: { x: room2X, z: room2Z, w: room2W, d: room2D },
+            level2: { x: level2X, z: level2Z, w: level2W, d: level2D },
+        }
     };
 }

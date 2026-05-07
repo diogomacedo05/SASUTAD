@@ -32,8 +32,23 @@ const camaraOrtografica = new THREE.OrthographicCamera(
 );
 camaraOrtografica.position.set(0, 50, 20); // Posicionada no topo
 camaraOrtografica.lookAt(0, 0, 20);
+// Para vista top-down estável (evita roll estranho quando a câmara olha quase “para baixo”)
+camaraOrtografica.up.set(0, 0, -1);
 
 let camaraAtiva = camara; // Começamos com a Perspetiva
+
+// ---------------------------------------------------------------
+// PROGRESSÃO POR SALAS / PORTAL
+// ---------------------------------------------------------------
+let salaAtual = 1; // 1 = Nível 1 (mapa original), 2 = Nível 2 (bloco separado)
+let portalInstance = null;
+let portalUnlocked = false;
+
+// Valores por defeito; são sincronizados com o layout retornado por buildWorld()
+let sala1Spawn = new THREE.Vector3(0, 3, 0);
+let sala2Spawn = new THREE.Vector3(0, 3, 45); // Sala 2 original (onde ficam os inimigos do nível 1)
+let level2Spawn = new THREE.Vector3(140, 3, 0);
+let portalPosSala1 = new THREE.Vector3(0, 0, 50);
 
 // PERSONAGEM REMOVIDO TEMPORARIAMENTE A PEDIDO DO UTILIZADOR
 let personagem = null;
@@ -77,8 +92,60 @@ const somReload   = carregarSom('./Sounds/reloadshotgun.wav', false, 0.6);
 // 2. CONSTRUÇÃO DO MUNDO (Tarefa T2)
 // -------------------------------------------------------------------
 // Invoca o construtor do mundo primitivo (paredes, chãos)
-const { objetosAnimados, colliders, portas = [], tetos = [], torchLights = [] } = buildWorld(cena);
+const { objetosAnimados, colliders, portas = [], tetos = [], torchLights = [], layout = null } = buildWorld(cena);
 const groundColliders = []; // Novo array para detetar o chão sem travar o movimento horizontal
+
+// ---------------------------------------------------------------
+// COLISOR DO PORTAL (parede invisível)
+// - Integra no mesmo sistema de colisões do mundo
+// - Pode ser ativado/desativado via `userData.active`
+// - Não deve ser usado para raycast do chão
+// ---------------------------------------------------------------
+const portalCollider = new THREE.Mesh(
+    new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshBasicMaterial({ visible: false })
+);
+portalCollider.visible = false;
+portalCollider.position.set(9999, -9999, 9999);
+portalCollider.userData = {
+    isPortalCollider: true,
+    active: false,
+    skipGroundRay: true,
+};
+cena.add(portalCollider);
+colliders.push(portalCollider);
+
+function atualizarPortalColliderFromPortal() {
+    if (!portalInstance) return;
+    portalInstance.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(portalInstance);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+
+    // Como o nosso sistema usa AABB, mantemos o colisor “parede” com pouca espessura.
+    const depth = Math.max(0.4, Math.min(1.0, size.z * 0.35));
+
+    if (portalCollider.geometry) portalCollider.geometry.dispose();
+    portalCollider.geometry = new THREE.BoxGeometry(size.x, size.y, depth);
+    portalCollider.position.copy(center);
+    portalCollider.rotation.set(0, portalInstance.rotation.y, 0);
+    portalCollider.updateMatrixWorld(true);
+}
+
+// Sincronizar spawns/portal com o layout real do mundo
+if (layout) {
+    sala1Spawn.set(layout.room1.x, 3, layout.room1.z);
+    // Sala 2 original: centro da sala (onde os inimigos do nível 1 estavam antes)
+    sala2Spawn.set(layout.room2.x, 3, layout.room2.z);
+    // Portal aparece dentro da Sala 2, perto da parede de fundo
+    portalPosSala1.set(layout.room2.x, 0, layout.room2.z + layout.room2.d / 2 - 2.5);
+
+    if (layout.level2) {
+        // Spawn no nível 2 (bloco separado)
+        level2Spawn.set(layout.level2.x, 3, layout.level2.z);
+    }
+}
+
 
 // --- CARREGAR O MAPA INICIAL (START.GLB) ---
 gltfLoader.load('./ObjetosExportados/start.glb', (gltf) => {
@@ -106,17 +173,83 @@ gltfLoader.load('./ObjetosExportados/start.glb', (gltf) => {
     
     console.log("Mapa de início carregado e centrado!");
 });
+
+// --- PORTAL (progressão por salas) ---
+gltfLoader.load('./ObjetosExportados/portal.glb', (gltf) => {
+    portalInstance = gltf.scene;
+    portalInstance.traverse((child) => {
+        if (child.isMesh) {
+            child.castShadow = true;
+            child.receiveShadow = true;
+        }
+    });
+
+    // Escalar o portal para ficar com ~altura de sala (evita ficar gigante e parecer "no meio")
+    portalInstance.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(portalInstance);
+    const size = box.getSize(new THREE.Vector3());
+    const targetH = (layout?.roomHeight ?? 7) * 0.9;
+    const s = (size.y > 0.0001) ? (targetH / size.y) : 1.0;
+    portalInstance.scale.setScalar(THREE.MathUtils.clamp(s, 0.05, 6.0));
+
+    portalInstance.position.copy(portalPosSala1);
+    portalInstance.rotation.y = Math.PI; // virar para o jogador vindo da Sala 1
+    colocarNoChaoPorBBox(portalInstance);
+
+    // Importante: guardar o Y correto (senão no unlock/reset voltava a y=0 e ficava enterrado)
+    portalPosSala1.y = portalInstance.position.y;
+
+    // Preparar colisor (parede), mas mantê-lo desativado até ao unlock.
+    atualizarPortalColliderFromPortal();
+    portalCollider.userData.active = false;
+
+    portalInstance.userData = {
+        isPortal: true,
+        interactDistance: 3.0,
+    };
+
+    // Começa escondido — só aparece quando a condição da Sala 1 for cumprida.
+    portalInstance.visible = false;
+
+    cena.add(portalInstance);
+    console.log('Portal carregado!');
+}, undefined, (err) => {
+    console.warn('Erro ao carregar portal.glb:', err);
+});
 const colliderBoxes = colliders.map((mesh) => new THREE.Box3().setFromObject(mesh));
 const jogadorRaio = 0.3;
 const eixoY = new THREE.Vector3(0, 1, 0);
 const jogadorSphere = new THREE.Sphere(new THREE.Vector3(), jogadorRaio);
 
 // --- INIMIGOS ---
-// Instanciar dois inimigos na Sala 2
+// Nível 1: manter como antes -> inimigos na Sala 2 original
+// Nível 2: 5 inimigos no bloco separado
 const inimigos = [
-    new Enemy(0, 0, 45, cena, 1, 4.0), // Inimigo 1 (Grunt Normal): Patrulha + Raycast
-    new Enemy(4, 0, 45, cena, 2, 7.0)  // Inimigo 2 (Grunt Veloz): Emboscada / Predição
+    // Inimigos do nível 1 (como antes)
+    new Enemy(0, 0, 45, cena, 1, 4.0),
+    new Enemy(4, 0, 45, cena, 2, 7.0),
+
+    // Inimigos do nível 2 (bloco separado)
+    new Enemy(level2Spawn.x - 18, 0, level2Spawn.z - 10, cena, 1, 4.2),
+    new Enemy(level2Spawn.x + 18, 0, level2Spawn.z - 10, cena, 1, 4.4),
+    new Enemy(level2Spawn.x - 10, 0, level2Spawn.z + 14, cena, 2, 7.0),
+    new Enemy(level2Spawn.x + 10, 0, level2Spawn.z + 14, cena, 2, 7.2),
+    new Enemy(level2Spawn.x,      0, level2Spawn.z + 24,  cena, 1, 4.8),
 ];
+
+// Marcar nível de cada inimigo
+for (let i = 0; i < inimigos.length; i += 1) {
+    const inimigo = inimigos[i];
+    inimigo.container.userData.level = (i < 2) ? 1 : 2;
+}
+
+// Inimigos do nível 2 começam escondidos até entrares no nível 2
+for (const ini of inimigos) {
+    if (ini?.container?.userData?.level === 2) {
+        ini.container.visible = false;
+        ini.state = 'DEAD';
+    }
+}
 
 // --- CARREGAR O MODELO DOS INIMIGOS (GRUNT .GLB) ---
 gltfLoader.load('./Models/grunt.glb', (gltf) => {
@@ -153,6 +286,269 @@ document.body.appendChild(dmgFlash);
 let kills = 0;
 let gameOverAtivo = false; // Guard contra double-trigger
 
+// --- LEVEL COMPLETE (overlay usado para fim de nível / transições) ---
+let levelCompleteAtivo = false;
+let levelStartTime = 0;
+
+function colocarNoChaoPorBBox(obj) {
+    if (!obj) return;
+    obj.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(obj);
+    const dy = (0 - box.min.y);
+    if (Number.isFinite(dy)) obj.position.y += dy;
+}
+
+function distanciaHorizontalAABB(pos, box) {
+    // Distância no plano XZ de um ponto a uma AABB (0 se estiver “em cima”/dentro no XZ)
+    const dx = Math.max(box.min.x - pos.x, 0, pos.x - box.max.x);
+    const dz = Math.max(box.min.z - pos.z, 0, pos.z - box.max.z);
+    return Math.hypot(dx, dz);
+}
+
+function getPortalPerto() {
+    if (!portalInstance || !portalUnlocked) return null;
+    if (!portalInstance.visible) return null;
+    if (salaAtual !== 1) return null;
+    const box = new THREE.Box3().setFromObject(portalCollider);
+    const distancia = distanciaHorizontalAABB(camara.position, box);
+    const alcance = portalInstance.userData?.interactDistance ?? 3.0;
+    return (distancia < alcance) ? portalInstance : null;
+}
+
+function unlockPortalSala1() {
+    portalUnlocked = true;
+    if (portalInstance) {
+        portalInstance.position.copy(portalPosSala1);
+        colocarNoChaoPorBBox(portalInstance);
+        portalPosSala1.y = portalInstance.position.y;
+        portalInstance.visible = true;
+
+        atualizarPortalColliderFromPortal();
+        portalCollider.userData.active = true;
+    }
+}
+
+function checkPortalUnlockSala1() {
+    if (portalUnlocked) return;
+    if (salaAtual !== 1) return;
+    const inimigosNivel1 = inimigos.filter(e => e?.container?.userData?.level === 1);
+    if (inimigosNivel1.length === 0) return;
+    if (inimigosNivel1.every(e => e && e.state === 'DEAD')) {
+        unlockPortalSala1();
+    }
+}
+
+function avancarSala() {
+    // Nível 1 -> Nível 2
+    if (salaAtual === 1) {
+        salaAtual = 2;
+        camara.position.copy(level2Spawn);
+        velocidadeVertical = 0;
+        estaNoChao = false;
+        // Reiniciar o timer do nível (stats do overlay passam a contar o novo nível)
+        levelStartTime = relogio.elapsedTime;
+
+        // Depois de usar, escondemos o portal para não re-trigger.
+        if (portalInstance) portalInstance.visible = false;
+        portalCollider.userData.active = false;
+
+        // Ativar (reset) inimigos do nível 2 agora que chegámos lá
+        for (const ini of inimigos) {
+            if (ini?.container?.userData?.level === 2) {
+                ini.reset();
+            } else if (ini?.container?.userData?.level === 1) {
+                // Não mexer no estado do nível 1
+            }
+        }
+    }
+
+    // Voltar ao jogo (o pointer lock é pedido num clique no overlay)
+    atualizarHUD();
+    document.getElementById('quake-hud').style.display = 'flex';
+    document.getElementById('minimap-container').style.display = 'block';
+    document.getElementById('crosshair').style.display = 'block';
+    gui.domElement.style.display = 'none';
+    jogoIniciado = true;
+    renderer.domElement.requestPointerLock();
+}
+
+function resetRunAndResume() {
+    // Fecha overlays se estiverem visíveis
+    const goOverlay = document.getElementById('game-over-overlay');
+    const lcOverlay = document.getElementById('level-complete-overlay');
+    if (goOverlay) goOverlay.style.display = 'none';
+    if (lcOverlay) lcOverlay.style.display = 'none';
+
+    // Repor estado do jogo (mesma lógica do restart do Game Over)
+    gameOverAtivo = false;
+    levelCompleteAtivo = false;
+    playerHP = 100;
+    kills = 0;
+    levelStartTime = relogio.elapsedTime;
+
+    salaAtual = 1;
+    portalUnlocked = false;
+    camara.position.copy(sala1Spawn); // Spawn original na Sala 1
+    camara.rotation.set(0, Math.PI, 0);
+    mouseLook.yaw = Math.PI;
+    mouseLook.pitch = 0;
+
+    municaoShotgun = 30;
+    municaoRPG = 0;
+    trocarArma(1);
+
+    if (modeloArmaCamera) {
+        camara.remove(modeloArmaCamera);
+        modeloArmaCamera = null;
+    }
+    if (weaponPickupModel) weaponPickupModel.visible = true;
+    for (const inimigo of inimigos) inimigo.reset();
+
+    // Repor portal (bloqueado, invisível até matar inimigos da Sala 1)
+    if (portalInstance) {
+        portalInstance.visible = false;
+        portalInstance.position.copy(portalPosSala1);
+    }
+    portalCollider.userData.active = false;
+
+    // Repor portas
+    portas.forEach(porta => {
+        porta.userData.isOpen = false;
+        porta.position.y = porta.userData.closedY;
+    });
+
+    // Repor munições extra
+    for (const p of extraAmmoPickups) {
+        if (!p) continue;
+        p.userData.active = true;
+        p.userData.respawnTimer = 0;
+        p.visible = true;
+    }
+
+    atualizarHUD();
+    document.getElementById('quake-hud').style.display = 'flex';
+    document.getElementById('minimap-container').style.display = 'block';
+    gui.domElement.style.display = 'none';
+
+    // Voltar ao jogo — o pointer lock só funciona de forma fiável num gesto do utilizador.
+    jogoIniciado = true;
+    renderer.domElement.requestPointerLock();
+}
+
+function formatTimeSeconds(totalSeconds) {
+    const s = Math.max(0, Math.floor(totalSeconds));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${m}:${String(r).padStart(2, '0')}`;
+}
+
+let levelCompleteCountdownId = null;
+let levelCompleteClickHandler = null;
+
+function mostrarLevelComplete(opcoes = {}) {
+    if (levelCompleteAtivo || gameOverAtivo) return;
+    levelCompleteAtivo = true;
+    jogoIniciado = false;
+    isLocked = false;
+    document.exitPointerLock();
+
+    document.getElementById('quake-hud').style.display = 'none';
+    document.getElementById('minimap-container').style.display = 'none';
+    document.getElementById('crosshair').style.display = 'none';
+    gui.domElement.style.display = 'none';
+
+    const overlay = document.getElementById('level-complete-overlay');
+    const titleEl = document.getElementById('lc-title');
+    const timeEl = document.getElementById('lc-time');
+    const killsEl = document.getElementById('lc-kills');
+    const contEl = document.getElementById('lc-continue');
+    const nextBtn = document.getElementById('lc-next-level-btn');
+
+    // Reset visual do botão (caso uma execução anterior tenha mostrado)
+    if (nextBtn) {
+        nextBtn.style.display = 'none';
+        nextBtn.onclick = null;
+    }
+
+    const titulo = (typeof opcoes.title === 'string' && opcoes.title.trim()) ? opcoes.title.trim() : 'COMPLETED!';
+    if (titleEl) titleEl.textContent = titulo;
+
+    if (timeEl) timeEl.textContent = formatTimeSeconds(relogio.elapsedTime - levelStartTime);
+    if (killsEl) {
+        if (typeof opcoes.killsText === 'string') {
+            killsEl.textContent = opcoes.killsText;
+        } else {
+            killsEl.textContent = `${kills}/${inimigos.length}`;
+        }
+    }
+    if (overlay) overlay.style.display = 'flex';
+
+    // Limpeza de timers/listeners de execuções anteriores
+    if (levelCompleteCountdownId) {
+        clearInterval(levelCompleteCountdownId);
+        levelCompleteCountdownId = null;
+    }
+    if (overlay && levelCompleteClickHandler) {
+        overlay.removeEventListener('click', levelCompleteClickHandler);
+        levelCompleteClickHandler = null;
+        overlay.style.cursor = 'default';
+    }
+
+    // Modo especial: mostrar botão para avançar de nível (sem countdown)
+    if (opcoes.mode === 'nextLevel') {
+        const onNextLevel = (typeof opcoes.onNextLevel === 'function') ? opcoes.onNextLevel : null;
+        if (contEl) contEl.textContent = 'CLICA NO BOTÃO PARA IR PARA O NÍVEL 2';
+        if (nextBtn) {
+            nextBtn.textContent = (typeof opcoes.buttonText === 'string' && opcoes.buttonText.trim())
+                ? opcoes.buttonText.trim()
+                : 'IR PARA O NÍVEL 2';
+            nextBtn.style.display = 'block';
+            nextBtn.onclick = () => {
+                if (overlay) overlay.style.display = 'none';
+                levelCompleteAtivo = false;
+                if (onNextLevel) onNextLevel();
+            };
+        }
+        return;
+    }
+
+    // Default: countdown + clique para continuar
+    const onContinue = (typeof opcoes.onContinue === 'function') ? opcoes.onContinue : resetRunAndResume;
+
+    let c = 3;
+    if (contEl) contEl.textContent = `CONTINUE IN ${c}...`;
+    levelCompleteCountdownId = setInterval(() => {
+        c -= 1;
+        if (contEl) contEl.textContent = c > 0 ? `CONTINUE IN ${c}...` : 'CONTINUE...';
+        if (c <= 0) {
+            clearInterval(levelCompleteCountdownId);
+            levelCompleteCountdownId = null;
+
+            // Em vez de recarregar a página (que manda para o menu), pedimos um clique.
+            // Assim garantimos que o browser permite `requestPointerLock()`.
+            if (contEl) contEl.textContent = 'CLICA PARA CONTINUAR';
+            if (overlay) {
+                overlay.style.cursor = 'pointer';
+                levelCompleteClickHandler = () => {
+                    if (!overlay) return;
+                    overlay.removeEventListener('click', levelCompleteClickHandler);
+                    levelCompleteClickHandler = null;
+                    overlay.style.cursor = 'default';
+                    overlay.style.display = 'none';
+                    levelCompleteAtivo = false;
+                    onContinue();
+                };
+                overlay.addEventListener('click', levelCompleteClickHandler);
+            }
+        }
+    }, 1000);
+}
+
+function checkLevelComplete() {
+    // Desativado: a progressão passa a ser feita via portal/salas.
+    return;
+}
+
 // -------------------------------------------------------------------
 // HITMARKER (Crosshair)
 // -------------------------------------------------------------------
@@ -174,7 +570,7 @@ const MEDKIT_HEAL = 25;
 
 function snapObjectToFloor(obj, x, z) {
     const ray = new THREE.Raycaster(new THREE.Vector3(x, 60, z), new THREE.Vector3(0, -1, 0), 0, 200);
-    const objectsToCheck = [...colliders, ...groundColliders];
+    const objectsToCheck = [...colliders.filter(o => o?.userData?.skipGroundRay !== true), ...groundColliders];
     const hits = ray.intersectObjects(objectsToCheck, true);
     const y = hits.length > 0 ? hits[0].point.y : 0;
 
@@ -253,6 +649,9 @@ function onEnemyKilled(enemy) {
         somMorte.play();
     }
     droparMedkit(enemy);
+
+    // Desbloquear portal quando todos os inimigos da Sala 1 morrerem
+    checkPortalUnlockSala1();
 }
 
 function atualizarHUD() {
@@ -275,10 +674,45 @@ let temArma = false;
 let municaoShotgun = 30;
 let municaoRPG = 0;
 const AMMO_RESPAWN_TIME = 10.0;
+const extraAmmoPickups = [];
+let extraPickupsCriados = false;
 const projeteis = [];
 const explosioes = [];   // Array para as Shockwaves
 const particulas = [];   // Array para partículas de explosão
 let modeloArmaCamera = null;
+
+function spawnShotgunShards(position, direction) {
+    if (!position) return;
+
+    const baseDir = (direction && direction.isVector3) ? direction.clone().normalize() : new THREE.Vector3(0, 1, 0);
+    const count = 14;
+    for (let i = 0; i < count; i++) {
+        const geom = new THREE.BoxGeometry(0.04, 0.02, 0.01);
+        const mat = new THREE.MeshBasicMaterial({ color: 0xffddaa, transparent: true, opacity: 0.95, depthWrite: false });
+        const shard = new THREE.Mesh(geom, mat);
+        shard.position.copy(position);
+
+        const rand = new THREE.Vector3(
+            (Math.random() - 0.5) * 0.8,
+            (Math.random() - 0.2) * 0.9,
+            (Math.random() - 0.5) * 0.8
+        );
+        const dir = baseDir.clone().multiplyScalar(-0.2).add(rand).normalize();
+        const speed = 5.5 + Math.random() * 6.5;
+
+        shard.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+        shard.scale.setScalar(0.8 + Math.random() * 0.6);
+
+        cena.add(shard);
+
+        particulas.push({
+            mesh: shard,
+            velocity: dir.multiplyScalar(speed),
+            lifetime: 0.35 + Math.random() * 0.15,
+            maxLifetime: 0.5
+        });
+    }
+}
 
 const weaponPickupModel = objetosAnimados.length > 0 ? objetosAnimados[0] : null;
 const ammoRPGModel     = objetosAnimados.length > 1 ? objetosAnimados[1] : null;
@@ -287,8 +721,46 @@ const ammoShotgunModel = objetosAnimados.length > 2 ? objetosAnimados[2] : null;
 if (ammoRPGModel) ammoRPGModel.userData = { active: true };
 if (ammoShotgunModel) ammoShotgunModel.userData = { active: true };
 
+// Caso as shells ainda não tenham carregado, esta chamada não cria clones (e será chamada de novo no callback do GLB).
+criarExtraAmmoPickupsSala2();
+
 let ammoRPGRespawnTimer = 0;
 let ammoShotgunRespawnTimer = 0;
+
+function criarExtraAmmoPickupsSala2() {
+    if (extraPickupsCriados) return;
+    if (!ammoRPGModel || !ammoShotgunModel) return;
+
+    // Clones de munição para o Nível 2 (bloco separado)
+    const spawns = [
+        { type: 'shotgun', x: level2Spawn.x - 18, z: level2Spawn.z + 18 },
+        { type: 'shotgun', x: level2Spawn.x + 18, z: level2Spawn.z + 18 },
+        { type: 'shotgun', x: level2Spawn.x,      z: level2Spawn.z - 20 },
+        { type: 'rpg',     x: level2Spawn.x - 22, z: level2Spawn.z - 6 },
+        { type: 'rpg',     x: level2Spawn.x + 22, z: level2Spawn.z - 6 },
+    ];
+
+    for (const s of spawns) {
+        const base = (s.type === 'shotgun') ? ammoShotgunModel : ammoRPGModel;
+        const clone = base.clone(true);
+        clone.position.set(s.x, base.position.y, s.z);
+        colocarNoChaoPorBBox(clone);
+        clone.visible = true;
+        clone.userData = {
+            active: true,
+            pickupType: s.type,
+            respawnTimer: 0,
+            isExtraPickup: true,
+            level: 2,
+        };
+
+        cena.add(clone);
+        objetosAnimados.push(clone);
+        extraAmmoPickups.push(clone);
+    }
+
+    extraPickupsCriados = true;
+}
 
 function distanciaHorizontal(a, b) {
     const dx = a.x - b.x;
@@ -367,6 +839,9 @@ gltfLoader.load('./ObjetosExportados/shotgunshells.glb', (gltf) => {
         ammoShotgunModel.add(shells);
         console.log("Munição da shotgun (shells) carregada.");
     }
+
+    // Agora que a munição visual já existe no pickup base, podemos criar clones para a Sala 2.
+    criarExtraAmmoPickupsSala2();
 });
 
 // Carregar Medkit (drop dos inimigos)
@@ -463,6 +938,8 @@ document.addEventListener('mousedown', (e) => {
 
             let fezHit = false;
             let primeiroHitPoint = null;
+            let primeiroImpactoMundo = null;
+            let dirPrimeiroImpacto = null;
 
             for (let k = 0; k < pellets; k++) {
                 const pelletDir = new THREE.Vector3(
@@ -512,18 +989,18 @@ document.addEventListener('mousedown', (e) => {
                     if (eraVivo && bestEnemy.state === 'DEAD') {
                         onEnemyKilled(bestEnemy);
                     }
+                } else if (hitWorld && !primeiroImpactoMundo) {
+                    primeiroImpactoMundo = hitWorld.point.clone();
+                    dirPrimeiroImpacto = pelletDir.clone();
                 }
             }
 
             // Feedback visual simples quando acertou (evita sensação de "não está a funcionar")
             if (fezHit && primeiroHitPoint) {
                 showHitmarker();
-                const geomFaisca = new THREE.SphereGeometry(0.15, 4, 4);
-                const matFaisca = new THREE.MeshBasicMaterial({ color: 0xffffaa, transparent: true, opacity: 0.8 });
-                const faisca = new THREE.Mesh(geomFaisca, matFaisca);
-                faisca.position.copy(primeiroHitPoint);
-                cena.add(faisca);
-                explosioes.push({ mesh: faisca, scale: 1.0, maxScale: 0.5, lifetime: 0.1 });
+                spawnShotgunShards(primeiroHitPoint, direction);
+            } else if (primeiroImpactoMundo) {
+                spawnShotgunShards(primeiroImpactoMundo, dirPrimeiroImpacto);
             }
 
             // Cadência
@@ -586,32 +1063,7 @@ function levarDano(dano) {
 
         const restartBtn = document.getElementById('restart-btn');
         restartBtn.onclick = () => {
-            goOverlay.style.display = 'none';
-            gameOverAtivo = false; // Repor o guard
-            playerHP = 100;
-            kills = 0;
-            camara.position.set(0, 3, 0); // Reset para o spawn original na Sala 1
-            camara.rotation.set(0, Math.PI, 0);
-            mouseLook.yaw = Math.PI;
-            mouseLook.pitch = 0;
-            municaoShotgun = 30; // Começa com munição de shotgun
-            municaoRPG = 0; // Zera os mísseis
-            trocarArma(1); // Equipa shotgun por defeito
-            if (modeloArmaCamera) { camara.remove(modeloArmaCamera); modeloArmaCamera = null; }
-            if (weaponPickupModel) weaponPickupModel.visible = true;
-            for (const inimigo of inimigos) { inimigo.reset(); }
-            
-            // --- REPOR AS PORTAS ---
-            portas.forEach(porta => {
-                porta.userData.isOpen = false;
-                porta.position.y = porta.userData.closedY;
-            });
-
-            atualizarHUD();
-            document.getElementById('quake-hud').style.display = 'flex';
-            document.getElementById('minimap-container').style.display = 'block';
-            jogoIniciado = true;
-            renderer.domElement.requestPointerLock();
+            resetRunAndResume();
         };
     }
 }
@@ -621,11 +1073,10 @@ function colideComMundo(x, z) {
 
     // Atualiza Box3 em runtime para suportar objetos que se movem (ex: portas)
     for (let i = 0; i < colliders.length; i += 1) {
-        colliderBoxes[i].setFromObject(colliders[i]);
-    }
-
-    for (const box of colliderBoxes) {
-        if (box.intersectsSphere(jogadorSphere)) {
+        const c = colliders[i];
+        if (c?.userData?.active === false) continue;
+        colliderBoxes[i].setFromObject(c);
+        if (colliderBoxes[i].intersectsSphere(jogadorSphere)) {
             return true;
         }
     }
@@ -633,6 +1084,7 @@ function colideComMundo(x, z) {
     // --- NOVA COLISÃO: Jogador vs Inimigos ---
     if (typeof inimigos !== 'undefined') {
         for (const inimigo of inimigos) {
+            if ((inimigo?.container?.userData?.level ?? salaAtual) !== salaAtual) continue;
             if (inimigo.state !== 'DEAD') {
                 // Sincronizar temporariamente o colisor do inimigo com a sua posição atual para o check
                 inimigo.colliderSphere.center.set(
@@ -791,8 +1243,10 @@ document.addEventListener('pointerlockchange', () => {
     if (isLocked) isGuiOpen = false;
 
     // Não alterar nada se o game over estiver ativo
-    if (gameOverAtivo) {
+    if (gameOverAtivo || levelCompleteAtivo) {
         gui.domElement.style.display = 'none';
+        const pauseMenu = document.getElementById('pause-menu');
+        if (pauseMenu) pauseMenu.style.display = 'none';
         return;
     }
 
@@ -834,6 +1288,7 @@ startBtn.addEventListener('click', () => {
     pauseMenu.style.display = 'none';
     
     jogoIniciado = true;
+    levelStartTime = relogio.elapsedTime;
     
     // Equipar Shotgun por defeito e dar balas
     municaoShotgun = 30;
@@ -975,7 +1430,22 @@ document.addEventListener('keydown', (e) => {
 
     if (e.code === 'KeyE') {
         if (!e.repeat && isLocked) {
-            alternarPortaProxima();
+            const portalPerto = getPortalPerto();
+            if (portalPerto) {
+                // Só faz sentido mostrar o fim do nível quando o jogador decide usar o portal.
+                const inimigosNivel1 = inimigos.filter(en => en?.container?.userData?.level === 1);
+                const total = inimigosNivel1.length;
+                const mortos = inimigosNivel1.filter(en => en && en.state === 'DEAD').length;
+                mostrarLevelComplete({
+                    title: 'FINAL DO NÍVEL 1',
+                    killsText: `${mortos}/${total}`,
+                    mode: 'nextLevel',
+                    buttonText: 'IR PARA O NÍVEL 2',
+                    onNextLevel: avancarSala,
+                });
+            } else {
+                alternarPortaProxima();
+            }
         }
         return;
     }
@@ -1196,7 +1666,10 @@ function loop() {
         // Detetar o chão dinamicamente
         // Verificamos tanto os colliders do mundo original como o novo mapa (groundColliders)
         const rayDown = new THREE.Raycaster(camara.position, new THREE.Vector3(0, -1, 0), 0, 100);
-        const objectsToCheck = [...colliders, ...groundColliders];
+        const objectsToCheck = [
+            ...colliders.filter(o => o?.userData?.skipGroundRay !== true),
+            ...groundColliders
+        ];
         const intersects = rayDown.intersectObjects(objectsToCheck, true);
         if (intersects.length > 0) {
             alturaChao = intersects[0].point.y + 3;
@@ -1274,6 +1747,35 @@ function loop() {
             }
         }
 
+        // Apanhar munições extra (Nível 2)
+        if (salaAtual === 2) for (const p of extraAmmoPickups) {
+            if (!p || !p.userData || p.userData.isExtraPickup !== true) continue;
+            if ((p.userData.level ?? 2) !== 2) continue;
+
+            if (!p.userData.active) {
+                p.userData.respawnTimer -= delta;
+                if (p.userData.respawnTimer <= 0) {
+                    p.userData.active = true;
+                    p.visible = true;
+                }
+                continue;
+            }
+
+            if (distanciaHorizontal(camara.position, p.position) < 2.6) {
+                if (p.userData.pickupType === 'shotgun') {
+                    municaoShotgun += 15;
+                } else {
+                    municaoRPG += 5;
+                }
+                atualizarHUD();
+                if (somAmmo.buffer) { somAmmo.play(); }
+
+                p.userData.active = false;
+                p.userData.respawnTimer = AMMO_RESPAWN_TIME;
+                p.visible = false;
+            }
+        }
+
         // Apanhar Medkits (drops dos inimigos)
         for (let i = medkitsNoChao.length - 1; i >= 0; i--) {
             const mk = medkitsNoChao[i];
@@ -1311,9 +1813,13 @@ function loop() {
             let hitPoint = p.mesh.position.clone();
 
             // 1. Paredes
-            for (const box of colliderBoxes) {
-                if (box.intersectsSphere(missilSphere)) {
-                    hit = true; break;
+            for (let j = 0; j < colliders.length; j += 1) {
+                const c = colliders[j];
+                if (c?.userData?.active === false) continue;
+                colliderBoxes[j].setFromObject(c);
+                if (colliderBoxes[j].intersectsSphere(missilSphere)) {
+                    hit = true;
+                    break;
                 }
             }
 
@@ -1487,8 +1993,14 @@ function loop() {
         porta.position.y = THREE.MathUtils.damp(porta.position.y, targetY, porta.userData.animSpeed, delta);
     }
 
-    const portaPerto = isLocked ? getPortaPerto() : null;
-    dicaInteracao.style.display = portaPerto ? 'block' : 'none';
+    const portalPerto = isLocked ? getPortalPerto() : null;
+    const portaPerto = (!portalPerto && isLocked) ? getPortaPerto() : null;
+    const alvo = portalPerto || portaPerto;
+
+    dicaInteracao.style.display = alvo ? 'block' : 'none';
+    if (alvo) {
+        dicaInteracao.textContent = portalPerto ? 'Prime E para ir para o Nível 2' : 'Prime E para abrir/fechar porta';
+    }
 
     // --- ATUALIZAR ANIMAÇÃO (só quando o jogo está a correr, não em pausa) ---
     if (jogoIniciado && isLocked) {
@@ -1517,11 +2029,19 @@ function loop() {
     // --- ATUALIZAR INIMIGOS ---
     if (jogoIniciado && isLocked) {
         for (const inimigo of inimigos) {
+            if ((inimigo?.container?.userData?.level ?? salaAtual) !== salaAtual) continue;
             const dano = inimigo.update(delta, camara.position, colliderBoxes, inimigos);
             if (dano > 0) {
                 levarDano(dano);
             }
         }
+    }
+
+    // --- ATUALIZAR CÂMARA DO MINIMAP (seguir jogador) ---
+    if (jogoIniciado) {
+        camaraOrtografica.position.x = camara.position.x;
+        camaraOrtografica.position.z = camara.position.z;
+        camaraOrtografica.lookAt(camara.position.x, 0, camara.position.z);
     }
 
     // --- RENDER PRINCIPAL ---
