@@ -37,6 +37,8 @@ export class Enemy {
         this.state = this.aiType === 1 ? 'PATROL' : 'IDLE';
         this.health = 100;
         this.attackCooldown = 0;
+        this.deathTimer = 0;
+        this.container.visible = true;
     }
 
     takeDamage(amount) {
@@ -74,6 +76,7 @@ export class Enemy {
         if (this.health <= 0) {
             this.state = 'DEAD';
             this.health = 0;
+            this.deathTimer = 8.0; // Desaparecer passados 8 segundos
             // Rodar para o chão (efeito de morte)
             this.container.rotation.x = -Math.PI / 2;
             this.container.position.y = 0.3; // Deitar no chão
@@ -133,7 +136,15 @@ export class Enemy {
     }
 
     update(delta, playerPos, colliderBoxes, todosInimigos) {
-        if (this.state === 'DEAD') return 0;
+        if (this.state === 'DEAD') {
+            if (this.deathTimer > 0) {
+                this.deathTimer -= delta;
+                if (this.deathTimer <= 0) {
+                    this.container.visible = false;
+                }
+            }
+            return 0;
+        }
 
         // Calcular a velocidade do jogador (para IA 2 usá-la na previsão)
         if (this.lastPlayerPos.lengthSq() > 0) {

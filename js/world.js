@@ -315,7 +315,7 @@ export function buildWorld(scene) {
         return group;
     }
 
-    // 2. Caixa de Munições (Mistura Textura Importada + Materiais Nativos)
+    // 2. Caixa de Munições RPG (Crate Clássica)
     function createAmmoCrate(x, y, z) {
         const group = new THREE.Group();
         const crateTex = textureLoader.load('./Images/ammunition.png');
@@ -338,9 +338,18 @@ export function buildWorld(scene) {
         return group;
     }
 
+    // 3. Munição Shotgun (Placeholder para o GLB)
+    function createShotgunAmmo(x, y, z) {
+        const group = new THREE.Group();
+        group.position.set(x, y, z);
+        scene.add(group);
+        return group;
+    }
+
     // Criar os objetos na Sala 1
     const weapon1 = createWeaponPickup(room1X - 3, 1.2, room1Z + 5);
-    const ammo1 = createAmmoCrate(room1X + 3, 0.5, room1Z + 5);
+    const ammoRPG = createAmmoCrate(room1X - 3, 0.5, room1Z + 7); // Perto do RPG
+    const ammoShotgun = createShotgunAmmo(room1X + 3, 0.5, room1Z + 5); // No outro lado
 
     // Porta vertical
     const doorWidth = corridorW - 0.25;
@@ -366,7 +375,7 @@ export function buildWorld(scene) {
     scene.add(worldGroup);
 
     return {
-        objetosAnimados: [weapon1, ammo1],
+        objetosAnimados: [weapon1, ammoRPG, ammoShotgun],
         colliders,
         portas: [door1],
         tetos,       // Para o app.js poder controlar visibilidade no mapa

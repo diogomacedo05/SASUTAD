@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <title>SASUTAD - Shadow Anomaly</title>
-    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Press+Start+2P&display=swap" rel="stylesheet">
     <style>
         body {
             margin: 0;
@@ -307,6 +307,73 @@
             margin-bottom: 40px;
         }
 
+        /* =============================================
+           QUAKE-STYLE HUD
+        ============================================= */
+        #quake-hud {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 90px;
+            display: none; /* Mostrado via JS ao iniciar jogo */
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 24px;
+            background: linear-gradient(180deg, #0e0600 0%, #1f0d03 35%, #160802 65%, #0e0600 100%);
+            border-top: 3px solid #6b3d0e;
+            box-shadow: inset 0 4px 12px rgba(0,0,0,0.8), 0 -2px 6px rgba(0,0,0,0.6);
+            pointer-events: none;
+            font-family: 'Press Start 2P', monospace;
+            z-index: 20;
+        }
+
+        .hud-block {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .hud-icon {
+            width: 52px;
+            height: 52px;
+            border: 2px solid #6b3d0e;
+            background: #1a0800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 26px;
+            box-shadow: inset 0 0 8px rgba(0,0,0,0.8);
+        }
+
+        .hud-stat {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .hud-label {
+            font-size: 7px;
+            color: #7a4a18;
+            letter-spacing: 2px;
+        }
+
+        .hud-number {
+            font-size: 32px;
+            color: #c87820;
+            text-shadow: 0 0 10px rgba(200,120,32,0.6), 2px 2px 0 #000;
+            line-height: 1;
+        }
+
+        .hud-number.low { color: #cc2200; text-shadow: 0 0 10px rgba(200,30,0,0.7), 2px 2px 0 #000; }
+
+        .hud-divider {
+            width: 2px;
+            height: 54px;
+            background: linear-gradient(to bottom, transparent, #6b3d0e, transparent);
+            margin: 0 8px;
+        }
+
         #minimap-container {
             position: absolute;
             top: 16px;
@@ -315,7 +382,7 @@
             height: 180px;
             border: 2px solid rgba(255, 51, 0, 0.6);
             box-shadow: 0 0 12px rgba(255, 51, 0, 0.3);
-            display: none; /* mostrado via JS quando jogo inicia */
+            display: none;
             pointer-events: none;
             z-index: 10;
         }
@@ -377,7 +444,11 @@
             <span class="control-desc">PAUSA / MENU</span>
         </div>
         <div class="control-row" style="margin-top: 20px; border-top: 1px solid #ff3300; padding-top: 10px;">
-            <span class="control-key">1, 2, 3, 4</span>
+            <span class="control-key">1, 2, 3</span>
+            <span class="control-desc">TROCAR ARMA</span>
+        </div>
+        <div class="control-row">
+            <span class="control-key">7, 8, 9, 0</span>
             <span class="control-desc">TOGGLE LIGHTS / TORCHES</span>
         </div>
         <button class="menu-btn" id="back-btn" style="margin-top: 30px; font-size: 14px;">VOLTAR</button>
@@ -440,6 +511,37 @@
     <!-- Minimap border overlay (renderização feita pelo Three.js via setScissor) -->
     <div id="minimap-container">
         <span id="minimap-label">MAP</span>
+    </div>
+
+    <!-- QUAKE-STYLE HUD -->
+    <div id="quake-hud">
+        <!-- Esquerda: Saúde -->
+        <div class="hud-block">
+            <div class="hud-icon">♥</div>
+            <div class="hud-stat">
+                <div class="hud-label">HEALTH</div>
+                <div class="hud-number" id="hud-hp">100</div>
+            </div>
+        </div>
+
+        <!-- Centro: Kills -->
+        <div class="hud-block">
+            <div class="hud-divider"></div>
+            <div class="hud-stat" style="align-items:center;">
+                <div class="hud-label">KILLS</div>
+                <div class="hud-number" id="hud-kills">0</div>
+            </div>
+            <div class="hud-divider"></div>
+        </div>
+
+        <!-- Direita: Ammo -->
+        <div class="hud-block">
+            <div class="hud-stat" style="align-items:flex-end;">
+                <div class="hud-label">AMMO</div>
+                <div class="hud-number" id="hud-ammo">0</div>
+            </div>
+            <div class="hud-icon">🔫</div>
+        </div>
     </div>
 
     <div id="crosshair"></div>
