@@ -160,6 +160,68 @@ export function buildWorld(scene) {
 
 
     // ----------------------------------------------------
+    // HUB PRINCIPAL (Sala Grande com 3 Corredores)
+    // ----------------------------------------------------
+    const hubW = 100;
+    const hubD = 60;
+    const hubH = 30; // Pé direito gigante
+    const hubX = -150;
+    const hubZ = 0;
+
+    worldGroup.add(createFloor(hubW, hubD, hubX, 0, hubZ, matFloor));
+    worldGroup.add(createCeiling(hubW, hubD, hubX, hubH, hubZ, matCeiling));
+
+    // Parede Norte (fundo do hub, atrás do jogador)
+    addWall(hubW, hubH, 1, hubX, hubH / 2, hubZ - hubD / 2, matWall);
+    // Parede Este e Oeste (lados)
+    addWall(1, hubH, hubD, hubX + hubW / 2, hubH / 2, hubZ, matWall);
+    addWall(1, hubH, hubD, hubX - hubW / 2, hubH / 2, hubZ, matWall);
+
+    // Parede Sul (frente) - 3 corredores massivos e abertos
+    const wPart = 13; // (100 de largura - 3 corredores de 16) = 52. 52 / 4 blocos de parede = 13
+    const cw = 16;    // Corredores muito mais largos
+    
+    addWall(wPart, hubH, 1, hubX - 43.5, hubH / 2, hubZ + hubD / 2, matWall); // Parede Esq Extrema
+    addWall(wPart, hubH, 1, hubX - 14.5, hubH / 2, hubZ + hubD / 2, matWall); // Parede Centro-Esq
+    addWall(wPart, hubH, 1, hubX + 14.5, hubH / 2, hubZ + hubD / 2, matWall); // Parede Centro-Dir
+    addWall(wPart, hubH, 1, hubX + 43.5, hubH / 2, hubZ + hubD / 2, matWall); // Parede Dir Extrema
+
+    // Corredores do Hub
+    const hcD = 25; // Profundidade dos corredores
+    const hcZ = hubZ + hubD / 2 + hcD / 2;
+    const corrH = 22; // Corredores muito altos para o fator "wow" da escala
+
+    // Tapar os buracos da parede sul acima dos corredores
+    addWall(cw, hubH - corrH, 1, hubX - 29, corrH + (hubH - corrH)/2, hubZ + hubD / 2, matWall);
+    addWall(cw, hubH - corrH, 1, hubX, corrH + (hubH - corrH)/2, hubZ + hubD / 2, matWall);
+    addWall(cw, hubH - corrH, 1, hubX + 29, corrH + (hubH - corrH)/2, hubZ + hubD / 2, matWall);
+
+    // Corredor Esquerdo (Seleção de Níveis)
+    const hlX = hubX - 29;
+    worldGroup.add(createFloor(cw, hcD, hlX, 0, hcZ, matFloor));
+    worldGroup.add(createCeiling(cw, hcD, hlX, corrH, hcZ, matCeiling));
+    addWall(1, corrH, hcD, hlX - cw / 2, corrH / 2, hcZ, matCorridorWall);
+    addWall(1, corrH, hcD, hlX + cw / 2, corrH / 2, hcZ, matCorridorWall);
+    addWall(cw, corrH, 1, hlX, corrH / 2, hcZ + hcD / 2, matWall); 
+
+    // Corredor Central (Modo História)
+    const hcX = hubX;
+    worldGroup.add(createFloor(cw, hcD, hcX, 0, hcZ, matFloor));
+    worldGroup.add(createCeiling(cw, hcD, hcX, corrH, hcZ, matCeiling));
+    addWall(1, corrH, hcD, hcX - cw / 2, corrH / 2, hcZ, matCorridorWall);
+    addWall(1, corrH, hcD, hcX + cw / 2, corrH / 2, hcZ, matCorridorWall);
+    addWall(cw, corrH, 1, hcX, corrH / 2, hcZ + hcD / 2, matWall);
+
+    // Corredor Direito (Modo Infinito)
+    const hrX = hubX + 29;
+    worldGroup.add(createFloor(cw, hcD, hrX, 0, hcZ, matFloor));
+    worldGroup.add(createCeiling(cw, hcD, hrX, corrH, hcZ, matCeiling));
+    addWall(1, corrH, hcD, hrX - cw / 2, corrH / 2, hcZ, matCorridorWall);
+    addWall(1, corrH, hcD, hrX + cw / 2, corrH / 2, hcZ, matCorridorWall);
+    addWall(cw, corrH, 1, hrX, corrH / 2, hcZ + hcD / 2, matWall);
+
+
+    // ----------------------------------------------------
     // NÍVEL 2 (novo bloco longe do original)
     // Mantém as salas originais no mesmo local.
     // ----------------------------------------------------
@@ -181,10 +243,18 @@ export function buildWorld(scene) {
     // OBJETOS DECORATIVOS: PILARES (Construção com Primitivas)
     // ----------------------------------------------------
     // Pilares de pedra na Sala 1 — objeto complexo: CylinderGeometry stacked com topper
+    // Pilares de pedra na Sala 1 — objeto complexo: CylinderGeometry stacked com topper
     function createPillar(x, z) {
         const group = new THREE.Group();
+
+        // Clonar a textura da parede para poder ter um tile (repeat) diferente exclusivo do pilar
+        const pillarTex = texWall.clone();
+        pillarTex.needsUpdate = true;
+        // Ajustar o tiling para o formato de cilindro alto (ex: repete 3x à volta, 4x em altura)
+        pillarTex.repeat.set(3, 4);
+
         const matPillar = new THREE.MeshStandardMaterial({
-            map: texWall, // Textura importada de pedra
+            map: pillarTex, 
             roughness: 0.9,
             metalness: 0.0
         });
@@ -310,48 +380,116 @@ export function buildWorld(scene) {
     createWallTorch(room2X - room2W / 2 + 0.2, 5.0, room2Z - 5, Math.PI / 2);
     createWallTorch(room2X + room2W / 2 - 0.2, 5.0, room2Z - 5, -Math.PI / 2);
 
-    // 1. Lança-Mísseis (Usa Materiais Nativos)
+    // 1. Heavy Plasma Cannon — construído com primitivas
     function createWeaponPickup(x, y, z) {
         const group = new THREE.Group();
-        const matGunMetal = new THREE.MeshStandardMaterial({ color: 0x333333, metalness: 0.8, roughness: 0.3 });
-        const matDetails = new THREE.MeshStandardMaterial({ color: 0x8B0000 });
 
-        const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 1.2), matGunMetal);
+        // Paleta de cores simples e visível
+        const matBody   = new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.7, roughness: 0.3 });
+        const matDark   = new THREE.MeshStandardMaterial({ color: 0x444444, metalness: 0.8, roughness: 0.2 });
+        const matOrange = new THREE.MeshStandardMaterial({ color: 0xff5500, metalness: 0.3, roughness: 0.5 });
+        const matEnergy = new THREE.MeshStandardMaterial({
+            color: 0xff8800,
+            emissive: new THREE.Color(0xff6600),
+            emissiveIntensity: 3.0,
+            roughness: 0.0,
+            metalness: 0.0,
+        });
+        const matGlow = new THREE.MeshStandardMaterial({
+            color: 0xffaa00,
+            emissive: new THREE.Color(0xff5500),
+            emissiveIntensity: 2.0,
+            transparent: true,
+            opacity: 0.7,
+        });
+
+        // Corpo principal: tubo octogonal
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.4, 8), matBody);
+        body.rotation.x = Math.PI / 2;
         group.add(body);
 
-        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 1.5, 8), matGunMetal);
-        barrel.rotation.x = Math.PI / 2;
-        barrel.position.z = 0.5;
-        group.add(barrel);
+        // Tampa traseira
+        const capBack = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.18, 8), matDark);
+        capBack.rotation.x = Math.PI / 2;
+        capBack.position.z = -0.79;
+        group.add(capBack);
 
-        const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.2, 8), matDetails);
-        muzzle.rotation.x = Math.PI / 2;
-        muzzle.position.z = 1.25;
-        group.add(muzzle);
+        // Calha superior
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.10, 1.2), matDark);
+        rail.position.set(0, 0.28, -0.1);
+        group.add(rail);
+
+        // Parafusos na calha (laranja)
+        for (const pz of [-0.3, 0.3]) {
+            const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.12, 6), matOrange);
+            bolt.position.set(0, 0.34, pz);
+            group.add(bolt);
+        }
+
+        // Punho inferior
+        const grip = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.38, 0.28), matDark);
+        grip.position.set(0, -0.34, -0.2);
+        group.add(grip);
+
+        // Painéis laterais laranja
+        for (const side of [-1, 1]) {
+            const vent = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.55), matOrange);
+            vent.position.set(side * 0.25, 0.05, 0.1);
+            group.add(vent);
+        }
+
+        // Anel exterior da boca
+        const muzzleRing = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.07, 8, 20), matDark);
+        muzzleRing.rotation.x = Math.PI / 2;
+        muzzleRing.position.z = 0.72;
+        group.add(muzzleRing);
+
+        // Anel interno emissivo
+        const glowRing = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.04, 8, 20), matGlow);
+        glowRing.rotation.x = Math.PI / 2;
+        glowRing.position.z = 0.74;
+        group.add(glowRing);
+
+        // Esfera de plasma (nucleo laranja)
+        const plasma = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 14), matEnergy);
+        plasma.position.z = 0.72;
+        group.add(plasma);
 
         group.position.set(x, y, z);
         scene.add(group);
         return group;
     }
 
-    // 2. Caixa de Munições RPG (Crate Clássica)
+    // 2. Municao Plasma - 2 cilindros colados
     function createAmmoCrate(x, y, z) {
         const group = new THREE.Group();
-        const crateTex = textureLoader.load('./Images/ammunition.png');
-        const crateMat = new THREE.MeshStandardMaterial({ map: crateTex });
-
-        const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), crateMat);
-        group.add(body);
-
-        const metalMat = new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.9 });
-        const edgeGeo = new THREE.BoxGeometry(0.85, 0.1, 0.1);
-        for (let i = 0; i < 4; i++) {
-            const edge = new THREE.Mesh(edgeGeo, metalMat);
-            edge.position.y = (i < 2 ? 0.4 : -0.4);
-            edge.position.z = (i % 2 === 0 ? 0.4 : -0.4);
-            group.add(edge);
+        const len = 0.42, r = 0.14;
+        const matCap   = new THREE.MeshBasicMaterial({ color: 0x282828 });
+        const matDark  = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
+        const matGlass = new THREE.MeshStandardMaterial({ color: 0x221100, transparent: true, opacity: 0.30, side: THREE.DoubleSide });
+        const matCore  = new THREE.MeshStandardMaterial({ color: 0xff8800, emissive: new THREE.Color(0xff4400), emissiveIntensity: 8.0 });
+        for (const yOff of [r, -r]) {
+            // Nucleo emissivo
+            const core = new THREE.Mesh(new THREE.CylinderGeometry(r*0.52, r*0.52, len, 12), matCore);
+            core.rotation.x = Math.PI/2; core.position.y = yOff; group.add(core);
+            // Casca transparente
+            const shell = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 16), matGlass);
+            shell.rotation.x = Math.PI/2; shell.position.y = yOff; group.add(shell);
+            // Detalhes nas pontas
+            for (const ze of [len/2, -len/2]) {
+                const sign = ze > 0 ? 1 : -1;
+                // Tampa principal — mais larga e grossa que o corpo
+                const cap = new THREE.Mesh(new THREE.CylinderGeometry(r*1.35, r*1.35, 0.08, 14), matCap);
+                cap.rotation.x = Math.PI/2; cap.position.set(0, yOff, ze + sign*0.04); group.add(cap);
+                // Anel interior
+                const innerRing = new THREE.Mesh(new THREE.TorusGeometry(r*0.75, 0.018, 8, 16), matDark);
+                innerRing.position.set(0, yOff, ze + sign*0.09);
+                innerRing.rotation.y = Math.PI/2; group.add(innerRing);
+                // Nozzle
+                const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(r*0.38, r*0.50, 0.04, 10), matDark);
+                nozzle.rotation.x = Math.PI/2; nozzle.position.set(0, yOff, ze + sign*0.115); group.add(nozzle);
+            }
         }
-
         group.position.set(x, y, z);
         scene.add(group);
         return group;
@@ -401,6 +539,7 @@ export function buildWorld(scene) {
         torchLights,  // Para o app.js animar o flickering das tochas
         layout: {
             roomHeight,
+            hub: { x: hubX, z: hubZ },
             room1: { x: room1X, z: room1Z, w: room1W, d: room1D },
             corridor: { x: corridorX, z: corridorZ, w: corridorW, d: corridorD },
             room2: { x: room2X, z: room2Z, w: room2W, d: room2D },

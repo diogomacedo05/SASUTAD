@@ -15,12 +15,24 @@ cena.background = new THREE.Color(0x000000); // Fundo preto
 const nevoeiroOriginal = new THREE.FogExp2(0x000000, 0.02);
 cena.fog = nevoeiroOriginal;
 
-const camara = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-camara.position.set(0, 3, 0); // Voltar ao spawn original na Sala 1
+const camara = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.01, 1000);
+camara.position.set(-150, 3, 0); // Spawn no novo Hub
 
 // Importante: tudo o que for `camara.add(...)` (ex.: arma 1ª pessoa)
 // só é renderizado se a câmara fizer parte do grafo da cena.
 cena.add(camara);
+
+// --- MODELO FÍSICO DO JOGADOR ("FEIJÃO") ---
+const playerGeo = new THREE.CapsuleGeometry(0.7, 1.4, 4, 12);
+const playerMat = new THREE.MeshStandardMaterial({ color: 0x5a5a5a, roughness: 0.8 });
+const playerMesh = new THREE.Mesh(playerGeo, playerMat);
+playerMesh.castShadow = true;
+playerMesh.receiveShadow = true;
+// A câmara não pode estar perfeitamente no centro do modelo, caso contrário vemos as paredes do feijão por dentro.
+// Se o material fosse transparente não havia problema, mas assim vamos garantir que a câmara fica ligeiramente à frente ou cortamos a renderização dupla do feijão.
+// Neste caso, a melhor solução é usar raycaster / ou deixá-lo visível para sombras mas invisível para a câmara (castShadow = true mas visible só no raycaster? Não, para third person precisas de visible).
+// Vamos só atualizar a posição dele abaixo da câmara depois.
+cena.add(playerMesh);
 
 // --- CÂMARA ORTOGRÁFICA (Tarefa T5 - Mapa Superior) ---
 const tamanhoMapa = 60; // Área visível do mapa
@@ -48,6 +60,7 @@ let portalUnlocked = false;
 let sala1Spawn = new THREE.Vector3(0, 3, 0);
 let sala2Spawn = new THREE.Vector3(0, 3, 45); // Sala 2 original (onde ficam os inimigos do nível 1)
 let level2Spawn = new THREE.Vector3(140, 3, 0);
+let hubSpawn = new THREE.Vector3(-150, 3, 0);
 let portalPosSala1 = new THREE.Vector3(0, 0, 50);
 
 // PERSONAGEM REMOVIDO TEMPORARIAMENTE A PEDIDO DO UTILIZADOR
@@ -143,6 +156,9 @@ if (layout) {
     if (layout.level2) {
         // Spawn no nível 2 (bloco separado)
         level2Spawn.set(layout.level2.x, 3, layout.level2.z);
+    }
+    if (layout.hub) {
+        hubSpawn.set(layout.hub.x, 3, layout.hub.z);
     }
 }
 
@@ -781,39 +797,54 @@ function criarArmaPrimeiraPessoa(sourceModel) {
     modeloArmaCamera = sourceModel.clone(true);
     modeloArmaCamera.visible = true;
 
-    // Viewmodel: não depender de luz/fog e não ser escondida por depth-test.
+    // Viewmodel: as peças usam depthTest normal entre si (para não se sobreporem).
+    // O grupo tem renderOrder alto + onBeforeRender que limpa o depth buffer antes de renderizar,
+    // garantindo que o viewmodel aparece sempre por cima do mundo MAS com profundidade correta internamente.
     modeloArmaCamera.traverse((child) => {
-        if (!child.isMesh) {
-            return;
-        }
+        if (!child.isMesh) return;
 
         const originalMat = Array.isArray(child.material) ? child.material[0] : child.material;
-        const color = (originalMat && originalMat.color) ? originalMat.color : 0xffffff;
-        const map = (originalMat && originalMat.map) ? originalMat.map : null;
-        
-        child.material = new THREE.MeshBasicMaterial({ color: color, map: map });
-        child.material.depthTest = false;
-        child.material.depthWrite = false;
+
+        if (originalMat && originalMat.clone) {
+            child.material = originalMat.clone();
+        } else {
+            child.material = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        }
+
+        // Depth LIGADO (as peças testam profundidade entre si — resolve a sobreposição)
+        child.material.depthTest  = true;
+        child.material.depthWrite = true;
 
         child.frustumCulled = false;
-        child.castShadow = false;
+        child.castShadow    = false;
         child.receiveShadow = false;
-        child.renderOrder = 999;
     });
 
+    // Renderizar o grupo por cima de tudo (após o mundo)
+    modeloArmaCamera.renderOrder = 999;
+
+    // Limpar depth buffer ANTES de renderizar o viewmodel:
+    // assim o viewmodel ignora a profundidade do mundo mas as suas peças testam entre si.
+    modeloArmaCamera.onBeforeRender = (renderer) => renderer.clearDepth();
+
+    // Defaults (fallback)
     modeloArmaCamera.position.set(0.3, -0.3, -0.8);
     modeloArmaCamera.rotation.set(0, Math.PI, 0);
     modeloArmaCamera.scale.set(0.3, 0.3, 0.3);
     
     // Ajustes específicos para a shotgun (ESTILO QUAKE: CENTRADA E DE FRENTE)
     if (armaAtual === 1) {
-        modeloArmaCamera.position.set(0, -0.3, -0.6); // Centrada, ligeiramente mais baixa
-        // O modelo parece estar modelado de lado (apontar para X). 
-        // Rodar Math.PI / 2 (90 graus) deve alinhá-lo para a frente (-Z).
+        modeloArmaCamera.position.set(0, -0.3, -0.6);
         modeloArmaCamera.rotation.set(0, Math.PI / 2, 0); 
-        modeloArmaCamera.scale.set(0.6, 0.6, 0.6); // Um bocadinho maior
+        modeloArmaCamera.scale.set(0.6, 0.6, 0.6);
     }
-    
+    // RPG: centrado, maior
+    else if (armaAtual === 2) {
+        modeloArmaCamera.position.set(0, -0.3, -0.8);
+        modeloArmaCamera.rotation.set(0, Math.PI, 0);
+        modeloArmaCamera.scale.set(0.45, 0.45, 0.45);
+    }
+
     camara.add(modeloArmaCamera);
 }
 
@@ -863,7 +894,6 @@ function trocarArma(id) {
         temArma = true;
         criarArmaPrimeiraPessoa(modeloShotgun);
     } else if (id === 2 && weaponPickupModel && !weaponPickupModel.visible) {
-        // Só deixa equipar o RPG se já o apanhou do chão
         armaAtual = 2;
         temArma = true;
         criarArmaPrimeiraPessoa(weaponPickupModel);
@@ -879,7 +909,12 @@ function trocarArma(id) {
 }
 
 // --- EVENTO DE DISPARO ---
-let canShoot = true; // Para gerir a cadência de tiro
+// Recoil suave: interpolado no game loop
+let weaponRecoilCurrent = 0;  // offset Z atual
+let weaponRecoilTarget  = 0;  // offset Z alvo
+let weaponBaseZ = -0.8;       // posição Z de repouso do viewmodel
+
+let canShoot = true;
 document.addEventListener('mousedown', (e) => {
     if (e.button === 0 && jogoIniciado && isLocked && temArma && canShoot) {
         // Verificar qual arma está ativa e se tem balas dessa arma
@@ -898,12 +933,11 @@ document.addEventListener('mousedown', (e) => {
         atualizarHUD();
         canShoot = false;
         
-        // Efeito de coice visual
+        // Recoil suave: define o target e o game loop faz o lerp
         if (modeloArmaCamera) {
-            modeloArmaCamera.position.z += 0.05;
-            setTimeout(() => {
-                if (modeloArmaCamera) modeloArmaCamera.position.z -= 0.05;
-            }, 100);
+            const kickZ = armaAtual === 2 ? 0.22 : 0.06;
+            weaponRecoilTarget = kickZ;                          // kick para a frente
+            setTimeout(() => { weaponRecoilTarget = 0; }, armaAtual === 2 ? 180 : 120);
         }
 
         const direction = new THREE.Vector3();
@@ -1007,26 +1041,64 @@ document.addEventListener('mousedown', (e) => {
             setTimeout(() => { canShoot = true; }, 800);
 
         } else if (armaAtual === 2) {
-            // RPG
+            // RPG — clonar direção ANTES de qualquer mutação
+            const shootDir = direction.clone().normalize();
+            
             if (somTiroRPG.buffer) {
                 if (somTiroRPG.isPlaying) somTiroRPG.stop();
                 somTiroRPG.play();
             }
 
+            // Spawn do míssil: ligeiramente abaixo do centro para parecer que sai da arma
+            const spawnPos = camara.position.clone()
+                .addScaledVector(shootDir, 1.0)    // à frente da câmara
+                .add(new THREE.Vector3(0, -0.25, 0)); // um pouco abaixo
+
             const geometry = new THREE.CylinderGeometry(0.15, 0.15, 0.8, 8);
             const material = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
             const missil = new THREE.Mesh(geometry, material);
-            missil.position.copy(camara.position);
+            missil.position.copy(spawnPos);
             missil.quaternion.copy(camara.quaternion);
             missil.rotateX(Math.PI / 2);
             cena.add(missil);
             
             projeteis.push({
                 mesh: missil,
-                velocity: direction.multiplyScalar(30.0),
+                velocity: shootDir.clone().multiplyScalar(30.0),
                 lifetime: 3.0,
                 type: 'rpg'
             });
+
+            // FUMO — usa shootDir (normalizado, não mutado)
+            const smokeOrigin = spawnPos.clone();
+            for (let s = 0; s < 12; s++) {
+                const smokeGeo = new THREE.SphereGeometry(0.08 + Math.random() * 0.10, 4, 4);
+                const smokeMat = new THREE.MeshBasicMaterial({
+                    color: 0xcccccc,
+                    transparent: true,
+                    opacity: 0.30 + Math.random() * 0.20,
+                    depthWrite: false,
+                });
+                const smokeMesh = new THREE.Mesh(smokeGeo, smokeMat);
+                smokeMesh.position.copy(smokeOrigin).add(
+                    new THREE.Vector3(
+                        (Math.random() - 0.5) * 0.4,
+                        Math.random() * 0.25,
+                        (Math.random() - 0.5) * 0.4
+                    )
+                );
+                cena.add(smokeMesh);
+                particulas.push({
+                    mesh: smokeMesh,
+                    velocity: new THREE.Vector3(
+                        (Math.random() - 0.5) * 0.4,
+                        0.5 + Math.random() * 0.6,
+                        (Math.random() - 0.5) * 0.4
+                    ),
+                    lifetime: 1.0 + Math.random() * 0.5,
+                    maxLifetime: 1.4,
+                });
+            }
 
             setTimeout(() => { canShoot = true; }, 1200);
         }
@@ -1069,7 +1141,8 @@ function levarDano(dano) {
 }
 
 function colideComMundo(x, z) {
-    jogadorSphere.center.set(x, 1.5, z);
+    // A hitbox real (esfera) agora acompanha a altura exata do novo "feijão" (corpo)
+    jogadorSphere.center.set(x, camara.position.y - 0.8, z);
 
     // Atualiza Box3 em runtime para suportar objetos que se movem (ex: portas)
     for (let i = 0; i < colliders.length; i += 1) {
@@ -1094,7 +1167,16 @@ function colideComMundo(x, z) {
                 );
                 
                 if (jogadorSphere.intersectsSphere(inimigo.colliderSphere)) {
-                    return true; // Bateu num inimigo!
+                    // LÓGICA DE ESCAPE: Se já houver sobreposição, só bloqueamos o movimento
+                    // se o jogador estiver a tentar ir AINDA MAIS contra o inimigo.
+                    // Se o movimento (distNova) for para mais longe do que estava (distVelha), deixamos andar!
+                    const posVelha = new THREE.Vector3(camara.position.x, camara.position.y - 0.8, camara.position.z);
+                    const distVelha = posVelha.distanceTo(inimigo.colliderSphere.center);
+                    const distNova = jogadorSphere.center.distanceTo(inimigo.colliderSphere.center);
+                    
+                    if (distNova < distVelha) {
+                        return true; // Bloqueia porque está a ir contra o inimigo
+                    }
                 }
             }
         }
@@ -1687,8 +1769,23 @@ function loop() {
         }
     }
 
+    // --- ATUALIZAR MODELO DO JOGADOR ---
+    // O corpo do jogador segue a câmara, mas fica ligeiramente abaixo
+    // para que a câmara simule os "olhos" ou a cabeça.
+    playerMesh.position.copy(camara.position);
+    playerMesh.position.y -= 0.8; // Desce o centro do corpo
+    // Fazer o corpo rodar com a câmara apenas no eixo Y (esquerda/direita)
+    const euler = new THREE.Euler().setFromQuaternion(camara.quaternion, 'YXZ');
+    playerMesh.rotation.y = euler.y;
+
     // --- LÓGICA DE PICKUPS E PROJÉTEIS ---
     if (jogoIniciado && isLocked) {
+        // Recoil suave — lerp no game loop
+        if (modeloArmaCamera) {
+            const speed = weaponRecoilTarget > weaponRecoilCurrent ? 30 : 10; // kick rápido, retorno lento
+            weaponRecoilCurrent = THREE.MathUtils.lerp(weaponRecoilCurrent, weaponRecoilTarget, speed * delta);
+            modeloArmaCamera.position.z = weaponBaseZ + weaponRecoilCurrent;
+        }
         // Animar Pickups
         for (let obj of objetosAnimados) {
             if (obj && obj.visible && (obj.userData.active !== false)) {

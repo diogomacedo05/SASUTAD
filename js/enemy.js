@@ -253,9 +253,14 @@ export class Enemy {
         }
         this.lastPlayerPos.copy(playerPos);
 
+        // Assumimos que o playerPos é a câmara (que está na cabeça do jogador)
+        // O centro do corpo do jogador está ligeiramente abaixo da câmara
+        const playerCenterY = playerPos.y - 1.0;
         const dx = playerPos.x - this.container.position.x;
+        const dy = playerCenterY - (this.container.position.y + this.colliderOffsetY);
         const dz = playerPos.z - this.container.position.z;
-        const distanceToPlayer = Math.hypot(dx, dz);
+        // Distância 3D real para que voar (eixo Y) afaste o jogador do alcance do inimigo
+        const distanceToPlayer = Math.sqrt(dx*dx + dy*dy + dz*dz);
 
         let targetMovePos = null;
         let lookPos = playerPos;
