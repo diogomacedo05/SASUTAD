@@ -516,6 +516,7 @@
 
         <div class="menu-options">
             <button class="menu-btn" id="start-btn">Start Game</button>
+            <button class="menu-btn" id="settings-btn">Settings</button>
             <button class="menu-btn" id="controls-btn">Controls</button>
             <button class="menu-btn"
                 onclick="alert('SASUTAD v1.0\nInspirado no clássico Quake\nComputação Gráfica 2025/2026\nCriadores:\nDiogo Macedo, Américo Sousa, Pedro Fernandes')">Credits</button>
@@ -563,14 +564,36 @@
         <h2>PAUSED</h2>
         <div class="menu-options">
             <button class="menu-btn" id="resume-btn">Resume</button>
-            <button class="menu-btn" id="pause-lights-btn">Lighting Settings</button>
+            <button class="menu-btn" id="pause-settings-btn">Settings</button>
             <button class="menu-btn" id="pause-controls-btn">Controls</button>
             <button class="menu-btn" onclick="window.location.reload()">Quit to Menu</button>
         </div>
     </div>
 
-    <div id="lights-modal">
-        <h2 style="color: #ff3300; text-align: center; margin-top: 0;">LIGHTING</h2>
+    <div id="settings-modal" style="display:none; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:500px; background:rgba(20,0,0,0.98); border:2px solid #ff3300; padding:30px; flex-direction:column; z-index:350; box-shadow:0 0 100px rgba(0,0,0,1); max-height:80vh; overflow-y:auto;">
+        <h2 style="color: #ff3300; text-align: center; margin-top: 0;">SETTINGS</h2>
+
+        <h3 style="color:#ffaa00; border-bottom:1px solid #ffaa00; margin-bottom:10px; font-size:16px;">AUDIO</h3>
+        <div class="light-option">
+            <span>Master Volume</span>
+            <input type="range" id="vol-master" min="0" max="1" step="0.05" value="1" style="width:150px;">
+        </div>
+        <div class="light-option">
+            <span>Music Volume</span>
+            <input type="range" id="vol-music" min="0" max="1" step="0.05" value="0.5" style="width:150px;">
+        </div>
+        <div class="light-option">
+            <span>SFX Volume</span>
+            <input type="range" id="vol-sfx" min="0" max="1" step="0.05" value="0.8" style="width:150px;">
+        </div>
+
+        <h3 style="color:#ffaa00; border-bottom:1px solid #ffaa00; margin-top:20px; margin-bottom:10px; font-size:16px;">CONTROLS</h3>
+        <div class="light-option">
+            <span>Mouse Sensitivity</span>
+            <input type="range" id="sens-mouse" min="0.001" max="0.01" step="0.001" value="0.002" style="width:150px;">
+        </div>
+
+        <h3 style="color:#ffaa00; border-bottom:1px solid #ffaa00; margin-top:20px; margin-bottom:10px; font-size:16px;">LIGHTING</h3>
         <div class="light-option">
             <span>Ambient Light</span>
             <label class="switch">
@@ -599,7 +622,7 @@
                 <span class="slider"></span>
             </label>
         </div>
-        <button class="menu-btn" id="close-lights-btn" style="margin-top: 20px; width: 100%; font-size: 14px;">CLOSE</button>
+        <button class="menu-btn" id="close-settings-btn" style="margin-top: 20px; width: 100%; font-size: 14px;">CLOSE</button>
     </div>
 
 

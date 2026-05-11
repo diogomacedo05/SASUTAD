@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FBXLoader } from 'FBXLoader';
 import { GLTFLoader } from 'GLTFLoader';
-import { GUI } from 'lil-gui';
+
 import { buildWorld } from './world.js';
 import { Enemy } from './enemy.js';
 
@@ -398,7 +398,6 @@ function avancarSala() {
     document.getElementById('quake-hud').style.display = 'flex';
     document.getElementById('minimap-container').style.display = 'block';
     document.getElementById('crosshair').style.display = 'block';
-    gui.domElement.style.display = 'none';
     jogoIniciado = true;
     renderer.domElement.requestPointerLock();
 }
@@ -516,7 +515,6 @@ function resetRunAndResume() {
     atualizarHUD();
     document.getElementById('quake-hud').style.display = 'flex';
     document.getElementById('minimap-container').style.display = 'block';
-    gui.domElement.style.display = 'none';
 
     // Voltar ao jogo — o pointer lock só funciona de forma fiável num gesto do utilizador.
     jogoIniciado = true;
@@ -543,7 +541,6 @@ function mostrarLevelComplete(opcoes = {}) {
     document.getElementById('quake-hud').style.display = 'none';
     document.getElementById('minimap-container').style.display = 'none';
     document.getElementById('crosshair').style.display = 'none';
-    gui.domElement.style.display = 'none';
 
     const overlay = document.getElementById('level-complete-overlay');
     const titleEl = document.getElementById('lc-title');
@@ -1194,7 +1191,6 @@ function levarDano(dano) {
         jogoIniciado = false;
         isLocked = false;
         document.exitPointerLock();
-        gui.domElement.style.display = 'none'; // Esconder lil-gui no game over
 
         // Esconder HUD de jogo e mostrar Game Over
         document.getElementById('quake-hud').style.display = 'none';
@@ -1284,48 +1280,7 @@ luzPonto2.position.set(0, 4, 45);
 luzPonto2.castShadow = true;
 cena.add(luzPonto2);
 
-// --- MENU GUI (lil-gui) ---
-let isGuiOpen = false; // Flag para saber se abrimos o menu com o "I"
-const gui = new GUI({ title: 'SASUTAD Config' });
-const guiParams = {
-    ambient: luzAmbiente.visible,
-    directional: luzDirecional.visible,
-    pointLights: true,
-    torches: true,
-    showModel: true,
-    animationSpeed: 1.0,
-    showCeilings: true
-};
-
-const lightFolder = gui.addFolder('Lighting');
-lightFolder.add(guiParams, 'ambient').name('Ambient Light').onChange(v => {
-    luzAmbiente.visible = v;
-    document.getElementById('check-ambient').checked = v;
-});
-lightFolder.add(guiParams, 'directional').name('Directional Light').onChange(v => {
-    luzDirecional.visible = v;
-    document.getElementById('check-directional').checked = v;
-});
-lightFolder.add(guiParams, 'pointLights').name('Point Lights').onChange(v => {
-    luzPonto1.visible = v;
-    luzPonto2.visible = v;
-    document.getElementById('check-point').checked = v;
-});
-lightFolder.add(guiParams, 'torches').name('Wall Torches').onChange(v => {
-    torchLights.forEach(t => {
-        t.light.visible = v;
-        if (t.flameMesh) t.flameMesh.visible = v;
-        if (t.emberMesh) t.emberMesh.visible = v;
-    });
-    if (checkTorches) checkTorches.checked = v;
-});
-
-// Pasta do personagem removida (Samba Speed / Show Bacano)
-
-const worldFolder = gui.addFolder('World');
-worldFolder.add(guiParams, 'showCeilings').name('Show Ceilings').onChange(v => {
-    tetos.forEach(t => t.visible = v);
-});
+let isGuiOpen = false; // Preserved for 'I' key logic mapping to settings modal
 
 // -------------------------------------------------------------------
 // 4. CONTROLOS DO JOGADOR (PointerLockControls adaptado do Tut 6)
@@ -1412,13 +1367,11 @@ document.addEventListener('pointerlockchange', () => {
 
     // Não alterar nada se o game over estiver ativo
     if (gameOverAtivo || levelCompleteAtivo) {
-        gui.domElement.style.display = 'none';
         const pauseMenu = document.getElementById('pause-menu');
         if (pauseMenu) pauseMenu.style.display = 'none';
         return;
     }
 
-    gui.domElement.style.display = (isLocked) ? 'none' : 'block';
     document.getElementById('crosshair').style.display = isLocked ? 'block' : 'none';
     
     const pauseMenu = document.getElementById('pause-menu');
@@ -1477,22 +1430,73 @@ startBtn.addEventListener('click', () => {
     }
 });
 
-// Lógica do Menu de Controlos e Luzes
+// Lógica do Menu de Controlos e Settings
 const controlsBtn = document.getElementById('controls-btn');
 const pauseControlsBtn = document.getElementById('pause-controls-btn');
-const pauseLightsBtn = document.getElementById('pause-lights-btn');
+const settingsBtn = document.getElementById('settings-btn');
+const pauseSettingsBtn = document.getElementById('pause-settings-btn');
+
 const controlsModal = document.getElementById('controls-modal');
-const lightsModal = document.getElementById('lights-modal');
+const settingsModal = document.getElementById('settings-modal');
+
 const backBtn = document.getElementById('back-btn');
-const closeLightsBtn = document.getElementById('close-lights-btn');
+const closeSettingsBtn = document.getElementById('close-settings-btn');
 
 controlsBtn.addEventListener('click', () => controlsModal.style.display = 'flex');
 pauseControlsBtn.addEventListener('click', () => controlsModal.style.display = 'flex');
 backBtn.addEventListener('click', () => controlsModal.style.display = 'none');
 
-// Menu de Luzes
-pauseLightsBtn.addEventListener('click', () => lightsModal.style.display = 'flex');
-closeLightsBtn.addEventListener('click', () => lightsModal.style.display = 'none');
+// Menu de Settings
+settingsBtn.addEventListener('click', () => settingsModal.style.display = 'flex');
+pauseSettingsBtn.addEventListener('click', () => settingsModal.style.display = 'flex');
+closeSettingsBtn.addEventListener('click', () => {
+    settingsModal.style.display = 'none';
+    if (isGuiOpen && !isLocked) {
+        isGuiOpen = false;
+        renderer.domElement.requestPointerLock();
+    }
+});
+
+// --- SETTINGS (AUDIO, SENS, LUZ) ---
+const volMaster = document.getElementById('vol-master');
+const volMusic = document.getElementById('vol-music');
+const volSfx = document.getElementById('vol-sfx');
+const sensMouse = document.getElementById('sens-mouse');
+
+const sfxSons = [somTiroRPG, somAmmo, somMorte, somTiroShotgun, somReload];
+
+volMaster.addEventListener('input', (e) => {
+    listener.setMasterVolume(parseFloat(e.target.value));
+});
+
+volMusic.addEventListener('input', (e) => {
+    musicaMenu.setVolume(parseFloat(e.target.value));
+});
+
+volSfx.addEventListener('input', (e) => {
+    const scale = parseFloat(e.target.value);
+    // Somente atualiza os volumes para manter a proporção
+    somTiroRPG.setVolume(0.7 * scale);
+    somAmmo.setVolume(0.9 * scale);
+    somMorte.setVolume(0.8 * scale);
+    somTiroShotgun.setVolume(0.7 * scale);
+    somReload.setVolume(0.6 * scale);
+});
+
+sensMouse.addEventListener('input', (e) => {
+    mouseLook.sensitivity = parseFloat(e.target.value);
+});
+
+// Inicializar volumes baseados nos inputs
+listener.setMasterVolume(parseFloat(volMaster.value));
+musicaMenu.setVolume(parseFloat(volMusic.value));
+const initialSfxScale = parseFloat(volSfx.value);
+somTiroRPG.setVolume(0.7 * initialSfxScale);
+somAmmo.setVolume(0.9 * initialSfxScale);
+somMorte.setVolume(0.8 * initialSfxScale);
+somTiroShotgun.setVolume(0.7 * initialSfxScale);
+somReload.setVolume(0.6 * initialSfxScale);
+mouseLook.sensitivity = parseFloat(sensMouse.value);
 
 // Lógica dos Toggles de Luz
 const checkAmbient = document.getElementById('check-ambient');
@@ -1514,7 +1518,6 @@ if (checkTorches) {
             if (t.flameMesh) t.flameMesh.visible = v;
             if (t.emberMesh) t.emberMesh.visible = v;
         });
-        guiParams.torches = v;
     });
 }
 
@@ -1680,8 +1683,10 @@ document.addEventListener('keydown', (e) => {
                 if (isLocked) {
                     isGuiOpen = true;
                     document.exitPointerLock();
+                    settingsModal.style.display = 'flex';
                 } else if (isGuiOpen) {
                     isGuiOpen = false;
+                    settingsModal.style.display = 'none';
                     renderer.domElement.requestPointerLock();
                 }
             }
@@ -1701,7 +1706,6 @@ document.addEventListener('keydown', (e) => {
                     if (t.emberMesh) t.emberMesh.visible = novoEstado;
                 });
                 if (checkTorches) checkTorches.checked = novoEstado;
-                guiParams.torches = novoEstado;
             }
             break;
     }
