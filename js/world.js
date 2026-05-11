@@ -105,6 +105,7 @@ export function buildWorld(scene) {
         mesh.position.set(x, y, z);
         mesh.receiveShadow = true;
         tetos.push(mesh); // Guardar referência
+        colliders.push(mesh); // Adicionar colisão ao teto
         return mesh;
     }
 
@@ -227,16 +228,17 @@ export function buildWorld(scene) {
     // ----------------------------------------------------
     const level2W = 80;
     const level2D = 80;
+    const level2H = 12;
     const level2X = 140;
     const level2Z = 0;
 
     worldGroup.add(createFloor(level2W, level2D, level2X, 0, level2Z, matFloor));
-    worldGroup.add(createCeiling(level2W, level2D, level2X, roomHeight, level2Z, matCeiling));
+    worldGroup.add(createCeiling(level2W, level2D, level2X, level2H, level2Z, matCeiling));
 
-    addWall(level2W, roomHeight, 1, level2X, roomHeight / 2, level2Z - level2D / 2, matWall);
-    addWall(level2W, roomHeight, 1, level2X, roomHeight / 2, level2Z + level2D / 2, matWall);
-    addWall(1, roomHeight, level2D, level2X - level2W / 2, roomHeight / 2, level2Z, matWall);
-    addWall(1, roomHeight, level2D, level2X + level2W / 2, roomHeight / 2, level2Z, matWall);
+    addWall(level2W, level2H, 1, level2X, level2H / 2, level2Z - level2D / 2, matWall);
+    addWall(level2W, level2H, 1, level2X, level2H / 2, level2Z + level2D / 2, matWall);
+    addWall(1, level2H, level2D, level2X - level2W / 2, level2H / 2, level2Z, matWall);
+    addWall(1, level2H, level2D, level2X + level2W / 2, level2H / 2, level2Z, matWall);
 
     // ----------------------------------------------------
     // DEATHMATCH ARENA
@@ -543,7 +545,58 @@ export function buildWorld(scene) {
         interactDistance: 3.2,
     };
     worldGroup.add(door1);
-    colliders.push(door1);
+    // ----------------------------------------------------
+    // PIT ROOM (Sala com Profundidade - Nível 4)
+    // ----------------------------------------------------
+    const pitW = 100;
+    const pitD = 100;
+    const pitX = 0;
+    const pitZ = 150;
+    const pitDepth = -20;
+    const pitLedge = 15; // Largura do rebordo superior
+    const pitCeilY = 15;
+    
+    // Teto principal da sala
+    worldGroup.add(createCeiling(pitW, pitD, pitX, pitCeilY, pitZ, matCeiling));
+    
+    // Chão do fundo
+    worldGroup.add(createFloor(pitW - pitLedge*2, pitD - pitLedge*2, pitX, pitDepth, pitZ, matFloor));
+    
+    // 4 Rebordos superiores (y = 0)
+    worldGroup.add(createFloor(pitW, pitLedge, pitX, 0, pitZ - pitD/2 + pitLedge/2, matFloor)); // Norte
+    worldGroup.add(createFloor(pitW, pitLedge, pitX, 0, pitZ + pitD/2 - pitLedge/2, matFloor)); // Sul
+    worldGroup.add(createFloor(pitLedge, pitD - pitLedge*2, pitX - pitW/2 + pitLedge/2, 0, pitZ, matFloor)); // Oeste
+    worldGroup.add(createFloor(pitLedge, pitD - pitLedge*2, pitX + pitW/2 - pitLedge/2, 0, pitZ, matFloor)); // Este
+    
+    const extWallH = pitCeilY - pitDepth;
+    const extWallY = pitDepth + extWallH/2;
+    
+    // Paredes exteriores
+    addWall(pitW, extWallH, 1, pitX, extWallY, pitZ - pitD/2, matWall); // Norte
+    addWall(pitW, extWallH, 1, pitX, extWallY, pitZ + pitD/2, matWall); // Sul
+    addWall(1, extWallH, pitD, pitX - pitW/2, extWallY, pitZ, matWall); // Oeste
+    addWall(1, extWallH, pitD, pitX + pitW/2, extWallY, pitZ, matWall); // Este
+    
+    // Paredes interiores do fosso (do rebordo y=0 até ao fundo y=-20)
+    const intWallH = 20;
+    const intWallY = pitDepth + intWallH/2;
+    addWall(pitW - pitLedge*2, intWallH, 1, pitX, intWallY, pitZ - pitD/2 + pitLedge, matWall);
+    addWall(pitW - pitLedge*2, intWallH, 1, pitX, intWallY, pitZ + pitD/2 - pitLedge, matWall);
+    addWall(1, intWallH, pitD - pitLedge*2, pitX - pitW/2 + pitLedge, intWallY, pitZ, matWall);
+    addWall(1, intWallH, pitD - pitLedge*2, pitX + pitW/2 - pitLedge, intWallY, pitZ, matWall);
+
+    // Plataformas (Degraus) para descer do Sul para o Centro
+    for(let i=1; i<=4; i++) {
+        const stepY = i * -4;
+        const stepZ = (pitZ + pitD/2 - pitLedge) - i * 8; // Avança do sul para o centro
+        worldGroup.add(createFloor(20, 8, pitX, stepY, stepZ, matFloor));
+        addWall(20, Math.abs(stepY - pitDepth), 8, pitX, pitDepth + Math.abs(stepY - pitDepth)/2, stepZ, matWall);
+    }
+    
+    // Obstáculos no fundo
+    addWall(5, 5, 5, pitX - 20, pitDepth + 2.5, pitZ, matWall);
+    addWall(5, 5, 5, pitX + 20, pitDepth + 2.5, pitZ, matWall);
+    addWall(8, 3, 2, pitX, pitDepth + 1.5, pitZ - 20, matWall);
 
     scene.add(worldGroup);
 
@@ -561,6 +614,7 @@ export function buildWorld(scene) {
             room2: { x: room2X, z: room2Z, w: room2W, d: room2D },
             level2: { x: level2X, z: level2Z, w: level2W, d: level2D },
             deathmatch: { x: dmX, z: dmZ, w: dmW, d: dmD },
+            pitRoom: { x: pitX, z: pitZ + pitD/2 - pitLedge/2, y: 0, w: pitW, d: pitD }, // Ponto de spawn no rebordo sul
         }
     };
 }

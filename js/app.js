@@ -38,8 +38,8 @@ cena.add(playerMesh);
 const tamanhoMapa = 60; // Área visível do mapa
 const aspeto = window.innerWidth / window.innerHeight;
 const camaraOrtografica = new THREE.OrthographicCamera(
-    -tamanhoMapa * aspeto / 2, tamanhoMapa * aspeto / 2, 
-    tamanhoMapa / 2, -tamanhoMapa / 2, 
+    -tamanhoMapa * aspeto / 2, tamanhoMapa * aspeto / 2,
+    tamanhoMapa / 2, -tamanhoMapa / 2,
     1, 1000
 );
 camaraOrtografica.position.set(0, 50, 20); // Posicionada no topo
@@ -95,11 +95,11 @@ function carregarSom(caminho, loop = false, volume = 1.0) {
 const musicaMenu = carregarSom('./Sounds/musicamenuinicial.mp3', true, 0.5);
 
 // --- SONS DE JOGO ---
-const somTiroRPG  = carregarSom('./Sounds/firerpg2.wav',     false, 0.7);
-const somAmmo     = carregarSom('./Sounds/pickammo.wav',     false, 0.9);
-const somMorte    = carregarSom('./Sounds/deathenmies.wav',  false, 0.8);
+const somTiroRPG = carregarSom('./Sounds/firerpg2.wav', false, 0.7);
+const somAmmo = carregarSom('./Sounds/pickammo.wav', false, 0.9);
+const somMorte = carregarSom('./Sounds/deathenmies.wav', false, 0.8);
 const somTiroShotgun = carregarSom('./Sounds/shotgunsound.wav', false, 0.7);
-const somReload   = carregarSom('./Sounds/reloadshotgun.wav', false, 0.6);
+const somReload = carregarSom('./Sounds/reloadshotgun.wav', false, 0.6);
 
 // -------------------------------------------------------------------
 // 2. CONSTRUÇÃO DO MUNDO (Tarefa T2)
@@ -210,7 +210,7 @@ gltfLoader.load('./ObjetosExportados/portal.glb', (gltf) => {
         const hx = layout.hub.x;
         const hz = layout.hub.z;
         const hcZ = hz + 30 + 12.5; // hubD/2 + hcD/2
-        
+
         const p1 = portalInstance.clone();
         p1.position.set(hx - 29, portalInstance.position.y, hcZ - 11);
         p1.visible = true;
@@ -255,14 +255,19 @@ const inimigos = [
     new Enemy(level2Spawn.x + 18, 0, level2Spawn.z - 10, cena, 1, 4.4),
     new Enemy(level2Spawn.x - 10, 0, level2Spawn.z + 14, cena, 2, 7.0),
     new Enemy(level2Spawn.x + 10, 0, level2Spawn.z + 14, cena, 2, 7.2),
-    new Enemy(level2Spawn.x,      0, level2Spawn.z + 24,  cena, 1, 4.8),
+    new Enemy(level2Spawn.x, 0, level2Spawn.z + 24, cena, 1, 4.8),
 
     // Inimigos do Deathmatch (bloco separado dmX=-250, dmZ=0)
     new Enemy(-250 - 15, 0, 0 - 15, cena, 1, 5.0),
     new Enemy(-250 + 15, 0, 0 - 15, cena, 2, 6.0),
-    new Enemy(-250,      0, 0 + 15, cena, 1, 5.5),
+    new Enemy(-250, 0, 0 + 15, cena, 1, 5.5),
     new Enemy(-250 - 10, 0, 0 + 10, cena, 2, 7.0),
     new Enemy(-250 + 10, 0, 0 + 10, cena, 1, 5.2),
+    
+    // Inimigos do Nível 4 (Pit Room)
+    new Enemy(0 - 15, -20, 150 + 10, cena, 1, 4.5),
+    new Enemy(0 + 15, -20, 150 + 10, cena, 2, 6.0),
+    new Enemy(0, -20, 150 - 15, cena, 1, 5.0),
 ];
 
 // Marcar nível de cada inimigo
@@ -270,7 +275,8 @@ for (let i = 0; i < inimigos.length; i += 1) {
     const inimigo = inimigos[i];
     if (i < 2) inimigo.container.userData.level = 1;
     else if (i < 7) inimigo.container.userData.level = 2;
-    else inimigo.container.userData.level = 3;
+    else if (i < 12) inimigo.container.userData.level = 3;
+    else inimigo.container.userData.level = 4;
 }
 
 // Inimigos de níveis superiores começam escondidos
@@ -296,6 +302,56 @@ gltfLoader.load('./Models/grunt.glb', (gltf) => {
     });
 
     console.log("Modelos Grunt atribuídos aos dois tipos de inimigos!");
+});
+
+// --- CARREGAR O LEÃO ---
+gltfLoader.load('./Models/patan_dhoka_lion_-_nepal_heritage.glb', (gltf) => {
+    const lion = gltf.scene;
+    lion.traverse((child) => {
+        if (child.isMesh) {
+            child.castShadow = true;
+            child.receiveShadow = true;
+        }
+    });
+
+    // Colocar no Hub (onde o jogador dá spawn, x=-150, z=0)
+    lion.position.set(-150, 0, -15);
+    lion.scale.setScalar(0.1); // Ajuste a escala conforme necessário
+    lion.rotation.y = 0; // Virado para a frente
+
+    cena.add(lion);
+    
+    // Adicionar colisão ao modelo
+    lion.updateMatrixWorld(true);
+    colliders.push(lion);
+    colliderBoxes.push(new THREE.Box3().setFromObject(lion));
+    
+    console.log("Modelo Leão carregado!");
+});
+
+// --- CARREGAR O MODELO RETRO ---
+gltfLoader.load('./Models/retro.glb', (gltf) => {
+    const retro = gltf.scene;
+    retro.traverse((child) => {
+        if (child.isMesh) {
+            child.castShadow = true;
+            child.receiveShadow = true;
+        }
+    });
+
+    // Colocar no Hub
+    retro.position.set(-150, 0, 15);
+    retro.scale.setScalar(1); // Ajuste a escala conforme necessário
+    retro.rotation.y = Math.PI; // Virado para a frente
+
+    cena.add(retro);
+    
+    // Adicionar colisão ao modelo
+    retro.updateMatrixWorld(true);
+    colliders.push(retro);
+    colliderBoxes.push(new THREE.Box3().setFromObject(retro));
+    
+    console.log("Modelo Retro carregado!");
 });
 
 // --- SISTEMA DE VIDA DO JOGADOR ---
@@ -339,7 +395,7 @@ function distanciaHorizontalAABB(pos, box) {
 function getPortalPerto() {
     if (!portalInstance || !portalUnlocked) return null;
     if (!portalInstance.visible) return null;
-    if (salaAtual !== 1) return null;
+    if (salaAtual !== 1 && salaAtual !== 2) return null;
     const box = new THREE.Box3().setFromObject(portalCollider);
     const distancia = distanciaHorizontalAABB(camara.position, box);
     const alcance = portalInstance.userData?.interactDistance ?? 3.0;
@@ -369,6 +425,29 @@ function checkPortalUnlockSala1() {
     }
 }
 
+function unlockPortalSala2() {
+    portalUnlocked = true;
+    if (portalInstance) {
+        // Colocar portal no Nível 2
+        portalInstance.position.set(layout.level2.x, 0, layout.level2.z + 30);
+        colocarNoChaoPorBBox(portalInstance);
+        portalInstance.visible = true;
+
+        atualizarPortalColliderFromPortal();
+        portalCollider.userData.active = true;
+    }
+}
+
+function checkPortalUnlockSala2() {
+    if (portalUnlocked) return;
+    if (salaAtual !== 2) return;
+    const inimigosNivel2 = inimigos.filter(e => e?.container?.userData?.level === 2);
+    if (inimigosNivel2.length === 0) return;
+    if (inimigosNivel2.every(e => e && e.state === 'DEAD')) {
+        unlockPortalSala2();
+    }
+}
+
 function avancarSala() {
     // Nível 1 -> Nível 2
     if (salaAtual === 1) {
@@ -382,6 +461,7 @@ function avancarSala() {
         // Depois de usar, escondemos o portal para não re-trigger.
         if (portalInstance) portalInstance.visible = false;
         portalCollider.userData.active = false;
+        portalUnlocked = false; // Reset portal state for level 2
 
         // Ativar (reset) inimigos do nível 2 agora que chegámos lá
         for (const ini of inimigos) {
@@ -389,6 +469,23 @@ function avancarSala() {
                 ini.reset();
             } else if (ini?.container?.userData?.level === 1) {
                 // Não mexer no estado do nível 1
+            }
+        }
+    } else if (salaAtual === 2) {
+        // Nível 2 -> Nível 4 (Pit Room)
+        salaAtual = 4;
+        camara.position.set(layout.pitRoom.x, layout.pitRoom.y + 3, layout.pitRoom.z);
+        velocidadeVertical = 0;
+        estaNoChao = false;
+        levelStartTime = relogio.elapsedTime;
+        
+        if (portalInstance) portalInstance.visible = false;
+        portalCollider.userData.active = false;
+        portalUnlocked = false;
+
+        for (const ini of inimigos) {
+            if (ini?.container?.userData?.level === 4) {
+                ini.reset();
             }
         }
     }
@@ -402,17 +499,17 @@ function avancarSala() {
     renderer.domElement.requestPointerLock();
 }
 
-window.startLevel = function(level) {
+window.startLevel = function (level) {
     levelSelectAtivo = false;
     document.getElementById('level-select-overlay').style.display = 'none';
-    
+
     // Repor estado do jogador
     playerHP = 100;
     kills = 0;
     municaoShotgun = 30;
     municaoRPG = 0;
     trocarArma(1);
-    
+
     if (weaponPickupModel) weaponPickupModel.visible = true;
 
     if (level === 1) {
@@ -436,24 +533,31 @@ window.startLevel = function(level) {
             if (ini?.container?.userData?.level === 3) ini.reset();
             else { ini.container.visible = false; ini.state = 'DEAD'; }
         }
+    } else if (level === 4) {
+        salaAtual = 4;
+        camara.position.set(layout.pitRoom.x, layout.pitRoom.y + 3, layout.pitRoom.z);
+        for (const ini of inimigos) {
+            if (ini?.container?.userData?.level === 4) ini.reset();
+            else { ini.container.visible = false; ini.state = 'DEAD'; }
+        }
     }
-    
+
     camara.rotation.set(0, Math.PI, 0);
     mouseLook.yaw = Math.PI;
     mouseLook.pitch = 0;
-    velocidadeJogador.set(0,0,0);
-    
+    velocidadeJogador.set(0, 0, 0);
+
     levelStartTime = relogio.elapsedTime;
     jogoIniciado = true;
     atualizarHUD();
     document.getElementById('quake-hud').style.display = 'flex';
     document.getElementById('minimap-container').style.display = 'block';
     document.getElementById('crosshair').style.display = 'block';
-    
+
     renderer.domElement.requestPointerLock();
 }
 
-window.closeLevelSelect = function() {
+window.closeLevelSelect = function () {
     levelSelectAtivo = false;
     document.getElementById('level-select-overlay').style.display = 'none';
     renderer.domElement.requestPointerLock();
@@ -737,10 +841,11 @@ function onEnemyKilled(enemy) {
 
     // Desbloquear portal quando todos os inimigos da Sala 1 morrerem
     checkPortalUnlockSala1();
+    checkPortalUnlockSala2();
 }
 
 function atualizarHUD() {
-    const hudHp   = document.getElementById('hud-hp');
+    const hudHp = document.getElementById('hud-hp');
     const hudAmmo = document.getElementById('hud-ammo');
     const hudKill = document.getElementById('hud-kills');
     if (hudHp) {
@@ -800,7 +905,7 @@ function spawnShotgunShards(position, direction) {
 }
 
 const weaponPickupModel = objetosAnimados.length > 0 ? objetosAnimados[0] : null;
-const ammoRPGModel     = objetosAnimados.length > 1 ? objetosAnimados[1] : null;
+const ammoRPGModel = objetosAnimados.length > 1 ? objetosAnimados[1] : null;
 const ammoShotgunModel = objetosAnimados.length > 2 ? objetosAnimados[2] : null;
 
 if (ammoRPGModel) ammoRPGModel.userData = { active: true };
@@ -820,9 +925,9 @@ function criarExtraAmmoPickupsSala2() {
     const spawns = [
         { type: 'shotgun', x: level2Spawn.x - 18, z: level2Spawn.z + 18 },
         { type: 'shotgun', x: level2Spawn.x + 18, z: level2Spawn.z + 18 },
-        { type: 'shotgun', x: level2Spawn.x,      z: level2Spawn.z - 20 },
-        { type: 'rpg',     x: level2Spawn.x - 22, z: level2Spawn.z - 6 },
-        { type: 'rpg',     x: level2Spawn.x + 22, z: level2Spawn.z - 6 },
+        { type: 'shotgun', x: level2Spawn.x, z: level2Spawn.z - 20 },
+        { type: 'rpg', x: level2Spawn.x - 22, z: level2Spawn.z - 6 },
+        { type: 'rpg', x: level2Spawn.x + 22, z: level2Spawn.z - 6 },
     ];
 
     for (const s of spawns) {
@@ -881,11 +986,11 @@ function criarArmaPrimeiraPessoa(sourceModel) {
         }
 
         // Depth LIGADO (as peças testam profundidade entre si — resolve a sobreposição)
-        child.material.depthTest  = true;
+        child.material.depthTest = true;
         child.material.depthWrite = true;
 
         child.frustumCulled = false;
-        child.castShadow    = false;
+        child.castShadow = false;
         child.receiveShadow = false;
     });
 
@@ -900,11 +1005,11 @@ function criarArmaPrimeiraPessoa(sourceModel) {
     modeloArmaCamera.position.set(0.3, -0.3, -0.8);
     modeloArmaCamera.rotation.set(0, Math.PI, 0);
     modeloArmaCamera.scale.set(0.3, 0.3, 0.3);
-    
+
     // Ajustes específicos para a shotgun (ESTILO QUAKE: CENTRADA E DE FRENTE)
     if (armaAtual === 1) {
         modeloArmaCamera.position.set(0, -0.3, -0.6);
-        modeloArmaCamera.rotation.set(0, Math.PI / 2, 0); 
+        modeloArmaCamera.rotation.set(0, Math.PI / 2, 0);
         modeloArmaCamera.scale.set(0.6, 0.6, 0.6);
     }
     // RPG: centrado, maior
@@ -931,10 +1036,10 @@ gltfLoader.load('./ObjetosExportados/shotgun.glb', (gltf) => {
 gltfLoader.load('./ObjetosExportados/shotgunshells.glb', (gltf) => {
     const shells = gltf.scene;
     shells.scale.set(0.5, 0.5, 0.5); // Escalar conforme necessário
-    
+
     // Posicionar um pouco para cima para não ficar afundado no chão
     shells.position.y = 0.5;
-    
+
     if (ammoShotgunModel) {
         ammoShotgunModel.add(shells);
         console.log("Munição da shotgun (shells) carregada.");
@@ -980,7 +1085,7 @@ function trocarArma(id) {
 // --- EVENTO DE DISPARO ---
 // Recoil suave: interpolado no game loop
 let weaponRecoilCurrent = 0;  // offset Z atual
-let weaponRecoilTarget  = 0;  // offset Z alvo
+let weaponRecoilTarget = 0;  // offset Z alvo
 let weaponBaseZ = -0.8;       // posição Z de repouso do viewmodel
 
 let canShoot = true;
@@ -988,7 +1093,7 @@ document.addEventListener('mousedown', (e) => {
     if (e.button === 0 && jogoIniciado && isLocked && temArma && canShoot) {
         // Verificar qual arma está ativa e se tem balas dessa arma
         let temBalasParaAtirar = false;
-        
+
         if (armaAtual === 1 && municaoShotgun > 0) {
             municaoShotgun--;
             temBalasParaAtirar = true;
@@ -1001,7 +1106,7 @@ document.addEventListener('mousedown', (e) => {
 
         atualizarHUD();
         canShoot = false;
-        
+
         // Recoil suave: define o target e o game loop faz o lerp
         if (modeloArmaCamera) {
             const kickZ = armaAtual === 2 ? 0.22 : 0.06;
@@ -1112,7 +1217,7 @@ document.addEventListener('mousedown', (e) => {
         } else if (armaAtual === 2) {
             // RPG — clonar direção ANTES de qualquer mutação
             const shootDir = direction.clone().normalize();
-            
+
             if (somTiroRPG.buffer) {
                 if (somTiroRPG.isPlaying) somTiroRPG.stop();
                 somTiroRPG.play();
@@ -1130,7 +1235,7 @@ document.addEventListener('mousedown', (e) => {
             missil.quaternion.copy(camara.quaternion);
             missil.rotateX(Math.PI / 2);
             cena.add(missil);
-            
+
             projeteis.push({
                 mesh: missil,
                 velocity: shootDir.clone().multiplyScalar(30.0),
@@ -1181,7 +1286,7 @@ function levarDano(dano) {
     if (gameOverAtivo) return; // Ignorar dano depois do game over já ter disparado
     playerHP -= dano;
     atualizarHUD();
-    
+
     // Efeito de flash vermelho
     dmgFlash.style.opacity = '0.5';
     setTimeout(() => { dmgFlash.style.opacity = '0'; }, 200);
@@ -1229,11 +1334,11 @@ function colideComMundo(x, z) {
             if (inimigo.state !== 'DEAD') {
                 // Sincronizar temporariamente o colisor do inimigo com a sua posição atual para o check
                 inimigo.colliderSphere.center.set(
-                    inimigo.container.position.x, 
-                    inimigo.container.position.y + (inimigo.colliderOffsetY ?? 1.0), 
+                    inimigo.container.position.x,
+                    inimigo.container.position.y + (inimigo.colliderOffsetY ?? 1.0),
                     inimigo.container.position.z
                 );
-                
+
                 if (jogadorSphere.intersectsSphere(inimigo.colliderSphere)) {
                     // LÓGICA DE ESCAPE: Se já houver sobreposição, só bloqueamos o movimento
                     // se o jogador estiver a tentar ir AINDA MAIS contra o inimigo.
@@ -1241,7 +1346,7 @@ function colideComMundo(x, z) {
                     const posVelha = new THREE.Vector3(camara.position.x, camara.position.y - 0.8, camara.position.z);
                     const distVelha = posVelha.distanceTo(inimigo.colliderSphere.center);
                     const distNova = jogadorSphere.center.distanceTo(inimigo.colliderSphere.center);
-                    
+
                     if (distNova < distVelha) {
                         return true; // Bloqueia porque está a ir contra o inimigo
                     }
@@ -1262,7 +1367,7 @@ let estaNoChao = true;
 // -------------------------------------------------------------------
 // 3. LUZES (Tarefa T6/T8 - Sistema Interativo)
 // -------------------------------------------------------------------
-const luzAmbiente = new THREE.AmbientLight(0xffffff, 0.2); 
+const luzAmbiente = new THREE.AmbientLight(0xffffff, 0.2);
 cena.add(luzAmbiente);
 
 const luzDirecional = new THREE.DirectionalLight(0xffffff, 0.5);
@@ -1271,7 +1376,7 @@ luzDirecional.castShadow = true;
 cena.add(luzDirecional);
 
 const luzPonto1 = new THREE.PointLight(0xffaa55, 1.5, 50);
-luzPonto1.position.set(0, 4, 0); 
+luzPonto1.position.set(0, 4, 0);
 luzPonto1.castShadow = true;
 cena.add(luzPonto1);
 
@@ -1362,7 +1467,7 @@ function alternarPortaProxima() {
 
 document.addEventListener('pointerlockchange', () => {
     isLocked = document.pointerLockElement === renderer.domElement;
-    
+
     if (isLocked) isGuiOpen = false;
 
     // Não alterar nada se o game over estiver ativo
@@ -1373,14 +1478,14 @@ document.addEventListener('pointerlockchange', () => {
     }
 
     document.getElementById('crosshair').style.display = isLocked ? 'block' : 'none';
-    
+
     const pauseMenu = document.getElementById('pause-menu');
     if (jogoIniciado && !isLocked && !isGuiOpen && !levelSelectAtivo) {
         pauseMenu.style.display = 'flex';
     } else if (isLocked || isGuiOpen || levelSelectAtivo) {
         pauseMenu.style.display = 'none';
     }
-    
+
     ignorarProximoMouseMove = isLocked;
 });
 
@@ -1391,7 +1496,7 @@ overlayInicio.addEventListener('click', () => {
     overlayInicio.classList.add('hidden');
     menuContainer.classList.remove('hidden');
     menuContainer.style.opacity = "1";
-    
+
     // Tocar a música do menu
     if (musicaMenu.buffer && !musicaMenu.isPlaying) {
         musicaMenu.play();
@@ -1407,10 +1512,10 @@ startBtn.addEventListener('click', () => {
     menuContainer.classList.add('hidden');
     controlsModal.style.display = 'none';
     pauseMenu.style.display = 'none';
-    
+
     jogoIniciado = true;
     levelStartTime = relogio.elapsedTime;
-    
+
     // Equipar Shotgun por defeito e dar balas
     municaoShotgun = 30;
     municaoRPG = 0;
@@ -1423,7 +1528,7 @@ startBtn.addEventListener('click', () => {
 
     // 2. Bloquear o rato
     renderer.domElement.requestPointerLock();
-    
+
     // 3. Parar música do menu; não toca música durante o jogo (só sons)
     if (musicaMenu.isPlaying) {
         musicaMenu.stop();
@@ -1528,7 +1633,7 @@ const pauseMenu = document.getElementById('pause-menu');
 resumeBtn.addEventListener('click', () => {
     pauseMenu.style.display = 'none';
     controlsModal.style.display = 'none';
-    renderer.domElement.requestPointerLock(); 
+    renderer.domElement.requestPointerLock();
     // Música continua (não é preciso fazer nada)
 });
 
@@ -1643,20 +1748,20 @@ document.addEventListener('keydown', (e) => {
             }
             break;
         case 'KeyM': // Alternar Câmaras (T5)
-            if(!e.repeat && isLocked) {
+            if (!e.repeat && isLocked) {
                 camaraAtiva = (camaraAtiva === camara) ? camaraOrtografica : camara;
-                
+
                 // Esconder tetos se estivermos no mapa, mostrar se estivermos em FPS
                 const noMapa = (camaraAtiva === camaraOrtografica);
                 tetos.forEach(t => t.visible = !noMapa);
-                
+
                 // O modelo do personagem agora é o inimigo, não precisa ser escondido
-                
+
                 // --- AJUSTES VISUAIS PARA O MAPA (T5) ---
                 luzAmbiente.intensity = noMapa ? 1.5 : 0.2; // Mais luz no mapa
                 cena.fog = noMapa ? null : nevoeiroOriginal; // Sem nevoeiro no mapa
                 document.getElementById('crosshair').style.display = noMapa ? 'none' : 'block';
-                
+
                 console.log("Câmara alterada para: " + (noMapa ? "Ortográfica (Luz Max + Nevoeiro Off)" : "Perspetiva"));
             }
             break;
@@ -1669,7 +1774,7 @@ document.addEventListener('keydown', (e) => {
         case 'Digit3': // Ficar desarmado
             if (jogoIniciado && isLocked) trocarArma(3);
             break;
-            
+
         case 'Digit7': // Alternar Luz Ambiente (T8)
             luzAmbiente.visible = !luzAmbiente.visible;
             checkAmbient.checked = luzAmbiente.visible;
@@ -1893,7 +1998,7 @@ function loop() {
                     camara.rotation.set(0, Math.PI, 0);
                     mouseLook.yaw = Math.PI;
                     mouseLook.pitch = 0;
-                    velocidadeJogador.set(0,0,0);
+                    velocidadeJogador.set(0, 0, 0);
                 } else if (portal.userData.mode === 'levelSelect') {
                     const overlay = document.getElementById('level-select-overlay');
                     if (overlay) {
@@ -2007,7 +2112,7 @@ function loop() {
         for (let i = projeteis.length - 1; i >= 0; i--) {
             const p = projeteis[i];
             p.lifetime -= delta;
-            
+
             if (p.lifetime <= 0) {
                 cena.remove(p.mesh);
                 projeteis.splice(i, 1);
@@ -2151,7 +2256,7 @@ function loop() {
                     if (shotgunFezDano) {
                         showHitmarker();
                     }
-                    
+
                     // Pequena faísca
                     const geomFaisca = new THREE.SphereGeometry(0.15, 4, 4);
                     const matFaisca = new THREE.MeshBasicMaterial({ color: 0xffffaa, transparent: true, opacity: 0.8 });
@@ -2211,7 +2316,7 @@ function loop() {
     dicaInteracao.style.display = alvo ? 'block' : 'none';
     if (alvo) {
         if (portalPerto) {
-            dicaInteracao.textContent = 'Prime E para ir para o Nível 2';
+            dicaInteracao.textContent = salaAtual === 1 ? 'Prime E para ir para o Nível 2' : 'Prime E para descer ao fosso (Nível 3)';
         } else if (portaPerto.userData.doorType === 'story') {
             dicaInteracao.textContent = 'Prime E para jogar Modo História';
         } else if (portaPerto.userData.doorType === 'levelSelect') {
@@ -2233,8 +2338,8 @@ function loop() {
     for (const torch of torchLights) {
         // Ruido quasi-aleatório com múltiplas frequências
         const flicker = 0.7 + 0.3 * Math.sin(t * 7.3 + torch.light.position.x)
-                            + 0.15 * Math.sin(t * 13.1 + torch.light.position.z)
-                            + 0.05 * Math.sin(t * 23.7);
+            + 0.15 * Math.sin(t * 13.1 + torch.light.position.z)
+            + 0.05 * Math.sin(t * 23.7);
         torch.light.intensity = torch.baseIntensity * flicker;
         // Escalar a chama verticalmente para dar sensação de movimento
         if (torch.flameMesh) {

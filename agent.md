@@ -56,11 +56,14 @@
 
 - [X] Sala 1 (40×40) + Corredor (6×15) + Sala 2 (30×20)
 - [X] **Novo HUB Principal:** Área gigante inicial com 3 corredores e portais de teleporte (`portal.glb`).
+- [X] **Modelos Decorativos no Hub:** Importação dos modelos `patan_dhoka_lion_-_nepal_heritage.glb` e `retro.glb`, com colisões físicas aplicadas.
 - [X] **Nova Arena Deathmatch:** Sala isolada (50x50) preparada com spawn de inimigos.
-- [X] Bloco de Nível 2 (80x80)
+- [X] Bloco de Nível 2 (80x80) com teto elevado para maior grandiosidade.
+- [X] **Nível 3 (Pit Room):** Sala massiva (100x100) com profundidade (`y=-20`), plataformas em degraus e pilares como obstáculos de cobertura.
 - [X] Texturas importadas: `wall_stone.png`, `floor.png`, `ammunition.png`, `porta.svg`
 - [X] **OBJETOS COMPLEXOS:** Lança-mísseis, Caixa de Munições, Tocha de Parede, Pilares.
 - [X] 8 tochas com flickering animado e PointLights dinâmicas
+- [X] Sistema de colisão adaptado a todos os tetos das salas.
 
 ## Fase 5: Câmaras e Luzes (Concluído)
 
@@ -74,7 +77,8 @@
 - [X] Menu principal, Pausa (ESC) e Game Over
 - [X] HUD Quake: `HP | KILLS | AMMO` (cor laranja retro)
 - [X] HUD dinâmico: mostra a munição da arma que tens na mão no momento
-- [X] **Overlay de Seleção de Nível:** Menu integrado (UI) ativado ao entrar num portal, permite reiniciar estado e saltar para os mapas.
+- [X] **Overlay de Seleção de Nível:** Menu integrado (UI) ativado ao entrar num portal, permite reiniciar estado e saltar para os mapas (Nível 1, 2 e Pit Room).
+- [X] Lógica dinâmica de interação de portais com texto contextual conforme a sala (e.g. descida ao fosso).
 
 ## Fase 7: Áudio (Concluído)
 
