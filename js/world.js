@@ -238,6 +238,22 @@ export function buildWorld(scene) {
     addWall(1, roomHeight, level2D, level2X - level2W / 2, roomHeight / 2, level2Z, matWall);
     addWall(1, roomHeight, level2D, level2X + level2W / 2, roomHeight / 2, level2Z, matWall);
 
+    // ----------------------------------------------------
+    // DEATHMATCH ARENA
+    // ----------------------------------------------------
+    const dmW = 50;
+    const dmD = 50;
+    const dmX = -250; // Bem afastado
+    const dmZ = 0;
+
+    worldGroup.add(createFloor(dmW, dmD, dmX, 0, dmZ, matFloor));
+    worldGroup.add(createCeiling(dmW, dmD, dmX, roomHeight, dmZ, matCeiling));
+
+    addWall(dmW, roomHeight, 1, dmX, roomHeight / 2, dmZ - dmD / 2, matWall);
+    addWall(dmW, roomHeight, 1, dmX, roomHeight / 2, dmZ + dmD / 2, matWall);
+    addWall(1, roomHeight, dmD, dmX - dmW / 2, roomHeight / 2, dmZ, matWall);
+    addWall(1, roomHeight, dmD, dmX + dmW / 2, roomHeight / 2, dmZ, matWall);
+
 
     // ----------------------------------------------------
     // OBJETOS DECORATIVOS: PILARES (Construção com Primitivas)
@@ -544,6 +560,7 @@ export function buildWorld(scene) {
             corridor: { x: corridorX, z: corridorZ, w: corridorW, d: corridorD },
             room2: { x: room2X, z: room2Z, w: room2W, d: room2D },
             level2: { x: level2X, z: level2Z, w: level2W, d: level2D },
+            deathmatch: { x: dmX, z: dmZ, w: dmW, d: dmD },
         }
     };
 }

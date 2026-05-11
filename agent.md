@@ -9,10 +9,7 @@
 
 ---
 
-## NOTA IMPORTANTE (Teste de Mapas)
-**O mapa inicial `start.glb` está atualmente ativo apenas para testes de importação.**
-- As salas originais (`world.js`) **ainda existem** e estão posicionadas à frente da área de início.
-- O jogador começa agora no mapa importado para validar a escala e iluminação.
+
 
 ---
 
@@ -58,9 +55,9 @@
 ## Fase 4: Mundo e Cenário (Concluído)
 
 - [X] Sala 1 (40×40) + Corredor (6×15) + Sala 2 (30×20)
-- [X] **MAPA IMPORTADO: `start.glb`** (Área de introdução clássica)
-  - [X] Centramento dinâmico via Bounding Box
-  - [X] **Snap-to-floor dinâmico:** Raycasting deteta a altura do chão automaticamente
+- [X] **Novo HUB Principal:** Área gigante inicial com 3 corredores e portais de teleporte (`portal.glb`).
+- [X] **Nova Arena Deathmatch:** Sala isolada (50x50) preparada com spawn de inimigos.
+- [X] Bloco de Nível 2 (80x80)
 - [X] Texturas importadas: `wall_stone.png`, `floor.png`, `ammunition.png`, `porta.svg`
 - [X] **OBJETOS COMPLEXOS:** Lança-mísseis, Caixa de Munições, Tocha de Parede, Pilares.
 - [X] 8 tochas com flickering animado e PointLights dinâmicas
@@ -77,6 +74,7 @@
 - [X] Menu principal, Pausa (ESC) e Game Over
 - [X] HUD Quake: `HP | KILLS | AMMO` (cor laranja retro)
 - [X] HUD dinâmico: mostra a munição da arma que tens na mão no momento
+- [X] **Overlay de Seleção de Nível:** Menu integrado (UI) ativado ao entrar num portal, permite reiniciar estado e saltar para os mapas.
 
 ## Fase 7: Áudio (Concluído)
 
@@ -100,7 +98,7 @@
 | Caixa de Munições   | Box + 4× Box edges                      | ✅ metal edges                | ✅ ammunition.png          |
 | Tocha de Parede     | Box + Cyl + Cyl + Torus + Cone + Sphere | ✅ iron, emissive flame/ember | ✅ wall_stone.png no cup   |
 | Pilar de Pedra      | Cylinder × 3 (base + fuste + capitel)   | ✅ dark capital               | ✅ wall_stone.png no fuste |
-| Modelos importados  | Shotgun, StartMap, Inimigos             | —                             | ✅ texturas embutidas      |
+| Modelos importados  | Shotgun, Inimigos, Portal               | —                             | ✅ texturas embutidas      |
 
 ---
 

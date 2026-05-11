@@ -163,32 +163,9 @@ if (layout) {
 }
 
 
-// --- CARREGAR O MAPA INICIAL (START.GLB) ---
-gltfLoader.load('./ObjetosExportados/start.glb', (gltf) => {
-    const startMap = gltf.scene;
-    startMap.scale.set(3, 3, 3); // Escalar se necessário
-    
-    // Centralizar o mapa dinamicamente para o ponto de spawn
-    const box = new THREE.Box3().setFromObject(startMap);
-    const center = box.getCenter(new THREE.Vector3());
-    
-    // Move o mapa para que o seu centro X/Z fique em (0, -70) e o chão (min Y) fique no 0
-    startMap.position.x += (0 - center.x);
-    startMap.position.z += (-70 - center.z);
-    startMap.position.y += (0 - box.min.y); 
-    
-    cena.add(startMap);
-    
-    // Adicionar os meshes do mapa APENAS ao groundColliders para detetar altura
-    // Se adicionarmos ao 'colliders' normal, as Bounding Boxes gigantes do modelo travam o movimento
-    startMap.traverse((child) => {
-        if (child.isMesh) {
-            groundColliders.push(child);
-        }
-    });
-    
-    console.log("Mapa de início carregado e centrado!");
-});
+
+
+let hubPortals = [];
 
 // --- PORTAL (progressão por salas) ---
 gltfLoader.load('./ObjetosExportados/portal.glb', (gltf) => {
@@ -226,9 +203,37 @@ gltfLoader.load('./ObjetosExportados/portal.glb', (gltf) => {
 
     // Começa escondido — só aparece quando a condição da Sala 1 for cumprida.
     portalInstance.visible = false;
-
     cena.add(portalInstance);
-    console.log('Portal carregado!');
+
+    // Criar portais do HUB
+    if (layout && layout.hub) {
+        const hx = layout.hub.x;
+        const hz = layout.hub.z;
+        const hcZ = hz + 30 + 12.5; // hubD/2 + hcD/2
+        
+        const p1 = portalInstance.clone();
+        p1.position.set(hx - 29, portalInstance.position.y, hcZ - 11);
+        p1.visible = true;
+        p1.userData = { isHubPortal: true, mode: 'levelSelect' };
+        cena.add(p1);
+        hubPortals.push(p1);
+
+        const p2 = portalInstance.clone();
+        p2.position.set(hx, portalInstance.position.y, hcZ - 11);
+        p2.visible = true;
+        p2.userData = { isHubPortal: true, mode: 'story' };
+        cena.add(p2);
+        hubPortals.push(p2);
+
+        const p3 = portalInstance.clone();
+        p3.position.set(hx + 29, portalInstance.position.y, hcZ - 11);
+        p3.visible = true;
+        p3.userData = { isHubPortal: true, mode: 'deathmatch' };
+        cena.add(p3);
+        hubPortals.push(p3);
+    }
+
+    console.log('Portal carregado e portais do hub criados!');
 }, undefined, (err) => {
     console.warn('Erro ao carregar portal.glb:', err);
 });
@@ -251,17 +256,26 @@ const inimigos = [
     new Enemy(level2Spawn.x - 10, 0, level2Spawn.z + 14, cena, 2, 7.0),
     new Enemy(level2Spawn.x + 10, 0, level2Spawn.z + 14, cena, 2, 7.2),
     new Enemy(level2Spawn.x,      0, level2Spawn.z + 24,  cena, 1, 4.8),
+
+    // Inimigos do Deathmatch (bloco separado dmX=-250, dmZ=0)
+    new Enemy(-250 - 15, 0, 0 - 15, cena, 1, 5.0),
+    new Enemy(-250 + 15, 0, 0 - 15, cena, 2, 6.0),
+    new Enemy(-250,      0, 0 + 15, cena, 1, 5.5),
+    new Enemy(-250 - 10, 0, 0 + 10, cena, 2, 7.0),
+    new Enemy(-250 + 10, 0, 0 + 10, cena, 1, 5.2),
 ];
 
 // Marcar nível de cada inimigo
 for (let i = 0; i < inimigos.length; i += 1) {
     const inimigo = inimigos[i];
-    inimigo.container.userData.level = (i < 2) ? 1 : 2;
+    if (i < 2) inimigo.container.userData.level = 1;
+    else if (i < 7) inimigo.container.userData.level = 2;
+    else inimigo.container.userData.level = 3;
 }
 
-// Inimigos do nível 2 começam escondidos até entrares no nível 2
+// Inimigos de níveis superiores começam escondidos
 for (const ini of inimigos) {
-    if (ini?.container?.userData?.level === 2) {
+    if (ini?.container?.userData?.level > 1) {
         ini.container.visible = false;
         ini.state = 'DEAD';
     }
@@ -304,6 +318,7 @@ let gameOverAtivo = false; // Guard contra double-trigger
 
 // --- LEVEL COMPLETE (overlay usado para fim de nível / transições) ---
 let levelCompleteAtivo = false;
+let levelSelectAtivo = false;
 let levelStartTime = 0;
 
 function colocarNoChaoPorBBox(obj) {
@@ -385,6 +400,63 @@ function avancarSala() {
     document.getElementById('crosshair').style.display = 'block';
     gui.domElement.style.display = 'none';
     jogoIniciado = true;
+    renderer.domElement.requestPointerLock();
+}
+
+window.startLevel = function(level) {
+    levelSelectAtivo = false;
+    document.getElementById('level-select-overlay').style.display = 'none';
+    
+    // Repor estado do jogador
+    playerHP = 100;
+    kills = 0;
+    municaoShotgun = 30;
+    municaoRPG = 0;
+    trocarArma(1);
+    
+    if (weaponPickupModel) weaponPickupModel.visible = true;
+
+    if (level === 1) {
+        salaAtual = 1;
+        camara.position.copy(sala1Spawn);
+        for (const ini of inimigos) {
+            if (ini?.container?.userData?.level === 1) ini.reset();
+            else { ini.container.visible = false; ini.state = 'DEAD'; }
+        }
+    } else if (level === 2) {
+        salaAtual = 2;
+        camara.position.copy(level2Spawn);
+        for (const ini of inimigos) {
+            if (ini?.container?.userData?.level === 2) ini.reset();
+            else { ini.container.visible = false; ini.state = 'DEAD'; }
+        }
+    } else if (level === 3) {
+        salaAtual = 3;
+        camara.position.set(layout.deathmatch.x, 3, layout.deathmatch.z);
+        for (const ini of inimigos) {
+            if (ini?.container?.userData?.level === 3) ini.reset();
+            else { ini.container.visible = false; ini.state = 'DEAD'; }
+        }
+    }
+    
+    camara.rotation.set(0, Math.PI, 0);
+    mouseLook.yaw = Math.PI;
+    mouseLook.pitch = 0;
+    velocidadeJogador.set(0,0,0);
+    
+    levelStartTime = relogio.elapsedTime;
+    jogoIniciado = true;
+    atualizarHUD();
+    document.getElementById('quake-hud').style.display = 'flex';
+    document.getElementById('minimap-container').style.display = 'block';
+    document.getElementById('crosshair').style.display = 'block';
+    
+    renderer.domElement.requestPointerLock();
+}
+
+window.closeLevelSelect = function() {
+    levelSelectAtivo = false;
+    document.getElementById('level-select-overlay').style.display = 'none';
     renderer.domElement.requestPointerLock();
 }
 
@@ -1316,6 +1388,20 @@ function alternarPortaProxima() {
         return;
     }
 
+    if (porta.userData.doorType === 'story') {
+        camara.position.copy(sala1Spawn);
+        camara.rotation.set(0, Math.PI, 0);
+        mouseLook.yaw = Math.PI;
+        mouseLook.pitch = 0;
+        return;
+    } else if (porta.userData.doorType === 'levelSelect') {
+        console.log("Seleção de Níveis em construção!");
+        // TODO: Implementar menu de níveis
+    } else if (porta.userData.doorType === 'deathmatch') {
+        console.log("Deathmatch em construção!");
+        // TODO: Implementar deathmatch
+    }
+
     porta.userData.isOpen = !porta.userData.isOpen;
 }
 
@@ -1336,9 +1422,9 @@ document.addEventListener('pointerlockchange', () => {
     document.getElementById('crosshair').style.display = isLocked ? 'block' : 'none';
     
     const pauseMenu = document.getElementById('pause-menu');
-    if (jogoIniciado && !isLocked && !isGuiOpen) {
+    if (jogoIniciado && !isLocked && !isGuiOpen && !levelSelectAtivo) {
         pauseMenu.style.display = 'flex';
-    } else if (isLocked || isGuiOpen) {
+    } else if (isLocked || isGuiOpen || levelSelectAtivo) {
         pauseMenu.style.display = 'none';
     }
     
@@ -1794,6 +1880,30 @@ function loop() {
             }
         }
 
+        // Checar colisões com portais do HUB
+        for (const portal of hubPortals) {
+            const dist = Math.hypot(camara.position.x - portal.position.x, camara.position.z - portal.position.z);
+            if (dist < 2.5) {
+                if (portal.userData.mode === 'story') {
+                    camara.position.copy(sala1Spawn);
+                    camara.rotation.set(0, Math.PI, 0);
+                    mouseLook.yaw = Math.PI;
+                    mouseLook.pitch = 0;
+                    velocidadeJogador.set(0,0,0);
+                } else if (portal.userData.mode === 'levelSelect') {
+                    const overlay = document.getElementById('level-select-overlay');
+                    if (overlay) {
+                        levelSelectAtivo = true;
+                        overlay.style.display = 'flex';
+                        document.exitPointerLock();
+                    }
+                    camara.position.z -= 5; // afastar do portal para nao reentrar logo
+                } else if (portal.userData.mode === 'deathmatch') {
+                    startLevel(3); // Deathmatch mode
+                }
+            }
+        }
+
         // Apanhar Arma
         if (weaponPickupModel && weaponPickupModel.visible) {
             // Distância só em X/Z para não penalizar a altura da câmara.
@@ -2096,7 +2206,17 @@ function loop() {
 
     dicaInteracao.style.display = alvo ? 'block' : 'none';
     if (alvo) {
-        dicaInteracao.textContent = portalPerto ? 'Prime E para ir para o Nível 2' : 'Prime E para abrir/fechar porta';
+        if (portalPerto) {
+            dicaInteracao.textContent = 'Prime E para ir para o Nível 2';
+        } else if (portaPerto.userData.doorType === 'story') {
+            dicaInteracao.textContent = 'Prime E para jogar Modo História';
+        } else if (portaPerto.userData.doorType === 'levelSelect') {
+            dicaInteracao.textContent = 'Prime E para Seleção de Nível';
+        } else if (portaPerto.userData.doorType === 'deathmatch') {
+            dicaInteracao.textContent = 'Prime E para Deathmatch';
+        } else {
+            dicaInteracao.textContent = 'Prime E para abrir/fechar porta';
+        }
     }
 
     // --- ATUALIZAR ANIMAÇÃO (só quando o jogo está a correr, não em pausa) ---
