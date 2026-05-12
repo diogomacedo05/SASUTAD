@@ -3,6 +3,7 @@ import { FBXLoader } from 'FBXLoader';
 import { GLTFLoader } from 'GLTFLoader';
 
 import { buildWorld } from './world.js';
+import { WorldManager } from './worldManager.js';
 import { Enemy } from './enemy.js';
 
 // -------------------------------------------------------------------
@@ -16,7 +17,7 @@ const nevoeiroOriginal = new THREE.FogExp2(0x000000, 0.02);
 cena.fog = nevoeiroOriginal;
 
 const camara = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.01, 1000);
-camara.position.set(-150, 3, 0); // Spawn no novo Hub
+camara.position.set(-150, 6, -17); // Spawn nas escadas mais compridas do novo Hub
 
 // Importante: tudo o que for `camara.add(...)` (ex.: arma 1ª pessoa)
 // só é renderizado se a câmara fizer parte do grafo da cena.
@@ -52,7 +53,7 @@ let camaraAtiva = camara; // Começamos com a Perspetiva
 // ---------------------------------------------------------------
 // PROGRESSÃO POR SALAS / PORTAL
 // ---------------------------------------------------------------
-let salaAtual = 1; // 1 = Nível 1 (mapa original), 2 = Nível 2 (bloco separado)
+let salaAtual = 0; // 0 = HUB, 1 = Nível 1, 2 = Nível 2, 3 = Deathmatch
 let portalInstance = null;
 let portalUnlocked = false;
 
@@ -68,9 +69,9 @@ let personagem = null;
 let mixer = null;
 
 const gltfLoader = new GLTFLoader();
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true }); // antialias ligado novamente
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true; // Ligar sombras
+renderer.shadowMap.enabled = true; // Sombras reativadas
 document.body.appendChild(renderer.domElement);
 
 // -------------------------------------------------------------------
@@ -102,18 +103,52 @@ const somTiroShotgun = carregarSom('./Sounds/shotgunsound.wav', false, 0.7);
 const somReload = carregarSom('./Sounds/reloadshotgun.wav', false, 0.6);
 
 // -------------------------------------------------------------------
-// 2. CONSTRUÇÃO DO MUNDO (Tarefa T2)
+// 2. CONSTRUÇÃO DO MUNDO (Tarefa T2) - Dinâmico via WorldManager
 // -------------------------------------------------------------------
-// Invoca o construtor do mundo primitivo (paredes, chãos)
-const { objetosAnimados, colliders, portas = [], tetos = [], torchLights = [], layout = null } = buildWorld(cena);
-const groundColliders = []; // Novo array para detetar o chão sem travar o movimento horizontal
+let objetosAnimados = [];
+let colliders = [];
+let portas = [];
+let tetos = [];
+let torchLights = [];
+let layout = null;
+const groundColliders = [];
+const colliderBoxes = [];
+let hubPortals = [];
 
-// ---------------------------------------------------------------
-// COLISOR DO PORTAL (parede invisível)
-// - Integra no mesmo sistema de colisões do mundo
-// - Pode ser ativado/desativado via `userData.active`
-// - Não deve ser usado para raycast do chão
-// ---------------------------------------------------------------
+const worldManager = new WorldManager(cena);
+
+function carregarMapa(mapId) {
+    worldManager.unload();
+
+    // Limpar arrays para evitar colisões com mapas antigos
+    objetosAnimados.length = 0;
+    colliders.length = 0;
+    portas.length = 0;
+    tetos.length = 0;
+    torchLights.length = 0;
+    colliderBoxes.length = 0;
+
+    const data = worldManager.load(mapId);
+    if (!data) return;
+
+    if (data.objetosAnimados) objetosAnimados.push(...data.objetosAnimados);
+    if (data.colliders) colliders.push(...data.colliders);
+    if (data.portas) portas.push(...data.portas);
+    if (data.tetos) tetos.push(...data.tetos);
+    if (data.torchLights) torchLights.push(...data.torchLights);
+    if (data.layout) layout = data.layout;
+
+    if (typeof portalCollider !== 'undefined') {
+        colliders.push(portalCollider);
+    }
+
+    if (typeof hubPortals !== 'undefined') {
+        for (const hp of hubPortals) {
+            hp.visible = (mapId === 'hub');
+        }
+    }
+}
+
 const portalCollider = new THREE.Mesh(
     new THREE.BoxGeometry(1, 1, 1),
     new THREE.MeshBasicMaterial({ visible: false })
@@ -127,6 +162,9 @@ portalCollider.userData = {
 };
 cena.add(portalCollider);
 colliders.push(portalCollider);
+
+// Agora que todas as variáveis globais estão declaradas, carrega apenas o HUB no arranque do jogo
+carregarMapa('hub');
 
 function atualizarPortalColliderFromPortal() {
     if (!portalInstance) return;
@@ -147,12 +185,15 @@ function atualizarPortalColliderFromPortal() {
 
 // Sincronizar spawns/portal com o layout real do mundo
 if (layout) {
-    sala1Spawn.set(layout.room1.x, 3, layout.room1.z);
-    // Sala 2 original: centro da sala (onde os inimigos do nível 1 estavam antes)
-    sala2Spawn.set(layout.room2.x, 3, layout.room2.z);
-    // Portal aparece dentro da Sala 2, perto da parede de fundo
-    portalPosSala1.set(layout.room2.x, 0, layout.room2.z + layout.room2.d / 2 - 2.5);
-
+    if (layout.room1) {
+        sala1Spawn.set(layout.room1.x, 3, layout.room1.z);
+    }
+    if (layout.room2) {
+        // Sala 2 original: centro da sala (onde os inimigos do nível 1 estavam antes)
+        sala2Spawn.set(layout.room2.x, 3, layout.room2.z);
+        // Portal aparece dentro da Sala 2, perto da parede de fundo
+        portalPosSala1.set(layout.room2.x, 0, layout.room2.z + layout.room2.d / 2 - 2.5);
+    }
     if (layout.level2) {
         // Spawn no nível 2 (bloco separado)
         level2Spawn.set(layout.level2.x, 3, layout.level2.z);
@@ -164,8 +205,6 @@ if (layout) {
 
 
 
-
-let hubPortals = [];
 
 // --- PORTAL (progressão por salas) ---
 gltfLoader.load('./ObjetosExportados/portal.glb', (gltf) => {
@@ -208,25 +247,25 @@ gltfLoader.load('./ObjetosExportados/portal.glb', (gltf) => {
     // Criar portais do HUB
     if (layout && layout.hub) {
         const hx = layout.hub.x;
-        const hz = layout.hub.z;
-        const hcZ = hz + 30 + 12.5; // hubD/2 + hcD/2
+        // z real do centro da sala era 0. Corredores terminam perto de z = 41 (hubD/2 = 25, hcD = 16)
+        const portalZ = 40; 
 
         const p1 = portalInstance.clone();
-        p1.position.set(hx - 29, portalInstance.position.y, hcZ - 11);
+        p1.position.set(hx - 23, portalInstance.position.y, portalZ);
         p1.visible = true;
         p1.userData = { isHubPortal: true, mode: 'levelSelect' };
         cena.add(p1);
         hubPortals.push(p1);
 
         const p2 = portalInstance.clone();
-        p2.position.set(hx, portalInstance.position.y, hcZ - 11);
+        p2.position.set(hx, portalInstance.position.y, portalZ);
         p2.visible = true;
         p2.userData = { isHubPortal: true, mode: 'story' };
         cena.add(p2);
         hubPortals.push(p2);
 
         const p3 = portalInstance.clone();
-        p3.position.set(hx + 29, portalInstance.position.y, hcZ - 11);
+        p3.position.set(hx + 23, portalInstance.position.y, portalZ);
         p3.visible = true;
         p3.userData = { isHubPortal: true, mode: 'deathmatch' };
         cena.add(p3);
@@ -237,10 +276,14 @@ gltfLoader.load('./ObjetosExportados/portal.glb', (gltf) => {
 }, undefined, (err) => {
     console.warn('Erro ao carregar portal.glb:', err);
 });
-const colliderBoxes = colliders.map((mesh) => new THREE.Box3().setFromObject(mesh));
+
 const jogadorRaio = 0.3;
 const eixoY = new THREE.Vector3(0, 1, 0);
 const jogadorSphere = new THREE.Sphere(new THREE.Vector3(), jogadorRaio);
+
+// Raycaster pré-alocado para deteção de chão
+const _rayDown = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0), 0, 100);
+const _vecDown = new THREE.Vector3(0, -1, 0);
 
 // --- INIMIGOS ---
 // Nível 1: manter como antes -> inimigos na Sala 2 original
@@ -263,7 +306,7 @@ const inimigos = [
     new Enemy(-250, 0, 0 + 15, cena, 1, 5.5),
     new Enemy(-250 - 10, 0, 0 + 10, cena, 2, 7.0),
     new Enemy(-250 + 10, 0, 0 + 10, cena, 1, 5.2),
-    
+
     // Inimigos do Nível 4 (Pit Room)
     new Enemy(0 - 15, -20, 150 + 10, cena, 1, 4.5),
     new Enemy(0 + 15, -20, 150 + 10, cena, 2, 6.0),
@@ -306,52 +349,85 @@ gltfLoader.load('./Models/grunt.glb', (gltf) => {
 
 // --- CARREGAR O LEÃO ---
 gltfLoader.load('./Models/patan_dhoka_lion_-_nepal_heritage.glb', (gltf) => {
-    const lion = gltf.scene;
-    lion.traverse((child) => {
+    const lionL = gltf.scene;
+    lionL.traverse((child) => {
         if (child.isMesh) {
             child.castShadow = true;
             child.receiveShadow = true;
         }
     });
 
-    // Colocar no Hub (onde o jogador dá spawn, x=-150, z=0)
-    lion.position.set(-150, 0, -15);
-    lion.scale.setScalar(0.1); // Ajuste a escala conforme necessário
-    lion.rotation.y = 0; // Virado para a frente
+    // Colocar na fonte Esquerda
+    lionL.position.set(-150 - 25, 2.6, 5);
+    lionL.scale.setScalar(0.1);
+    lionL.rotation.y = Math.PI / 4; // Olhar para o centro da sala
 
-    cena.add(lion);
-    
-    // Adicionar colisão ao modelo
-    lion.updateMatrixWorld(true);
-    colliders.push(lion);
-    colliderBoxes.push(new THREE.Box3().setFromObject(lion));
-    
-    console.log("Modelo Leão carregado!");
+    cena.add(lionL);
+
+    // Colocar na fonte Direita
+    const lionR = lionL.clone();
+    lionR.position.set(-150 + 25, 2.6, 5);
+    lionR.rotation.y = -Math.PI / 4; // Olhar para o centro da sala
+    cena.add(lionR);
+
+    // Adicionar colisão (para não atravessar os leões)
+    lionL.updateMatrixWorld(true);
+    colliders.push(lionL);
+    colliderBoxes.push(new THREE.Box3().setFromObject(lionL));
+
+    lionR.updateMatrixWorld(true);
+    colliders.push(lionR);
+    colliderBoxes.push(new THREE.Box3().setFromObject(lionR));
+
+    console.log("Modelos Leão carregados nas fontes!");
 });
 
-// --- CARREGAR O MODELO RETRO ---
-gltfLoader.load('./Models/retro.glb', (gltf) => {
-    const retro = gltf.scene;
-    retro.traverse((child) => {
+// --- CARREGAR ESQUELETO NA GAIOLA ---
+gltfLoader.load('./ObjetosExportados/low_poly_skeleton_in_cage.glb', (gltf) => {
+    const cageL = gltf.scene;
+    cageL.traverse((child) => {
         if (child.isMesh) {
             child.castShadow = true;
             child.receiveShadow = true;
         }
     });
 
-    // Colocar no Hub
-    retro.position.set(-150, 0, 15);
-    retro.scale.setScalar(1); // Ajuste a escala conforme necessário
-    retro.rotation.y = Math.PI; // Virado para a frente
+    // Colocar Gaiolas na Sala 1 (Modo História)
+    // O teto da Sala 1 está em y=7
+    const scale = 1.0; 
+    const yPos = 5; // Mais alto — mais perto do teto (y=7)
 
-    cena.add(retro);
-    
-    // Adicionar colisão ao modelo
-    retro.updateMatrixWorld(true);
-    colliders.push(retro);
-    colliderBoxes.push(new THREE.Box3().setFromObject(retro));
-    
-    console.log("Modelo Retro carregado!");
+    // Canto Noroeste
+    const cage1 = cageL.clone();
+    cage1.position.set(-15, yPos, -15);
+    cage1.scale.setScalar(scale);
+    cage1.rotation.y = Math.PI / 4;
+    cena.add(cage1);
+
+    // Canto Nordeste
+    const cage2 = cageL.clone();
+    cage2.position.set(15, yPos, -15);
+    cage2.scale.setScalar(scale);
+    cage2.rotation.y = -Math.PI / 4;
+    cena.add(cage2);
+
+    // Canto Sudoeste
+    const cage3 = cageL.clone();
+    cage3.position.set(-15, yPos, 15);
+    cage3.scale.setScalar(scale);
+    cage3.rotation.y = Math.PI * 0.75;
+    cena.add(cage3);
+
+    // Canto Sudeste
+    const cage4 = cageL.clone();
+    cage4.position.set(15, yPos, 15);
+    cage4.scale.setScalar(scale);
+    cage4.rotation.y = -Math.PI * 0.75;
+    cena.add(cage4);
+
+    console.log("Modelos das Gaiolas carregados e pendurados na Sala 1!");
+}, undefined, (error) => {
+    console.warn("Ficheiro da gaiola ainda não existe na pasta Models. Guarda-o como low_poly_skeleton_in_cage.glb", error);
 });
 
 // --- SISTEMA DE VIDA DO JOGADOR ---
@@ -478,7 +554,7 @@ function avancarSala() {
         velocidadeVertical = 0;
         estaNoChao = false;
         levelStartTime = relogio.elapsedTime;
-        
+
         if (portalInstance) portalInstance.visible = false;
         portalCollider.userData.active = false;
         portalUnlocked = false;
@@ -495,6 +571,7 @@ function avancarSala() {
     document.getElementById('quake-hud').style.display = 'flex';
     document.getElementById('minimap-container').style.display = 'block';
     document.getElementById('crosshair').style.display = 'block';
+    document.getElementById('fps-counter').style.display = 'block';
     jogoIniciado = true;
     renderer.domElement.requestPointerLock();
 }
@@ -510,34 +587,39 @@ window.startLevel = function (level) {
     municaoRPG = 0;
     trocarArma(1);
 
-    if (weaponPickupModel) weaponPickupModel.visible = true;
+    if (level === 1 || level === 2) {
+        // Carregar mapa de história (contém sala 1, corredor, sala 2, nível 2)
+        carregarMapa('story');
+        atualizarReferenciasPickups(); // Atualizar refs apos carregar o mapa
 
-    if (level === 1) {
-        salaAtual = 1;
-        camara.position.copy(sala1Spawn);
-        for (const ini of inimigos) {
-            if (ini?.container?.userData?.level === 1) ini.reset();
-            else { ini.container.visible = false; ini.state = 'DEAD'; }
+        if (level === 1) {
+            salaAtual = 1;
+            const spawn = layout?.room1 ? new THREE.Vector3(layout.room1.x, 3, layout.room1.z) : sala1Spawn;
+            camara.position.copy(spawn);
+            for (const ini of inimigos) {
+                if (ini?.container?.userData?.level === 1) ini.reset();
+                else { ini.container.visible = false; ini.state = 'DEAD'; }
+            }
+        } else {
+            salaAtual = 2;
+            const spawn = layout?.level2 ? new THREE.Vector3(layout.level2.x, 3, layout.level2.z) : level2Spawn;
+            camara.position.copy(spawn);
+            for (const ini of inimigos) {
+                if (ini?.container?.userData?.level === 2) ini.reset();
+                else { ini.container.visible = false; ini.state = 'DEAD'; }
+            }
         }
-    } else if (level === 2) {
-        salaAtual = 2;
-        camara.position.copy(level2Spawn);
-        for (const ini of inimigos) {
-            if (ini?.container?.userData?.level === 2) ini.reset();
-            else { ini.container.visible = false; ini.state = 'DEAD'; }
-        }
-    } else if (level === 3) {
+
+        if (weaponPickupModel) weaponPickupModel.visible = true;
+
+    } else if (level === 3 || level === 4) {
+        // Nível 3 = Deathmatch; Nível 4 (PIT ROOM) também usa deathmatch por agora
+        carregarMapa('deathmatch');
         salaAtual = 3;
-        camara.position.set(layout.deathmatch.x, 3, layout.deathmatch.z);
+        const spawn = layout?.spawn ? layout.spawn.clone() : new THREE.Vector3(0, 3, -25);
+        camara.position.copy(spawn);
         for (const ini of inimigos) {
             if (ini?.container?.userData?.level === 3) ini.reset();
-            else { ini.container.visible = false; ini.state = 'DEAD'; }
-        }
-    } else if (level === 4) {
-        salaAtual = 4;
-        camara.position.set(layout.pitRoom.x, layout.pitRoom.y + 3, layout.pitRoom.z);
-        for (const ini of inimigos) {
-            if (ini?.container?.userData?.level === 4) ini.reset();
             else { ini.container.visible = false; ini.state = 'DEAD'; }
         }
     }
@@ -577,9 +659,13 @@ function resetRunAndResume() {
     kills = 0;
     levelStartTime = relogio.elapsedTime;
 
-    salaAtual = 1;
+    salaAtual = 0; // 0 = HUB
     portalUnlocked = false;
-    camara.position.copy(sala1Spawn); // Spawn original na Sala 1
+    
+    // Regressar ao HUB
+    carregarMapa('hub');
+    const spawn = layout?.hub ? new THREE.Vector3(layout.hub.x, layout.hub.y || 3, layout.hub.z) : new THREE.Vector3(-150, 3, 0);
+    camara.position.copy(spawn);
     camara.rotation.set(0, Math.PI, 0);
     mouseLook.yaw = Math.PI;
     mouseLook.pitch = 0;
@@ -904,12 +990,28 @@ function spawnShotgunShards(position, direction) {
     }
 }
 
-const weaponPickupModel = objetosAnimados.length > 0 ? objetosAnimados[0] : null;
-const ammoRPGModel = objetosAnimados.length > 1 ? objetosAnimados[1] : null;
-const ammoShotgunModel = objetosAnimados.length > 2 ? objetosAnimados[2] : null;
+// Pickup models — iniciam null (hub nao tem objetosAnimados).
+// Sao atualizados por atualizarReferenciasPickups() apos carregar o mapa story.
+let weaponPickupModel = null;
+let ammoRPGModel = null;
+let ammoShotgunModel = null;
+let shellsModel = null; // Referencia ao modelo de cartuchos, para reutilizar ao recarregar o mapa
 
-if (ammoRPGModel) ammoRPGModel.userData = { active: true };
-if (ammoShotgunModel) ammoShotgunModel.userData = { active: true };
+function atualizarReferenciasPickups() {
+    weaponPickupModel = objetosAnimados.length > 0 ? objetosAnimados[0] : null;
+    ammoRPGModel      = objetosAnimados.length > 1 ? objetosAnimados[1] : null;
+    ammoShotgunModel  = objetosAnimados.length > 2 ? objetosAnimados[2] : null;
+    if (ammoRPGModel)     ammoRPGModel.userData     = { active: true };
+    if (ammoShotgunModel) {
+        ammoShotgunModel.userData = { active: true };
+        // Se os cartuchos ja estiverem carregados, adiciona-os ao novo modelo base
+        if (shellsModel) {
+            const clone = shellsModel.clone();
+            clone.name = 'shells';
+            ammoShotgunModel.add(clone);
+        }
+    }
+}
 
 // Caso as shells ainda não tenham carregado, esta chamada não cria clones (e será chamada de novo no callback do GLB).
 criarExtraAmmoPickupsSala2();
@@ -1035,17 +1137,18 @@ gltfLoader.load('./ObjetosExportados/shotgun.glb', (gltf) => {
 // Carregar balas da Shotgun para o pickup
 gltfLoader.load('./ObjetosExportados/shotgunshells.glb', (gltf) => {
     const shells = gltf.scene;
-    shells.scale.set(0.5, 0.5, 0.5); // Escalar conforme necessário
-
-    // Posicionar um pouco para cima para não ficar afundado no chão
-    shells.position.y = 0.5;
+    shells.scale.set(0.25, 0.25, 0.25); // Tamanho pequeno para caber sobre o pickup
+    shells.position.y = 0.1;            // Ligeiramente acima do centro do grupo
+    shellsModel = shells; // Guardar referencia para reutilizar ao recarregar o mapa
 
     if (ammoShotgunModel) {
-        ammoShotgunModel.add(shells);
-        console.log("Munição da shotgun (shells) carregada.");
+        const clone = shells.clone();
+        clone.name = 'shells';
+        ammoShotgunModel.add(clone);
+        console.log("Municao da shotgun (shells) carregada.");
     }
 
-    // Agora que a munição visual já existe no pickup base, podemos criar clones para a Sala 2.
+    // Agora que a municao visual ja existe no pickup base, podemos criar clones para a Sala 2.
     criarExtraAmmoPickupsSala2();
 });
 
@@ -1317,11 +1420,14 @@ function colideComMundo(x, z) {
     // A hitbox real (esfera) agora acompanha a altura exata do novo "feijão" (corpo)
     jogadorSphere.center.set(x, camara.position.y - 0.8, z);
 
-    // Atualiza Box3 em runtime para suportar objetos que se movem (ex: portas)
+    // Atualiza Box3 em runtime para suportar objetos que se movem
     for (let i = 0; i < colliders.length; i += 1) {
         const c = colliders[i];
         if (c?.userData?.active === false) continue;
+        
+        if (!colliderBoxes[i]) colliderBoxes[i] = new THREE.Box3();
         colliderBoxes[i].setFromObject(c);
+        
         if (colliderBoxes[i].intersectsSphere(jogadorSphere)) {
             return true;
         }
@@ -1377,12 +1483,12 @@ cena.add(luzDirecional);
 
 const luzPonto1 = new THREE.PointLight(0xffaa55, 1.5, 50);
 luzPonto1.position.set(0, 4, 0);
-luzPonto1.castShadow = true;
+luzPonto1.castShadow = false; // Sombras de PointLight causam MUITO lag
 cena.add(luzPonto1);
 
 const luzPonto2 = new THREE.PointLight(0x55aaff, 1.5, 50); // Luz azulada para a Sala 2
 luzPonto2.position.set(0, 4, 45);
-luzPonto2.castShadow = true;
+luzPonto2.castShadow = false; // Sombras de PointLight causam MUITO lag
 cena.add(luzPonto2);
 
 let isGuiOpen = false; // Preserved for 'I' key logic mapping to settings modal
@@ -1524,6 +1630,7 @@ startBtn.addEventListener('click', () => {
     // Mostrar HUD Quake e minimap
     document.getElementById('quake-hud').style.display = 'flex';
     document.getElementById('minimap-container').style.display = 'block';
+    document.getElementById('fps-counter').style.display = 'block';
     atualizarHUD();
 
     // 2. Bloquear o rato
@@ -1865,10 +1972,29 @@ function onWindowResize() {
     renderer.setSize(window.innerWidth, window.innerHeight);
 }
 
+// --- FPS Counter vars ---
+let _fpsFrames = 0;
+let _fpsLastTime = performance.now();
+
 function loop() {
     requestAnimationFrame(loop);
 
     const delta = Math.min(relogio.getDelta(), 0.05);
+
+    // FPS Counter — atualiza a cada 500ms
+    _fpsFrames++;
+    const _now = performance.now();
+    if (_now - _fpsLastTime >= 500) {
+        const fps = Math.round(_fpsFrames * 1000 / (_now - _fpsLastTime));
+        const fpsDiv = document.getElementById('fps-counter');
+        if (fpsDiv && fpsDiv.style.display !== 'none') {
+            fpsDiv.textContent = `FPS: ${fps}`;
+            fpsDiv.style.color = fps >= 50 ? '#33ff33' : fps >= 30 ? '#ffaa00' : '#ff3333';
+            fpsDiv.style.textShadow = fps >= 50 ? '0 0 6px rgba(0,255,0,0.5)' : fps >= 30 ? '0 0 6px rgba(255,170,0,0.5)' : '0 0 6px rgba(255,0,0,0.5)';
+        }
+        _fpsFrames = 0;
+        _fpsLastTime = _now;
+    }
 
     camara.rotation.y = mouseLook.yaw;
     camara.rotation.x = mouseLook.pitch;
@@ -1942,12 +2068,10 @@ function loop() {
     if (!modoViagemAtivo) {
         // Detetar o chão dinamicamente
         // Verificamos tanto os colliders do mundo original como o novo mapa (groundColliders)
-        const rayDown = new THREE.Raycaster(camara.position, new THREE.Vector3(0, -1, 0), 0, 100);
-        const objectsToCheck = [
-            ...colliders.filter(o => o?.userData?.skipGroundRay !== true),
-            ...groundColliders
-        ];
-        const intersects = rayDown.intersectObjects(objectsToCheck, true);
+        // Detetar o chão — raycaster reutilizado (pre-allocated)
+        _rayDown.set(camara.position, _vecDown);
+        const objectsToCheck = colliders.filter(o => o?.userData?.skipGroundRay !== true);
+        const intersects = _rayDown.intersectObjects(objectsToCheck, false);
         if (intersects.length > 0) {
             alturaChao = intersects[0].point.y + 3;
         } else {
@@ -1989,16 +2113,25 @@ function loop() {
             }
         }
 
-        // Checar colisões com portais do HUB
+        // Checar colisões com portais do HUB e avisos de aproximação
+        let approachingPortal = null;
         for (const portal of hubPortals) {
             const dist = Math.hypot(camara.position.x - portal.position.x, camara.position.z - portal.position.z);
             if (dist < 2.5) {
                 if (portal.userData.mode === 'story') {
-                    camara.position.copy(sala1Spawn);
+                    carregarMapa('story');
+                    atualizarReferenciasPickups(); // Atualizar refs apos carregar o mapa
+                    const spawn = layout?.room1 ? new THREE.Vector3(layout.room1.x, 3, layout.room1.z) : new THREE.Vector3(0, 3, 0);
+                    camara.position.copy(spawn);
                     camara.rotation.set(0, Math.PI, 0);
                     mouseLook.yaw = Math.PI;
                     mouseLook.pitch = 0;
                     velocidadeJogador.set(0, 0, 0);
+                    salaAtual = 1;
+                    document.getElementById('quake-hud').style.display = 'flex';
+                    document.getElementById('crosshair').style.display = 'block';
+                    jogoIniciado = true;
+                    atualizarHUD();
                 } else if (portal.userData.mode === 'levelSelect') {
                     const overlay = document.getElementById('level-select-overlay');
                     if (overlay) {
@@ -2008,8 +2141,46 @@ function loop() {
                     }
                     camara.position.z -= 5; // afastar do portal para nao reentrar logo
                 } else if (portal.userData.mode === 'deathmatch') {
-                    startLevel(3); // Deathmatch mode
+                    carregarMapa('deathmatch');
+                    const spawn = layout?.spawn ? layout.spawn.clone() : new THREE.Vector3(0, 3, -25);
+                    camara.position.copy(spawn);
+                    camara.rotation.set(0, Math.PI, 0);
+                    mouseLook.yaw = Math.PI;
+                    mouseLook.pitch = 0;
+                    velocidadeJogador.set(0, 0, 0);
+                    salaAtual = 3;
+                    document.getElementById('quake-hud').style.display = 'flex';
+                    document.getElementById('crosshair').style.display = 'block';
+                    jogoIniciado = true;
+                    atualizarHUD();
                 }
+            } else if (dist < 25 && portal.position.z > camara.position.z && Math.abs(camara.position.x - portal.position.x) < 10) {
+                // Se estiver no corredor (raio de visão frontal e alinhado no eixo X)
+                approachingPortal = portal;
+            }
+        }
+
+        const warningDiv = document.getElementById('corridor-warning');
+        if (warningDiv) {
+            if (approachingPortal) {
+                let text = "";
+                let color = "";
+                if (approachingPortal.userData.mode === 'story') {
+                    text = "MODO HISTÓRIA";
+                    color = "#ff3333";
+                } else if (approachingPortal.userData.mode === 'deathmatch') {
+                    text = "MODO INFINITO";
+                    color = "#3333ff";
+                } else if (approachingPortal.userData.mode === 'levelSelect') {
+                    text = "SELEÇÃO DE NÍVEIS";
+                    color = "#33ff33";
+                }
+                warningDiv.innerText = text;
+                warningDiv.style.color = color;
+                warningDiv.style.textShadow = `0 0 10px ${color}`;
+                warningDiv.style.display = 'block';
+            } else {
+                warningDiv.style.display = 'none';
             }
         }
 

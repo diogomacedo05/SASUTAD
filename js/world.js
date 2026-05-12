@@ -55,7 +55,7 @@ export function buildWorld(scene) {
     const texCeiling = loadRetroTexture('./Images/wall_stone.png', 3, 3);
     const matCeiling = new THREE.MeshStandardMaterial({
         map: texCeiling,
-        color: 0x555555,      // Tonalidade cinzenta escura sobre a textura
+        color: 0xaaaaaa,      // Tonalidade mais clara para se ver melhor o teto
         roughness: 1.0,
         side: THREE.DoubleSide // Essencial: o PlaneGeometry do teto pode ter a normal para baixo
     });
@@ -66,11 +66,11 @@ export function buildWorld(scene) {
         color: 0xffffff
     });
 
-    const matDoor = new THREE.MeshStandardMaterial({ 
+    const matDoor = new THREE.MeshStandardMaterial({
         map: texDoor,
         color: 0xffffff,
-        roughness: 0.8, 
-        metalness: 0.2 
+        roughness: 0.8,
+        metalness: 0.2
     });
 
     // Funções auxiliares de construção
@@ -161,11 +161,13 @@ export function buildWorld(scene) {
 
 
     // ----------------------------------------------------
-    // HUB PRINCIPAL (Sala Grande com 3 Corredores)
+    // HUB PRINCIPAL (Quake Style Welcome Room)
     // ----------------------------------------------------
-    const hubW = 100;
-    const hubD = 60;
-    const hubH = 30; // Pé direito gigante
+    const hubW = 80;
+    const hubD = 50; 
+    const scale = 1.0; 
+    const yPos = 3; // Mais para baixo para ficarem bem visíveis
+    const hubH = 18; // Reduzido de 25 para 18 para um aspeto mais claustrofóbico/retro
     const hubX = -150;
     const hubZ = 0;
 
@@ -178,48 +180,82 @@ export function buildWorld(scene) {
     addWall(1, hubH, hubD, hubX + hubW / 2, hubH / 2, hubZ, matWall);
     addWall(1, hubH, hubD, hubX - hubW / 2, hubH / 2, hubZ, matWall);
 
-    // Parede Sul (frente) - 3 corredores massivos e abertos
-    const wPart = 13; // (100 de largura - 3 corredores de 16) = 52. 52 / 4 blocos de parede = 13
-    const cw = 16;    // Corredores muito mais largos
+    // Degraus no Spawn (Norte da sala) - Mais compridos (Alonga)
+    const spawnZ = hubZ - hubD / 2 + 8; // z = -25 + 8 = -17
+    worldGroup.add(createFloor(30, 16, hubX, 1, spawnZ, matWall)); // Mais largo e comprido
+    worldGroup.add(createFloor(24, 10, hubX, 2, hubZ - hubD / 2 + 5, matWall)); 
+    addWall(30, 1, 16, hubX, 0.5, spawnZ, matWall);
+    addWall(24, 1, 10, hubX, 1.5, hubZ - hubD / 2 + 5, matWall);
+
+    // Fontes mais para a frente para os leões estarem visíveis no ecrã ao nascer
+    const lionZ = spawnZ + 22; // z = -17 + 22 = 5
+
+    // Fontes com água/fogo de cada lado do spawn
+    const matWater = new THREE.MeshStandardMaterial({ color: 0x2244aa, transparent: true, opacity: 0.8 });
+    const matLava = new THREE.MeshBasicMaterial({ color: 0xff4400 });
     
-    addWall(wPart, hubH, 1, hubX - 43.5, hubH / 2, hubZ + hubD / 2, matWall); // Parede Esq Extrema
-    addWall(wPart, hubH, 1, hubX - 14.5, hubH / 2, hubZ + hubD / 2, matWall); // Parede Centro-Esq
-    addWall(wPart, hubH, 1, hubX + 14.5, hubH / 2, hubZ + hubD / 2, matWall); // Parede Centro-Dir
-    addWall(wPart, hubH, 1, hubX + 43.5, hubH / 2, hubZ + hubD / 2, matWall); // Parede Dir Extrema
+    // Fonte Esquerda (Água)
+    worldGroup.add(createFloor(10, 10, hubX - 25, 2.5, lionZ, matWall));
+    addWall(10, 3, 10, hubX - 25, 1.5, lionZ, matWall);
+    worldGroup.add(createFloor(8, 8, hubX - 25, 2.6, lionZ, matWater));
+
+    // Fonte Direita (Lava)
+    worldGroup.add(createFloor(10, 10, hubX + 25, 2.5, lionZ, matWall));
+    addWall(10, 3, 10, hubX + 25, 1.5, lionZ, matWall);
+    worldGroup.add(createFloor(8, 8, hubX + 25, 2.6, lionZ, matLava)); 
+
+    // Parede Sul (frente) - Agora em z=25
+    const wPart = 11; 
+    const cw = 12;
+
+    addWall(wPart, hubH, 1, hubX - 34.5, hubH / 2, hubZ + hubD / 2, matWall); 
+    addWall(wPart, hubH, 1, hubX - 11.5, hubH / 2, hubZ + hubD / 2, matWall); 
+    addWall(wPart, hubH, 1, hubX + 11.5, hubH / 2, hubZ + hubD / 2, matWall); 
+    addWall(wPart, hubH, 1, hubX + 34.5, hubH / 2, hubZ + hubD / 2, matWall); 
 
     // Corredores do Hub
-    const hcD = 25; // Profundidade dos corredores
-    const hcZ = hubZ + hubD / 2 + hcD / 2;
-    const corrH = 22; // Corredores muito altos para o fator "wow" da escala
+    const hcD = 16; 
+    const hcZ = hubZ + hubD / 2 + hcD / 2; // 25 + 8 = 33
+    const corrH = 16; 
 
     // Tapar os buracos da parede sul acima dos corredores
-    addWall(cw, hubH - corrH, 1, hubX - 29, corrH + (hubH - corrH)/2, hubZ + hubD / 2, matWall);
-    addWall(cw, hubH - corrH, 1, hubX, corrH + (hubH - corrH)/2, hubZ + hubD / 2, matWall);
-    addWall(cw, hubH - corrH, 1, hubX + 29, corrH + (hubH - corrH)/2, hubZ + hubD / 2, matWall);
+    addWall(cw, hubH - corrH, 1, hubX - 23, corrH + (hubH - corrH) / 2, hubZ + hubD / 2, matWall);
+    addWall(cw, hubH - corrH, 1, hubX, corrH + (hubH - corrH) / 2, hubZ + hubD / 2, matWall);
+    addWall(cw, hubH - corrH, 1, hubX + 23, corrH + (hubH - corrH) / 2, hubZ + hubD / 2, matWall);
 
-    // Corredor Esquerdo (Seleção de Níveis)
-    const hlX = hubX - 29;
+    const matCor1 = new THREE.MeshStandardMaterial({ color: 0x334433, roughness: 0.9 }); // Esmeralda
+    const matCor2 = new THREE.MeshStandardMaterial({ color: 0x443333, roughness: 0.9 }); // Carmesim
+    const matCor3 = new THREE.MeshStandardMaterial({ color: 0x333344, roughness: 0.9 }); // Azul escuro
+
+    // Corredor Esquerdo (Fácil / Seleção de Níveis) - Verde Esmeralda
+    const hlX = hubX - 23;
     worldGroup.add(createFloor(cw, hcD, hlX, 0, hcZ, matFloor));
     worldGroup.add(createCeiling(cw, hcD, hlX, corrH, hcZ, matCeiling));
     addWall(1, corrH, hcD, hlX - cw / 2, corrH / 2, hcZ, matCorridorWall);
     addWall(1, corrH, hcD, hlX + cw / 2, corrH / 2, hcZ, matCorridorWall);
-    addWall(cw, corrH, 1, hlX, corrH / 2, hcZ + hcD / 2, matWall); 
+    addWall(cw, corrH, 1, hlX, corrH / 2, hcZ + hcD / 2, matWall); // Parede do fundo
+    createWallTorch(hlX - cw / 2 + 0.2, 5, 30, Math.PI / 2, 0x33ff33); // Fogo Verde
+    createWallTorch(hlX + cw / 2 - 0.2, 5, 30, -Math.PI / 2, 0x33ff33);
 
-    // Corredor Central (Modo História)
+    // Corredor Central (Normal / Modo História) - Laranja/Vermelho Carmesim
     const hcX = hubX;
     worldGroup.add(createFloor(cw, hcD, hcX, 0, hcZ, matFloor));
     worldGroup.add(createCeiling(cw, hcD, hcX, corrH, hcZ, matCeiling));
     addWall(1, corrH, hcD, hcX - cw / 2, corrH / 2, hcZ, matCorridorWall);
     addWall(1, corrH, hcD, hcX + cw / 2, corrH / 2, hcZ, matCorridorWall);
-    addWall(cw, corrH, 1, hcX, corrH / 2, hcZ + hcD / 2, matWall);
+    addWall(cw, corrH, 1, hcX, corrH / 2, hcZ + hcD / 2, matWall); // Parede do fundo
+    createWallTorch(hcX - cw / 2 + 0.2, 5, 30, Math.PI / 2, 0xff3333); // Fogo Vermelho
+    createWallTorch(hcX + cw / 2 - 0.2, 5, 30, -Math.PI / 2, 0xff3333);
 
-    // Corredor Direito (Modo Infinito)
-    const hrX = hubX + 29;
+    // Corredor Direito (Difícil / Modo Infinito) - Azul Escuro
+    const hrX = hubX + 23;
     worldGroup.add(createFloor(cw, hcD, hrX, 0, hcZ, matFloor));
     worldGroup.add(createCeiling(cw, hcD, hrX, corrH, hcZ, matCeiling));
     addWall(1, corrH, hcD, hrX - cw / 2, corrH / 2, hcZ, matCorridorWall);
     addWall(1, corrH, hcD, hrX + cw / 2, corrH / 2, hcZ, matCorridorWall);
-    addWall(cw, corrH, 1, hrX, corrH / 2, hcZ + hcD / 2, matWall);
+    addWall(cw, corrH, 1, hrX, corrH / 2, hcZ + hcD / 2, matWall); // Parede do fundo
+    createWallTorch(hrX - cw / 2 + 0.2, 5, 30, Math.PI / 2, 0x3333ff); // Fogo Azul
+    createWallTorch(hrX + cw / 2 - 0.2, 5, 30, -Math.PI / 2, 0x3333ff);
 
 
     // ----------------------------------------------------
@@ -272,7 +308,7 @@ export function buildWorld(scene) {
         pillarTex.repeat.set(3, 4);
 
         const matPillar = new THREE.MeshStandardMaterial({
-            map: pillarTex, 
+            map: pillarTex,
             roughness: 0.9,
             metalness: 0.0
         });
@@ -303,9 +339,9 @@ export function buildWorld(scene) {
 
     // Criar 4 pilares nas extremidades da Sala 1
     createPillar(-10, -8);
-    createPillar( 10, -8);
-    createPillar(-10,  8);
-    createPillar( 10,  8);
+    createPillar(10, -8);
+    createPillar(-10, 8);
+    createPillar(10, 8);
 
     // ----------------------------------------------------
     // OBJETOS COMPLEXOS (Requisito 1 - Construção com Primitivas)
@@ -316,21 +352,22 @@ export function buildWorld(scene) {
     // Demonstra: BoxGeo + CylinderGeo + ConeGeo + TorusGeo + SphereGeo
     //            Material nativo (suporte) + Textura importada (parede) + Emissive (chama)
     // ----------------------------------------------------
-    function createWallTorch(x, y, z, rotY) {
+    function createWallTorch(x, y, z, rotY, lightColor = 0xff8833) {
         const group = new THREE.Group();
 
-        // 1. Suporte de parede (BoxGeometry — material nativo metálico)
-        const matIron = new THREE.MeshStandardMaterial({
-            color: 0x3a3a3a,
-            metalness: 0.9,
-            roughness: 0.3
+        // 1. Suporte preso à parede (BoxGeometry com textura)
+        const matSupport = new THREE.MeshStandardMaterial({
+            map: texWall, // Textura importada
+            color: 0x555555,
+            roughness: 0.9
         });
-        const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.35), matIron);
-        bracket.position.set(0, 0, 0.175);
-        group.add(bracket);
+        const support = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.4, 0.5), matSupport);
+        support.position.set(0, 0.2, 0.25);
+        group.add(support);
 
-        // 2. Haste vertical (CylinderGeometry — material nativo)
-        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.6, 6), matIron);
+        // 2. Haste de metal (CylinderGeometry — material nativo)
+        const matIron = new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.8, roughness: 0.4 });
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.6), matIron);
         stem.position.set(0, 0.3, 0.35);
         group.add(stem);
 
@@ -350,10 +387,10 @@ export function buildWorld(scene) {
         rim.rotation.x = Math.PI / 2;
         group.add(rim);
 
-        // 5. Chama (ConeGeometry — material emissivo, sem textura = material nativo puro)
+        // 5. Chama (ConeGeometry — material emissivo, com cor dinâmica)
         const matFlame = new THREE.MeshStandardMaterial({
-            color: 0xff6600,
-            emissive: new THREE.Color(0xff3300),
+            color: lightColor,
+            emissive: new THREE.Color(lightColor),
             emissiveIntensity: 1.5,
             roughness: 1.0,
             transparent: true,
@@ -363,10 +400,10 @@ export function buildWorld(scene) {
         flame.position.set(0, 0.92, 0.35);
         group.add(flame);
 
-        // 6. Brasa central (SphereGeometry — emissive intenso = efeito de núcleo quente)
+        // 6. Brasa central (SphereGeometry — núcleo quente dinâmico)
         const matEmber = new THREE.MeshStandardMaterial({
-            color: 0xffcc00,
-            emissive: new THREE.Color(0xffaa00),
+            color: 0xffffff,
+            emissive: new THREE.Color(lightColor),
             emissiveIntensity: 2.0
         });
         const ember = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), matEmber);
@@ -377,11 +414,11 @@ export function buildWorld(scene) {
         group.rotation.y = rotY;
         scene.add(group);
 
-        // PointLight que simula a luz da tocha
-        const torchLight = new THREE.PointLight(0xff8833, 2.0, 12);
+        // PointLight que simula a luz da tocha com a nova cor
+        const torchLight = new THREE.PointLight(lightColor, 1.2, 8);
         torchLight.position.set(x + Math.sin(rotY) * 0.5, y + 0.9, z + Math.cos(rotY) * 0.5);
         scene.add(torchLight);
-        torchLights.push({ light: torchLight, baseIntensity: 2.0, flameMesh: flame, emberMesh: ember });
+        torchLights.push({ light: torchLight, baseIntensity: 1.2, flameMesh: flame, emberMesh: ember });
 
         return group;
     }
@@ -394,17 +431,29 @@ export function buildWorld(scene) {
     // Tochas no Corredor
     createWallTorch(corridorX - corridorW / 2 + 0.2, 5.0, corridorZ, Math.PI / 2);
     createWallTorch(corridorX + corridorW / 2 - 0.2, 5.0, corridorZ, -Math.PI / 2);
+
     // Tochas na Sala 2
     createWallTorch(room2X - room2W / 2 + 0.2, 5.0, room2Z - 5, Math.PI / 2);
     createWallTorch(room2X + room2W / 2 - 0.2, 5.0, room2Z - 5, -Math.PI / 2);
+    // Tochas no HUB (Sala inicial)
+    createWallTorch(hubX - 25, 5.0, hubZ - 29.8, 0); // Parede Norte (Esq)
+    createWallTorch(hubX + 25, 5.0, hubZ - 29.8, 0); // Parede Norte (Dir)
+    createWallTorch(hubX - 39.8, 5.0, hubZ - 15, Math.PI / 2); // Parede Oeste (Norte)
+    createWallTorch(hubX - 39.8, 5.0, hubZ + 15, Math.PI / 2); // Parede Oeste (Sul)
+    createWallTorch(hubX + 39.8, 5.0, hubZ - 15, -Math.PI / 2); // Parede Este (Norte)
+    createWallTorch(hubX + 39.8, 5.0, hubZ + 15, -Math.PI / 2); // Parede Este (Sul)
+    
+    // Tochas na Parede Sul (a parede dos portais) - entre os portais
+    createWallTorch(hubX - 11.5, 5.0, hubZ + 24.8, Math.PI); // Entre portal Esquerdo e Central
+    createWallTorch(hubX + 11.5, 5.0, hubZ + 24.8, Math.PI); // Entre portal Central e Direito
 
     // 1. Heavy Plasma Cannon — construído com primitivas
     function createWeaponPickup(x, y, z) {
         const group = new THREE.Group();
 
         // Paleta de cores simples e visível
-        const matBody   = new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.7, roughness: 0.3 });
-        const matDark   = new THREE.MeshStandardMaterial({ color: 0x444444, metalness: 0.8, roughness: 0.2 });
+        const matBody = new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.7, roughness: 0.3 });
+        const matDark = new THREE.MeshStandardMaterial({ color: 0x444444, metalness: 0.8, roughness: 0.2 });
         const matOrange = new THREE.MeshStandardMaterial({ color: 0xff5500, metalness: 0.3, roughness: 0.5 });
         const matEnergy = new THREE.MeshStandardMaterial({
             color: 0xff8800,
@@ -482,30 +531,30 @@ export function buildWorld(scene) {
     function createAmmoCrate(x, y, z) {
         const group = new THREE.Group();
         const len = 0.42, r = 0.14;
-        const matCap   = new THREE.MeshBasicMaterial({ color: 0x282828 });
-        const matDark  = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
+        const matCap = new THREE.MeshBasicMaterial({ color: 0x282828 });
+        const matDark = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
         const matGlass = new THREE.MeshStandardMaterial({ color: 0x221100, transparent: true, opacity: 0.30, side: THREE.DoubleSide });
-        const matCore  = new THREE.MeshStandardMaterial({ color: 0xff8800, emissive: new THREE.Color(0xff4400), emissiveIntensity: 8.0 });
+        const matCore = new THREE.MeshStandardMaterial({ color: 0xff8800, emissive: new THREE.Color(0xff4400), emissiveIntensity: 8.0 });
         for (const yOff of [r, -r]) {
             // Nucleo emissivo
-            const core = new THREE.Mesh(new THREE.CylinderGeometry(r*0.52, r*0.52, len, 12), matCore);
-            core.rotation.x = Math.PI/2; core.position.y = yOff; group.add(core);
+            const core = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.52, r * 0.52, len, 12), matCore);
+            core.rotation.x = Math.PI / 2; core.position.y = yOff; group.add(core);
             // Casca transparente
             const shell = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 16), matGlass);
-            shell.rotation.x = Math.PI/2; shell.position.y = yOff; group.add(shell);
+            shell.rotation.x = Math.PI / 2; shell.position.y = yOff; group.add(shell);
             // Detalhes nas pontas
-            for (const ze of [len/2, -len/2]) {
+            for (const ze of [len / 2, -len / 2]) {
                 const sign = ze > 0 ? 1 : -1;
                 // Tampa principal — mais larga e grossa que o corpo
-                const cap = new THREE.Mesh(new THREE.CylinderGeometry(r*1.35, r*1.35, 0.08, 14), matCap);
-                cap.rotation.x = Math.PI/2; cap.position.set(0, yOff, ze + sign*0.04); group.add(cap);
+                const cap = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.35, r * 1.35, 0.08, 14), matCap);
+                cap.rotation.x = Math.PI / 2; cap.position.set(0, yOff, ze + sign * 0.04); group.add(cap);
                 // Anel interior
-                const innerRing = new THREE.Mesh(new THREE.TorusGeometry(r*0.75, 0.018, 8, 16), matDark);
-                innerRing.position.set(0, yOff, ze + sign*0.09);
-                innerRing.rotation.y = Math.PI/2; group.add(innerRing);
+                const innerRing = new THREE.Mesh(new THREE.TorusGeometry(r * 0.75, 0.018, 8, 16), matDark);
+                innerRing.position.set(0, yOff, ze + sign * 0.09);
+                innerRing.rotation.y = Math.PI / 2; group.add(innerRing);
                 // Nozzle
-                const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(r*0.38, r*0.50, 0.04, 10), matDark);
-                nozzle.rotation.x = Math.PI/2; nozzle.position.set(0, yOff, ze + sign*0.115); group.add(nozzle);
+                const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.38, r * 0.50, 0.04, 10), matDark);
+                nozzle.rotation.x = Math.PI / 2; nozzle.position.set(0, yOff, ze + sign * 0.115); group.add(nozzle);
             }
         }
         group.position.set(x, y, z);
@@ -545,6 +594,7 @@ export function buildWorld(scene) {
         interactDistance: 3.2,
     };
     worldGroup.add(door1);
+    colliders.push(door1);
     // ----------------------------------------------------
     // PIT ROOM (Sala com Profundidade - Nível 4)
     // ----------------------------------------------------
@@ -600,6 +650,10 @@ export function buildWorld(scene) {
 
     scene.add(worldGroup);
 
+    // ----------------------------------------------------
+    // OBJETOS COM ANIMAÇÃO CUSTOMIZADA
+    // ----------------------------------------------------
+
     return {
         objetosAnimados: [weapon1, ammoRPG, ammoShotgun],
         colliders,
@@ -608,13 +662,13 @@ export function buildWorld(scene) {
         torchLights,  // Para o app.js animar o flickering das tochas
         layout: {
             roomHeight,
-            hub: { x: hubX, z: hubZ },
+            hub: { x: hubX, z: spawnZ, y: 5 }, // Alinhado com as novas escadas
             room1: { x: room1X, z: room1Z, w: room1W, d: room1D },
             corridor: { x: corridorX, z: corridorZ, w: corridorW, d: corridorD },
             room2: { x: room2X, z: room2Z, w: room2W, d: room2D },
             level2: { x: level2X, z: level2Z, w: level2W, d: level2D },
             deathmatch: { x: dmX, z: dmZ, w: dmW, d: dmD },
-            pitRoom: { x: pitX, z: pitZ + pitD/2 - pitLedge/2, y: 0, w: pitW, d: pitD }, // Ponto de spawn no rebordo sul
+            pitRoom: { x: pitX, z: pitZ + pitD / 2 - pitLedge / 2, y: 0, w: pitW, d: pitD }, // Ponto de spawn no rebordo sul
         }
     };
 }
