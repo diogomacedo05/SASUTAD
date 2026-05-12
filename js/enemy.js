@@ -3,15 +3,15 @@ import { clone as skeletonClone } from 'SkeletonUtils';
 
 export class Enemy {
     constructor(x, y, z, scene, aiType = 1, speed = 5.0) {
-        this.aiType = aiType; // 1: Patrulha+Visão | 2: Emboscada/Flanking
-        this.state = aiType === 1 ? 'PATROL' : 'IDLE';
+        this.aiType = aiType; // 1: Patrulha | 2: Emboscada | 3: Atirador Estacionário
+        this.state = (aiType === 1 || aiType === 3) ? 'PATROL' : 'IDLE';
         this.health = 100;
-        this.speed = speed;
-        this.attackRange = 2.0;
-        this.aggroRange = aiType === 1 ? 15.0 : 25.0; // Inimigo 1 vê menos longe
-        this.damage = 15;
+        this.speed = aiType === 3 ? speed * 0.4 : speed;
+        this.attackRange = aiType === 3 ? 20.0 : 2.0;
+        this.aggroRange = aiType === 1 ? 15.0 : (aiType === 3 ? 30.0 : 25.0);
+        this.damage = aiType === 3 ? 20 : 15;
         this.attackCooldown = 0;
-        this.attackCooldownTime = 1.0;
+        this.attackCooldownTime = aiType === 3 ? 2.0 : 1.0;
 
         // Variaveis IA 1 (Patrulha)
         this.patrolTarget = new THREE.Vector3(x, y, z);
@@ -58,18 +58,29 @@ export class Enemy {
         if (this.model) {
             this.model.traverse((child) => {
                 if (child.isMesh && child.material) {
-                    if (child.userData.origEmissive === undefined) {
-                        child.userData.origEmissive = child.material.emissive ? child.material.emissive.clone() : new THREE.Color(0x000000);
+                    if (child.material.emissive !== undefined) {
+                        if (child.userData.origEmissive === undefined) {
+                            child.userData.origEmissive = child.material.emissive.clone();
+                        }
+                        child.material.emissive.setHex(0xff0000);
+                    } else if (child.material.color !== undefined) {
+                        if (child.userData.origColor === undefined) {
+                            child.userData.origColor = child.material.color.clone();
+                        }
+                        child.material.color.setHex(0xff0000);
                     }
-                    if (child.material.emissive) child.material.emissive.setHex(0xff0000);
                 }
             });
 
             setTimeout(() => {
                 if (this.model && this.state !== 'DEAD') {
                     this.model.traverse((child) => {
-                        if (child.isMesh && child.material && child.userData.origEmissive) {
-                            child.material.emissive.copy(child.userData.origEmissive);
+                        if (child.isMesh && child.material) {
+                            if (child.material.emissive && child.userData.origEmissive) {
+                                child.material.emissive.copy(child.userData.origEmissive);
+                            } else if (child.material.color && child.userData.origColor) {
+                                child.material.color.copy(child.userData.origColor);
+                            }
                         }
                     });
                 }
@@ -80,6 +91,8 @@ export class Enemy {
             this.state = 'DEAD';
             this.health = 0;
             this.deathTimer = 8.0;
+            
+            // Forçar o inimigo a deitar-se
             this.container.rotation.x = -Math.PI / 2;
             this.container.position.y = 0.3;
             this.colliderSphere.center.y = -100;
@@ -88,8 +101,12 @@ export class Enemy {
 
             if (this.model) {
                 this.model.traverse((child) => {
-                    if (child.isMesh && child.material && child.userData.origEmissive) {
-                        child.material.emissive.copy(child.userData.origEmissive);
+                    if (child.isMesh && child.material) {
+                        if (child.material.emissive && child.userData.origEmissive) {
+                            child.material.emissive.copy(child.userData.origEmissive);
+                        } else if (child.material.color && child.userData.origColor) {
+                            child.material.color.copy(child.userData.origColor);
+                        }
                     }
                 });
             }
@@ -133,7 +150,7 @@ export class Enemy {
         });
         
         // Aplicar escala (o grunt.glb estava a ficar gigante)
-        this.model.scale.set(1.0, 1.0, 1.0);
+        this.model.scale.set(1.4, 1.4, 1.4);
         this.container.add(this.model);
 
         // --- CORREÇÃO DE POSIÇÃO (FORÇAR PARA CIMA) ---
@@ -172,14 +189,24 @@ export class Enemy {
                 const name = clip.name.toLowerCase();
                 if (name.includes('idle') || name.includes('static')) this.actions['idle'] = this.mixer.clipAction(clip);
                 if (name.includes('walk') || name.includes('run') || name.includes('chase') || name.includes('wlk')) this.actions['walk'] = this.mixer.clipAction(clip);
-                if (name.includes('attack') || name.includes('fire') || name.includes('hit')) this.actions['attack'] = this.mixer.clipAction(clip);
                 if (name.includes('death') || name.includes('die') || name.includes('dk')) this.actions['death'] = this.mixer.clipAction(clip);
+                
+                // Animações específicas do mutant_grunt
+                if (name.includes('punch')) this.actions['punch'] = this.mixer.clipAction(clip);
+                if (name.includes('shoot')) this.actions['shoot'] = this.mixer.clipAction(clip);
+                if (name.includes('attack') || name.includes('hit')) this.actions['generic_attack'] = this.mixer.clipAction(clip);
             });
 
             if (!this.actions['idle']) this.actions['idle'] = this.mixer.clipAction(gltf.animations[0]);
             if (!this.actions['walk']) this.actions['walk'] = this.actions['idle'];
-            if (!this.actions['attack']) this.actions['attack'] = this.actions['idle'];
             if (!this.actions['death']) this.actions['death'] = this.actions['idle'];
+
+            // Atribuir 'attack' dependendo do tipo de inimigo
+            if (this.aiType === 3) {
+                this.actions['attack'] = this.actions['shoot'] || this.actions['generic_attack'] || this.actions['idle'];
+            } else {
+                this.actions['attack'] = this.actions['punch'] || this.actions['generic_attack'] || this.actions['idle'];
+            }
 
             this.playAnimation('idle');
         }
@@ -305,7 +332,7 @@ export class Enemy {
                 } else if (distanceToPlayer > this.aggroRange * 2.0) {
                     this.state = this.aiType === 1 ? 'PATROL' : 'IDLE';
                 } else {
-                    if (this.aiType === 1) {
+                    if (this.aiType === 1 || this.aiType === 3) {
                         if (!this.hasLineOfSight(playerPos, colliderBoxes)) {
                             this.patrolTarget.copy(playerPos);
                             this.state = 'PATROL'; 
@@ -331,6 +358,9 @@ export class Enemy {
                 } else {
                     if (this.attackCooldown <= 0) {
                         this.attackCooldown = this.attackCooldownTime;
+                        if (this.aiType === 3) {
+                            return { type: 'shoot', damage: this.damage };
+                        }
                         return this.damage; 
                     }
                 }

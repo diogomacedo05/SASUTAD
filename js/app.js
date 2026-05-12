@@ -294,22 +294,22 @@ const inimigos = [
     new Enemy(4, 0, 45, cena, 2, 7.0),
 
     // Inimigos do nível 2 (bloco separado)
-    new Enemy(level2Spawn.x - 18, 0, level2Spawn.z - 10, cena, 1, 4.2),
+    new Enemy(level2Spawn.x - 18, 0, level2Spawn.z - 10, cena, 3, 4.2),
     new Enemy(level2Spawn.x + 18, 0, level2Spawn.z - 10, cena, 1, 4.4),
     new Enemy(level2Spawn.x - 10, 0, level2Spawn.z + 14, cena, 2, 7.0),
-    new Enemy(level2Spawn.x + 10, 0, level2Spawn.z + 14, cena, 2, 7.2),
+    new Enemy(level2Spawn.x + 10, 0, level2Spawn.z + 14, cena, 3, 7.2),
     new Enemy(level2Spawn.x, 0, level2Spawn.z + 24, cena, 1, 4.8),
 
     // Inimigos do Deathmatch (bloco separado dmX=-250, dmZ=0)
-    new Enemy(-250 - 15, 0, 0 - 15, cena, 1, 5.0),
+    new Enemy(-250 - 15, 0, 0 - 15, cena, 3, 5.0),
     new Enemy(-250 + 15, 0, 0 - 15, cena, 2, 6.0),
     new Enemy(-250, 0, 0 + 15, cena, 1, 5.5),
-    new Enemy(-250 - 10, 0, 0 + 10, cena, 2, 7.0),
+    new Enemy(-250 - 10, 0, 0 + 10, cena, 3, 7.0),
     new Enemy(-250 + 10, 0, 0 + 10, cena, 1, 5.2),
 
     // Inimigos do Nível 4 (Pit Room)
     new Enemy(0 - 15, -20, 150 + 10, cena, 1, 4.5),
-    new Enemy(0 + 15, -20, 150 + 10, cena, 2, 6.0),
+    new Enemy(0 + 15, -20, 150 + 10, cena, 3, 6.0),
     new Enemy(0, -20, 150 - 15, cena, 1, 5.0),
 ];
 
@@ -330,8 +330,8 @@ for (const ini of inimigos) {
     }
 }
 
-// --- CARREGAR O MODELO DOS INIMIGOS (GRUNT .GLB) ---
-gltfLoader.load('./Models/grunt.glb', (gltf) => {
+// --- CARREGAR O MODELO DOS INIMIGOS (MUTANT GRUNT .GLB) ---
+gltfLoader.load('./Models/mutant_grunt.glb', (gltf) => {
     gltf.scene.traverse((child) => {
         if (child.isMesh) {
             child.castShadow = true;
@@ -934,7 +934,7 @@ function onEnemyKilled(enemy, weaponKilled) {
         somMorte.play();
     }
     droparMedkit(enemy);
-    
+
     if (weaponKilled) {
         let base = null;
         let pType = null;
@@ -945,7 +945,7 @@ function onEnemyKilled(enemy, weaponKilled) {
             base = ammoRPGModel;
             pType = 'rpg';
         }
-        
+
         if (base) {
             const clone = base.clone(true);
             const x = enemy.container.position.x + 1.2; // Offset para não sobrepor com medkit
@@ -961,7 +961,7 @@ function onEnemyKilled(enemy, weaponKilled) {
                 level: enemy.container.userData.level || 1,
                 isDrop: true
             };
-            
+
             cena.add(clone);
             objetosAnimados.push(clone);
             extraAmmoPickups.push(clone);
@@ -1638,19 +1638,12 @@ document.addEventListener('pointerlockchange', () => {
     ignorarProximoMouseMove = isLocked;
 });
 
-// Lógica do Ecrã de Entrada (para ativar áudio)
-const overlayInicio = document.getElementById('overlay-inicio');
-
-overlayInicio.addEventListener('click', () => {
-    overlayInicio.classList.add('hidden');
-    menuContainer.classList.remove('hidden');
-    menuContainer.style.opacity = "1";
-
-    // Tocar a música do menu
-    if (musicaMenu.buffer && !musicaMenu.isPlaying) {
+// Lógica para tocar a música do menu no primeiro clique do utilizador
+document.addEventListener('click', () => {
+    if (!jogoIniciado && musicaMenu && musicaMenu.buffer && !musicaMenu.isPlaying) {
         musicaMenu.play();
     }
-});
+}, { once: true });
 
 // Lógica do Botão START no Menu (Entrar no Jogo)
 const startBtn = document.getElementById('start-btn');
@@ -2293,7 +2286,7 @@ function loop() {
         // Apanhar munições extra (Nível 2 e Drops)
         for (const p of extraAmmoPickups) {
             if (!p || !p.userData || p.userData.isExtraPickup !== true) continue;
-            
+
             // Só ignorar se for munição fixa de outro nível
             if (!p.userData.isDrop && p.userData.level !== undefined && p.userData.level !== salaAtual) continue;
 
@@ -2359,7 +2352,7 @@ function loop() {
             p.mesh.position.add(mov);
 
             // Colisões do míssil/bala
-            const missilSphere = new THREE.Sphere(p.mesh.position, (p.type === 'rpg') ? 0.3 : 0.1);
+            const missilSphere = new THREE.Sphere(p.mesh.position, (p.type === 'rpg') ? 0.3 : (p.type === 'enemy_fireball' ? 0.25 : 0.1));
             let hit = false;
             let hitPoint = p.mesh.position.clone();
 
@@ -2379,18 +2372,26 @@ function loop() {
                 hit = true;
             }
 
-            // 2. Inimigos (Impacto Direto)
+            // 2. Inimigos ou Jogador (Impacto Direto)
             if (!hit) {
-                for (const ini of inimigos) {
-                    if (ini.state !== 'DEAD') {
-                        ini.colliderSphere.center.set(
-                            ini.container.position.x,
-                            ini.container.position.y + (ini.colliderOffsetY ?? 1.0),
-                            ini.container.position.z
-                        );
-                        if (ini.colliderSphere.intersectsSphere(missilSphere)) {
-                            hit = true;
-                            break; // Se bateu no inimigo em cheio, faz trigger!
+                if (p.type === 'enemy_fireball') {
+                    const playerCenter = new THREE.Vector3(camara.position.x, camara.position.y - 1.0, camara.position.z);
+                    if (missilSphere.center.distanceTo(playerCenter) < 0.6 + missilSphere.radius) {
+                        hit = true;
+                        levarDano(p.damage);
+                    }
+                } else {
+                    for (const ini of inimigos) {
+                        if (ini.state !== 'DEAD') {
+                            ini.colliderSphere.center.set(
+                                ini.container.position.x,
+                                ini.container.position.y + (ini.colliderOffsetY ?? 1.0),
+                                ini.container.position.z
+                            );
+                            if (ini.colliderSphere.intersectsSphere(missilSphere)) {
+                                hit = true;
+                                break; // Se bateu no inimigo em cheio, faz trigger!
+                            }
                         }
                     }
                 }
@@ -2499,6 +2500,14 @@ function loop() {
                     faisca.position.copy(hitPoint);
                     cena.add(faisca);
                     explosioes.push({ mesh: faisca, scale: 1.0, maxScale: 0.5, lifetime: 0.1 });
+                } else if (p.type === 'enemy_fireball') {
+                    // Pequena faísca vermelha
+                    const geomFaisca = new THREE.SphereGeometry(0.3, 8, 8);
+                    const matFaisca = new THREE.MeshBasicMaterial({ color: 0xff3300, transparent: true, opacity: 0.8 });
+                    const faisca = new THREE.Mesh(geomFaisca, matFaisca);
+                    faisca.position.copy(hitPoint);
+                    cena.add(faisca);
+                    explosioes.push({ mesh: faisca, scale: 1.0, maxScale: 0.8, lifetime: 0.15 });
                 }
 
                 cena.remove(p.mesh);
@@ -2591,9 +2600,31 @@ function loop() {
     if (jogoIniciado && isLocked) {
         for (const inimigo of inimigos) {
             if ((inimigo?.container?.userData?.level ?? salaAtual) !== salaAtual) continue;
-            const dano = inimigo.update(delta, camara.position, colliderBoxes, inimigos);
-            if (dano > 0) {
-                levarDano(dano);
+            const result = inimigo.update(delta, camara.position, colliderBoxes, inimigos);
+            if (typeof result === 'number' && result > 0) {
+                levarDano(result);
+            } else if (typeof result === 'object' && result.type === 'shoot') {
+                const origin = new THREE.Vector3(
+                    inimigo.container.position.x,
+                    inimigo.container.position.y + (inimigo.colliderOffsetY || 1.0),
+                    inimigo.container.position.z
+                );
+                const target = new THREE.Vector3(camara.position.x, camara.position.y - 0.5, camara.position.z);
+                const dir = new THREE.Vector3().subVectors(target, origin).normalize();
+
+                const geom = new THREE.SphereGeometry(0.25, 8, 8);
+                const mat = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+                const fireball = new THREE.Mesh(geom, mat);
+                fireball.position.copy(origin);
+                cena.add(fireball);
+
+                projeteis.push({
+                    mesh: fireball,
+                    velocity: dir.multiplyScalar(12), // Velocidade do projétil inimigo
+                    lifetime: 5.0,
+                    type: 'enemy_fireball',
+                    damage: result.damage
+                });
             }
         }
     }
