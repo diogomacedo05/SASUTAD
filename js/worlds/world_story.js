@@ -20,16 +20,16 @@ export function buildStoryMap(scene) {
         return tex;
     }
 
-    const texWall    = loadRetroTexture('./Images/wall_stone.png', 2, 1);
-    const texFloor   = loadRetroTexture('./Images/floor.png', 4, 4);
+    const texWall = loadRetroTexture('./Images/wall_stone.png', 2, 1);
+    const texFloor = loadRetroTexture('./Images/floor.png', 4, 4);
     const texCeiling = loadRetroTexture('./Images/wall_stone.png', 3, 3);
-    const texDoor    = loadRetroTexture('./Images/porta.svg', 1, 1);
+    const texDoor = loadRetroTexture('./Images/porta.svg', 1, 1);
 
-    const matFloor   = new THREE.MeshStandardMaterial({ map: texFloor, color: 0xffffff });
-    const matWall    = new THREE.MeshStandardMaterial({ map: texWall,  color: 0xffffff });
+    const matFloor = new THREE.MeshStandardMaterial({ map: texFloor, color: 0xffffff });
+    const matWall = new THREE.MeshStandardMaterial({ map: texWall, color: 0xffffff });
     const matCeiling = new THREE.MeshStandardMaterial({ map: texCeiling, color: 0xaaaaaa, roughness: 1.0, side: THREE.DoubleSide });
     const matCorridorWall = new THREE.MeshStandardMaterial({ map: texWall, color: 0xffffff });
-    const matDoor    = new THREE.MeshStandardMaterial({ map: texDoor, color: 0xffffff, roughness: 0.8, metalness: 0.2 });
+    const matDoor = new THREE.MeshStandardMaterial({ map: texDoor, color: 0xffffff, roughness: 0.8, metalness: 0.2 });
 
     function createWall(w, h, d, x, y, z, mat) {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -61,16 +61,16 @@ export function buildStoryMap(scene) {
     function createWallTorch(x, y, z, rotY, lightColor = 0xff8833) {
         const group = new THREE.Group();
         const matSupport = new THREE.MeshStandardMaterial({ map: texWall, color: 0x555555, roughness: 0.9 });
-        const matIron    = new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.8, roughness: 0.4 });
-        const matCup     = new THREE.MeshStandardMaterial({ map: texWall, color: 0x4a3010, roughness: 0.8 });
-        const matFlame   = new THREE.MeshStandardMaterial({ color: lightColor, emissive: new THREE.Color(lightColor), emissiveIntensity: 1.5, roughness: 1.0, transparent: true, opacity: 0.9 });
-        const matEmber   = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: new THREE.Color(lightColor), emissiveIntensity: 2.0 });
+        const matIron = new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.8, roughness: 0.4 });
+        const matCup = new THREE.MeshStandardMaterial({ map: texWall, color: 0x4a3010, roughness: 0.8 });
+        const matFlame = new THREE.MeshStandardMaterial({ color: lightColor, emissive: new THREE.Color(lightColor), emissiveIntensity: 1.5, roughness: 1.0, transparent: true, opacity: 0.9 });
+        const matEmber = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: new THREE.Color(lightColor), emissiveIntensity: 2.0 });
         const support = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.4, 0.5), matSupport); support.position.set(0, 0.2, 0.25); group.add(support);
-        const stem    = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.6), matIron); stem.position.set(0, 0.3, 0.35); group.add(stem);
-        const cup     = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.08, 0.18, 8), matCup); cup.position.set(0, 0.64, 0.35); group.add(cup);
-        const rim     = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.025, 6, 8), matIron); rim.position.set(0, 0.73, 0.35); rim.rotation.x = Math.PI / 2; group.add(rim);
-        const flame   = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.28, 6), matFlame); flame.position.set(0, 0.92, 0.35); group.add(flame);
-        const ember   = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), matEmber); ember.position.set(0, 0.74, 0.35); group.add(ember);
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.6), matIron); stem.position.set(0, 0.3, 0.35); group.add(stem);
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.08, 0.18, 8), matCup); cup.position.set(0, 0.64, 0.35); group.add(cup);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.025, 6, 8), matIron); rim.position.set(0, 0.73, 0.35); rim.rotation.x = Math.PI / 2; group.add(rim);
+        const flame = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.28, 6), matFlame); flame.position.set(0, 0.92, 0.35); group.add(flame);
+        const ember = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), matEmber); ember.position.set(0, 0.74, 0.35); group.add(ember);
         group.position.set(x, y, z); group.rotation.y = rotY; worldGroup.add(group); // Deve estar no worldGroup para ser removido no unload
         const torchLight = new THREE.PointLight(lightColor, 2.0, 12);
         torchLight.position.set(x + Math.sin(rotY) * 0.5, y + 0.9, z + Math.cos(rotY) * 0.5);
@@ -81,10 +81,10 @@ export function buildStoryMap(scene) {
     function createPillar(x, z, roomHeight) {
         const group = new THREE.Group();
         const pillarTex = texWall.clone(); pillarTex.needsUpdate = true; pillarTex.repeat.set(3, 4);
-        const matPillar  = new THREE.MeshStandardMaterial({ map: pillarTex, roughness: 0.9 });
+        const matPillar = new THREE.MeshStandardMaterial({ map: pillarTex, roughness: 0.9 });
         const matCapital = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.5 });
-        const base    = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.8, 0.5, 8), matCapital); base.position.y = 0.25; group.add(base);
-        const shaft   = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.55, roomHeight - 0.6, 8), matPillar); shaft.position.y = roomHeight / 2 + 0.1; shaft.castShadow = shaft.receiveShadow = true; group.add(shaft);
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.8, 0.5, 8), matCapital); base.position.y = 0.25; group.add(base);
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.55, roomHeight - 0.6, 8), matPillar); shaft.position.y = roomHeight / 2 + 0.1; shaft.castShadow = shaft.receiveShadow = true; group.add(shaft);
         const capital = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.52, 0.55, 8), matCapital); capital.position.y = roomHeight - 0.15; group.add(capital);
         group.position.set(x, 0, z);
         scene.add(group); colliders.push(shaft);
@@ -104,8 +104,8 @@ export function buildStoryMap(scene) {
 
     createPillar(-10, -8, roomHeight);
     createPillar(10, -8, roomHeight);
-    createPillar(-10,  8, roomHeight);
-    createPillar(10,  8, roomHeight);
+    createPillar(-10, 8, roomHeight);
+    createPillar(10, 8, roomHeight);
 
     const corridorW = 6, corridorD = 15;
     const corridorX = room1X, corridorZ = room1Z + room1D / 2 + corridorD / 2;
@@ -154,11 +154,11 @@ export function buildStoryMap(scene) {
     // Arma e munição
     function createWeaponPickup(x, y, z) {
         const group = new THREE.Group();
-        const matBody   = new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.7, roughness: 0.3 });
-        const matDark   = new THREE.MeshStandardMaterial({ color: 0x444444, metalness: 0.8, roughness: 0.2 });
+        const matBody = new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.7, roughness: 0.3 });
+        const matDark = new THREE.MeshStandardMaterial({ color: 0x444444, metalness: 0.8, roughness: 0.2 });
         const matOrange = new THREE.MeshStandardMaterial({ color: 0xff5500, metalness: 0.3, roughness: 0.5 });
         const matEnergy = new THREE.MeshStandardMaterial({ color: 0xff8800, emissive: new THREE.Color(0xff6600), emissiveIntensity: 3.0, roughness: 0.0, metalness: 0.0 });
-        const matGlow   = new THREE.MeshStandardMaterial({ color: 0xffaa00, emissive: new THREE.Color(0xff5500), emissiveIntensity: 2.0, transparent: true, opacity: 0.7 });
+        const matGlow = new THREE.MeshStandardMaterial({ color: 0xffaa00, emissive: new THREE.Color(0xff5500), emissiveIntensity: 2.0, transparent: true, opacity: 0.7 });
         const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.4, 8), matBody); body.rotation.x = Math.PI / 2; group.add(body);
         const capBack = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.18, 8), matDark); capBack.rotation.x = Math.PI / 2; capBack.position.z = -0.79; group.add(capBack);
         const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.10, 1.2), matDark); rail.position.set(0, 0.28, -0.1); group.add(rail);
@@ -173,10 +173,10 @@ export function buildStoryMap(scene) {
     function createAmmoCrate(x, y, z) {
         const group = new THREE.Group();
         const len = 0.42, r = 0.14;
-        const matCap   = new THREE.MeshBasicMaterial({ color: 0x282828 });
-        const matDark  = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
+        const matCap = new THREE.MeshBasicMaterial({ color: 0x282828 });
+        const matDark = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
         const matGlass = new THREE.MeshStandardMaterial({ color: 0x221100, transparent: true, opacity: 0.30, side: THREE.DoubleSide });
-        const matCore  = new THREE.MeshStandardMaterial({ color: 0xff8800, emissive: new THREE.Color(0xff4400), emissiveIntensity: 8.0 });
+        const matCore = new THREE.MeshStandardMaterial({ color: 0xff8800, emissive: new THREE.Color(0xff4400), emissiveIntensity: 8.0 });
         for (const yOff of [r, -r]) {
             const core = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.52, r * 0.52, len, 12), matCore); core.rotation.x = Math.PI / 2; core.position.y = yOff; group.add(core);
             const shell = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 16), matGlass); shell.rotation.x = Math.PI / 2; shell.position.y = yOff; group.add(shell);
@@ -191,9 +191,14 @@ export function buildStoryMap(scene) {
     }
 
     // Pickups: lanca-missel na esquerda, balas de shotgun na direita (bem separados)
-    const weapon1     = createWeaponPickup(room1X - 12, 1.2, room1Z + 5);
-    const ammoRPG     = createAmmoCrate(room1X - 12, 0.5, room1Z + 10);
-    const ammoShotgun = createAmmoCrate(room1X + 12, 0.5, room1Z + 5);
+    const weapon1 = createWeaponPickup(room1X - 12, 1.2, room1Z + 5);
+    const ammoRPG = createAmmoCrate(room1X - 12, 0.5, room1Z + 10);
+
+    // ammoShotgun: grupo vazio — o visual e definido pelo shotgunshells.glb carregado em app.js
+    const ammoShotgunGroup = new THREE.Group();
+    ammoShotgunGroup.position.set(room1X + 12, 0.5, room1Z + 5);
+    scene.add(ammoShotgunGroup);
+    const ammoShotgun = ammoShotgunGroup;
 
     scene.add(worldGroup);
 
@@ -206,11 +211,11 @@ export function buildStoryMap(scene) {
         objetosAnimados: [weapon1, ammoRPG, ammoShotgun],
         layout: {
             roomHeight,
-            room1:  { x: room1X, z: room1Z, w: room1W, d: room1D },
+            room1: { x: room1X, z: room1Z, w: room1W, d: room1D },
             corridor: { x: corridorX, z: corridorZ, w: corridorW, d: corridorD },
-            room2:  { x: room2X, z: room2Z, w: room2W, d: room2D },
+            room2: { x: room2X, z: room2Z, w: room2W, d: room2D },
             level2: { x: level2X, z: level2Z, w: level2W, d: level2D },
-            sala1Spawn:  new THREE.Vector3(room1X, 3, room1Z),
+            sala1Spawn: new THREE.Vector3(room1X, 3, room1Z),
             level2Spawn: new THREE.Vector3(level2X, 3, level2Z),
         }
     };

@@ -248,7 +248,7 @@ gltfLoader.load('./ObjetosExportados/portal.glb', (gltf) => {
     if (layout && layout.hub) {
         const hx = layout.hub.x;
         // z real do centro da sala era 0. Corredores terminam perto de z = 41 (hubD/2 = 25, hcD = 16)
-        const portalZ = 40; 
+        const portalZ = 40;
 
         const p1 = portalInstance.clone();
         p1.position.set(hx - 23, portalInstance.position.y, portalZ);
@@ -394,7 +394,7 @@ gltfLoader.load('./ObjetosExportados/low_poly_skeleton_in_cage.glb', (gltf) => {
 
     // Colocar Gaiolas na Sala 1 (Modo História)
     // O teto da Sala 1 está em y=7
-    const scale = 1.0; 
+    const scale = 1.0;
     const yPos = 5; // Mais alto — mais perto do teto (y=7)
 
     // Canto Noroeste
@@ -661,7 +661,7 @@ function resetRunAndResume() {
 
     salaAtual = 0; // 0 = HUB
     portalUnlocked = false;
-    
+
     // Regressar ao HUB
     carregarMapa('hub');
     const spawn = layout?.hub ? new THREE.Vector3(layout.hub.x, layout.hub.y || 3, layout.hub.z) : new THREE.Vector3(-150, 3, 0);
@@ -999,9 +999,9 @@ let shellsModel = null; // Referencia ao modelo de cartuchos, para reutilizar ao
 
 function atualizarReferenciasPickups() {
     weaponPickupModel = objetosAnimados.length > 0 ? objetosAnimados[0] : null;
-    ammoRPGModel      = objetosAnimados.length > 1 ? objetosAnimados[1] : null;
-    ammoShotgunModel  = objetosAnimados.length > 2 ? objetosAnimados[2] : null;
-    if (ammoRPGModel)     ammoRPGModel.userData     = { active: true };
+    ammoRPGModel = objetosAnimados.length > 1 ? objetosAnimados[1] : null;
+    ammoShotgunModel = objetosAnimados.length > 2 ? objetosAnimados[2] : null;
+    if (ammoRPGModel) ammoRPGModel.userData = { active: true };
     if (ammoShotgunModel) {
         ammoShotgunModel.userData = { active: true };
         // Se os cartuchos ja estiverem carregados, adiciona-os ao novo modelo base
@@ -1137,7 +1137,7 @@ gltfLoader.load('./ObjetosExportados/shotgun.glb', (gltf) => {
 // Carregar balas da Shotgun para o pickup
 gltfLoader.load('./ObjetosExportados/shotgunshells.glb', (gltf) => {
     const shells = gltf.scene;
-    shells.scale.set(0.25, 0.25, 0.25); // Tamanho pequeno para caber sobre o pickup
+    shells.scale.set(1, 1, 1); // Tamanho pequeno para caber sobre o pickup
     shells.position.y = 0.1;            // Ligeiramente acima do centro do grupo
     shellsModel = shells; // Guardar referencia para reutilizar ao recarregar o mapa
 
@@ -1424,10 +1424,10 @@ function colideComMundo(x, z) {
     for (let i = 0; i < colliders.length; i += 1) {
         const c = colliders[i];
         if (c?.userData?.active === false) continue;
-        
+
         if (!colliderBoxes[i]) colliderBoxes[i] = new THREE.Box3();
         colliderBoxes[i].setFromObject(c);
-        
+
         if (colliderBoxes[i].intersectsSphere(jogadorSphere)) {
             return true;
         }
