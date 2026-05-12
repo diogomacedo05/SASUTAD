@@ -548,9 +548,16 @@ function avancarSala() {
             }
         }
     } else if (salaAtual === 2) {
-        // Nível 2 -> Nível 4 (Pit Room)
+        // Nível 2 -> Nível 4 (Pit Room, usa deathmatch por enquanto)
+        carregarMapa('deathmatch');
         salaAtual = 4;
-        camara.position.set(layout.pitRoom.x, layout.pitRoom.y + 3, layout.pitRoom.z);
+        const spawn = layout?.spawn ? layout.spawn.clone() : new THREE.Vector3(0, 3, -25);
+        camara.position.copy(spawn);
+        camara.rotation.set(0, Math.PI, 0);
+        mouseLook.yaw = Math.PI;
+        mouseLook.pitch = 0;
+        velocidadeJogador.set(0, 0, 0);
+
         velocidadeVertical = 0;
         estaNoChao = false;
         levelStartTime = relogio.elapsedTime;
@@ -562,6 +569,9 @@ function avancarSala() {
         for (const ini of inimigos) {
             if (ini?.container?.userData?.level === 4) {
                 ini.reset();
+            } else {
+                ini.container.visible = false;
+                ini.state = 'DEAD';
             }
         }
     }
@@ -916,7 +926,7 @@ function droparMedkit(enemy) {
     medkitsNoChao.push(mk);
 }
 
-function onEnemyKilled(enemy) {
+function onEnemyKilled(enemy, weaponKilled) {
     kills++;
     atualizarHUD();
     if (somMorte.buffer) {
@@ -924,6 +934,39 @@ function onEnemyKilled(enemy) {
         somMorte.play();
     }
     droparMedkit(enemy);
+    
+    if (weaponKilled) {
+        let base = null;
+        let pType = null;
+        if (weaponKilled === 1 && ammoShotgunModel) {
+            base = ammoShotgunModel;
+            pType = 'shotgun';
+        } else if (weaponKilled === 2 && ammoRPGModel) {
+            base = ammoRPGModel;
+            pType = 'rpg';
+        }
+        
+        if (base) {
+            const clone = base.clone(true);
+            const x = enemy.container.position.x + 1.2; // Offset para não sobrepor com medkit
+            const z = enemy.container.position.z + 1.2;
+            clone.position.set(x, base.position.y, z);
+            colocarNoChaoPorBBox(clone);
+            clone.visible = true;
+            clone.userData = {
+                active: true,
+                pickupType: pType,
+                respawnTimer: 0,
+                isExtraPickup: true,
+                level: enemy.container.userData.level || 1,
+                isDrop: true
+            };
+            
+            cena.add(clone);
+            objetosAnimados.push(clone);
+            extraAmmoPickups.push(clone);
+        }
+    }
 
     // Desbloquear portal quando todos os inimigos da Sala 1 morrerem
     checkPortalUnlockSala1();
@@ -1237,7 +1280,7 @@ document.addEventListener('mousedown', (e) => {
             // Hitscan (shotgun): 6 pellets com ligeiro spread.
             // Dano total aproximado: 6 * 3 = 18 (≈ 6 tiros para matar 100 HP se acertar bem).
             const pellets = 6;
-            const pelletDamage = 3;
+            const pelletDamage = 5;
             const spread = 0.03;
             const range = 45;
 
@@ -1298,7 +1341,7 @@ document.addEventListener('mousedown', (e) => {
                     const eraVivo = bestEnemy.state !== 'DEAD';
                     bestEnemy.takeDamage(pelletDamage);
                     if (eraVivo && bestEnemy.state === 'DEAD') {
-                        onEnemyKilled(bestEnemy);
+                        onEnemyKilled(bestEnemy, 1);
                     }
                 } else if (hitWorld && !primeiroImpactoMundo) {
                     primeiroImpactoMundo = hitWorld.point.clone();
@@ -1816,16 +1859,29 @@ document.addEventListener('keydown', (e) => {
             const portalPerto = getPortalPerto();
             if (portalPerto) {
                 // Só faz sentido mostrar o fim do nível quando o jogador decide usar o portal.
-                const inimigosNivel1 = inimigos.filter(en => en?.container?.userData?.level === 1);
-                const total = inimigosNivel1.length;
-                const mortos = inimigosNivel1.filter(en => en && en.state === 'DEAD').length;
-                mostrarLevelComplete({
-                    title: 'FINAL DO NÍVEL 1',
-                    killsText: `${mortos}/${total}`,
-                    mode: 'nextLevel',
-                    buttonText: 'IR PARA O NÍVEL 2',
-                    onNextLevel: avancarSala,
-                });
+                if (salaAtual === 1) {
+                    const inimigosNivel1 = inimigos.filter(en => en?.container?.userData?.level === 1);
+                    const total = inimigosNivel1.length;
+                    const mortos = inimigosNivel1.filter(en => en && en.state === 'DEAD').length;
+                    mostrarLevelComplete({
+                        title: 'FINAL DO NÍVEL 1',
+                        killsText: `${mortos}/${total}`,
+                        mode: 'nextLevel',
+                        buttonText: 'IR PARA O NÍVEL 2',
+                        onNextLevel: avancarSala,
+                    });
+                } else if (salaAtual === 2) {
+                    const inimigosNivel2 = inimigos.filter(en => en?.container?.userData?.level === 2);
+                    const total = inimigosNivel2.length;
+                    const mortos = inimigosNivel2.filter(en => en && en.state === 'DEAD').length;
+                    mostrarLevelComplete({
+                        title: 'FINAL DO NÍVEL 2',
+                        killsText: `${mortos}/${total}`,
+                        mode: 'nextLevel',
+                        buttonText: 'IR PARA O FOSSO (NÍVEL 3)',
+                        onNextLevel: avancarSala,
+                    });
+                }
             } else {
                 alternarPortaProxima();
             }
@@ -2234,12 +2290,15 @@ function loop() {
             }
         }
 
-        // Apanhar munições extra (Nível 2)
-        if (salaAtual === 2) for (const p of extraAmmoPickups) {
+        // Apanhar munições extra (Nível 2 e Drops)
+        for (const p of extraAmmoPickups) {
             if (!p || !p.userData || p.userData.isExtraPickup !== true) continue;
-            if ((p.userData.level ?? 2) !== 2) continue;
+            
+            // Só ignorar se for munição fixa de outro nível
+            if (!p.userData.isDrop && p.userData.level !== undefined && p.userData.level !== salaAtual) continue;
 
             if (!p.userData.active) {
+                if (p.userData.isDrop) continue; // Nunca respawna drops
                 p.userData.respawnTimer -= delta;
                 if (p.userData.respawnTimer <= 0) {
                     p.userData.active = true;
@@ -2258,8 +2317,13 @@ function loop() {
                 if (somAmmo.buffer) { somAmmo.play(); }
 
                 p.userData.active = false;
-                p.userData.respawnTimer = AMMO_RESPAWN_TIME;
                 p.visible = false;
+                if (p.userData.isDrop) {
+                    p.userData.isExtraPickup = false; // Remove definitivamente
+                    cena.remove(p);
+                } else {
+                    p.userData.respawnTimer = AMMO_RESPAWN_TIME;
+                }
             }
         }
 
@@ -2349,13 +2413,13 @@ function loop() {
                             if (distToExplosion <= raioExplosao) {
                                 const eraVivo = ini.state !== 'DEAD';
                                 if (distToExplosion < 1.2) {
-                                    ini.takeDamage(60); // ~2 impactos em cheio
+                                    ini.takeDamage(45); // ~2 impactos em cheio
                                 } else {
-                                    ini.takeDamage(40); // ~3 impactos dentro do raio
+                                    ini.takeDamage(45); // ~3 impactos dentro do raio
                                 }
                                 rpgFezDano = true;
                                 if (eraVivo && ini.state === 'DEAD') {
-                                    onEnemyKilled(ini);
+                                    onEnemyKilled(ini, 2);
                                 }
                             }
                         }
@@ -2418,7 +2482,7 @@ function loop() {
                                 ini.takeDamage(p.damage);
                                 shotgunFezDano = true;
                                 if (eraVivo && ini.state === 'DEAD') {
-                                    onEnemyKilled(ini);
+                                    onEnemyKilled(ini, 1);
                                 }
                             }
                         }
