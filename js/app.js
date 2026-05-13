@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { FBXLoader } from 'FBXLoader';
 import { GLTFLoader } from 'GLTFLoader';
 
-import { buildWorld } from './world.js';
+// world.js removido — os mapas são geridos exclusivamente pelo WorldManager (worldManager.js)
 import { WorldManager } from './worldManager.js';
 import { Enemy } from './enemy.js';
 
@@ -94,7 +94,7 @@ let salaAtual = 0; // 0 = HUB, 1 = Nível 1, 2 = Nível 2, 3 = Deathmatch
 let portalInstance = null;
 let portalUnlocked = false;
 
-// Valores por defeito; são sincronizados com o layout retornado por buildWorld()
+// Valores por defeito; são sincronizados com o layout retornado por carregarMapa() via WorldManager
 let sala1Spawn = new THREE.Vector3(0, 3, 0);
 let sala2Spawn = new THREE.Vector3(0, 3, 45); // Sala 2 original (onde ficam os inimigos do nível 1)
 let level2Spawn = new THREE.Vector3(140, 3, 0);
@@ -343,26 +343,21 @@ const inimigos = [
     new Enemy(level2Spawn.x + 10, 0, level2Spawn.z + 14, cena, 3, 7.2),
     new Enemy(level2Spawn.x, 0, level2Spawn.z + 24, cena, 1, 4.8),
 
-    // Inimigos do Deathmatch (bloco separado dmX=-250, dmZ=0)
-    new Enemy(-250 - 15, 0, 0 - 15, cena, 3, 5.0),
-    new Enemy(-250 + 15, 0, 0 - 15, cena, 2, 6.0),
-    new Enemy(-250, 0, 0 + 15, cena, 1, 5.5),
-    new Enemy(-250 - 10, 0, 0 + 10, cena, 3, 7.0),
-    new Enemy(-250 + 10, 0, 0 + 10, cena, 1, 5.2),
-
-    // Inimigos do Nível 4 (Pit Room)
-    new Enemy(0 - 15, -20, 150 + 10, cena, 1, 4.5),
-    new Enemy(0 + 15, -20, 150 + 10, cena, 3, 6.0),
-    new Enemy(0, -20, 150 - 15, cena, 1, 5.0),
+    // Inimigos do Deathmatch (world_deathmatch.js: arena centrada em x=0, z=0)
+    new Enemy(-15, 0, -15, cena, 3, 5.0),
+    new Enemy(15, 0, -15, cena, 2, 6.0),
+    new Enemy(0, 0, 15, cena, 1, 5.5),
+    new Enemy(-10, 0, 10, cena, 3, 7.0),
+    new Enemy(10, 0, 10, cena, 1, 5.2),
 ];
 
 // Marcar nível de cada inimigo
+// Índices: 0-1 = Nível 1 (Sala 1 do Story), 2-6 = Nível 2 (Sala 2 do Story), 7-11 = Nível 3 (Deathmatch)
 for (let i = 0; i < inimigos.length; i += 1) {
     const inimigo = inimigos[i];
     if (i < 2) inimigo.container.userData.level = 1;
     else if (i < 7) inimigo.container.userData.level = 2;
-    else if (i < 12) inimigo.container.userData.level = 3;
-    else inimigo.container.userData.level = 4;
+    else inimigo.container.userData.level = 3; // Deathmatch
 }
 
 // Inimigos de níveis superiores começam escondidos
