@@ -51,7 +51,7 @@ export class Enemy {
 
     takeDamage(amount) {
         if (this.state === 'DEAD') return;
-        
+
         this.health -= amount;
 
         // EFEITO VISUAL: Piscar a vermelho
@@ -91,7 +91,7 @@ export class Enemy {
             this.state = 'DEAD';
             this.health = 0;
             this.deathTimer = 8.0;
-            
+
             // Forçar o inimigo a deitar-se
             this.container.rotation.x = -Math.PI / 2;
             this.container.position.y = 0.3;
@@ -148,7 +148,7 @@ export class Enemy {
                 }
             }
         });
-        
+
         // Aplicar escala (o grunt.glb estava a ficar gigante)
         this.model.scale.set(1.4, 1.4, 1.4);
         this.container.add(this.model);
@@ -163,12 +163,12 @@ export class Enemy {
         // (melhora muito a sensação de acertar: não fica preso a "mirar nos pés").
         this.colliderOffsetY = Math.max(0.8, size.y * 0.5);
         this.colliderSphere.radius = Math.max(0.8, Math.max(size.x, size.z) * 0.45);
-        
+
         // Posição relativa ao container (que está no Y=0)
         const worldMinY = box.min.y;
         const containerY = this.container.position.y;
         const localMinY = worldMinY - containerY;
-        
+
         // Movemos o modelo para cima para que o ponto mais baixo fique no 0 do container
         let desiredY = -localMinY;
 
@@ -184,13 +184,13 @@ export class Enemy {
         // Configurar animações
         if (gltf.animations && gltf.animations.length > 0) {
             this.mixer = new THREE.AnimationMixer(this.model);
-            
+
             gltf.animations.forEach(clip => {
                 const name = clip.name.toLowerCase();
                 if (name.includes('idle') || name.includes('static')) this.actions['idle'] = this.mixer.clipAction(clip);
                 if (name.includes('walk') || name.includes('run') || name.includes('chase') || name.includes('wlk')) this.actions['walk'] = this.mixer.clipAction(clip);
                 if (name.includes('death') || name.includes('die') || name.includes('dk')) this.actions['death'] = this.mixer.clipAction(clip);
-                
+
                 // Animações específicas do mutant_grunt
                 if (name.includes('punch')) this.actions['punch'] = this.mixer.clipAction(clip);
                 if (name.includes('shoot')) this.actions['shoot'] = this.mixer.clipAction(clip);
@@ -214,7 +214,7 @@ export class Enemy {
 
     playAnimation(name) {
         if (!this.mixer || !this.actions[name]) return;
-        
+
         const action = this.actions[name];
         if (this.currentAction === action) return;
 
@@ -287,7 +287,7 @@ export class Enemy {
         const dy = playerCenterY - (this.container.position.y + this.colliderOffsetY);
         const dz = playerPos.z - this.container.position.z;
         // Distância 3D real para que voar (eixo Y) afaste o jogador do alcance do inimigo
-        const distanceToPlayer = Math.sqrt(dx*dx + dy*dy + dz*dz);
+        const distanceToPlayer = Math.sqrt(dx * dx + dy * dy + dz * dz);
 
         let targetMovePos = null;
         let lookPos = playerPos;
@@ -320,14 +320,16 @@ export class Enemy {
             case 'IDLE':
                 this.playAnimation('idle');
                 lookPos = playerPos;
-                if (distanceToPlayer < this.aggroRange) {
+                // Não aggro sem linha de visão (porta fechada deve bloquear)
+                if (distanceToPlayer < this.aggroRange && this.hasLineOfSight(playerPos, colliderBoxes)) {
                     this.state = 'CHASE';
                 }
                 break;
 
             case 'CHASE':
                 this.playAnimation('walk');
-                if (distanceToPlayer < this.attackRange) {
+                // Só entra em ataque se tiver linha de visão (porta fechada deve impedir)
+                if (distanceToPlayer < this.attackRange && this.hasLineOfSight(playerPos, colliderBoxes)) {
                     this.state = 'ATTACK';
                 } else if (distanceToPlayer > this.aggroRange * 2.0) {
                     this.state = this.aiType === 1 ? 'PATROL' : 'IDLE';
@@ -335,17 +337,22 @@ export class Enemy {
                     if (this.aiType === 1 || this.aiType === 3) {
                         if (!this.hasLineOfSight(playerPos, colliderBoxes)) {
                             this.patrolTarget.copy(playerPos);
-                            this.state = 'PATROL'; 
+                            this.state = 'PATROL';
                         } else {
                             targetMovePos = playerPos;
                         }
                     } else if (this.aiType === 2) {
+                        // Emboscada: se não há LoS, não continua a perseguir eternamente
+                        if (!this.hasLineOfSight(playerPos, colliderBoxes)) {
+                            this.state = 'IDLE';
+                            break;
+                        }
                         targetMovePos = new THREE.Vector3().copy(playerPos);
                         const velPrevisao = this.lastPlayerVel.clone();
-                        velPrevisao.y = 0; 
+                        velPrevisao.y = 0;
                         velPrevisao.clampLength(0, 15);
-                        targetMovePos.add(velPrevisao.multiplyScalar(0.5)); 
-                        lookPos = targetMovePos; 
+                        targetMovePos.add(velPrevisao.multiplyScalar(0.5));
+                        lookPos = targetMovePos;
                     }
                 }
                 break;
@@ -356,12 +363,17 @@ export class Enemy {
                 if (distanceToPlayer > this.attackRange + 0.5) {
                     this.state = 'CHASE';
                 } else {
+                    // Se perdeu linha de visão, não ataca através de portas/parede
+                    if (!this.hasLineOfSight(playerPos, colliderBoxes)) {
+                        this.state = 'CHASE';
+                        break;
+                    }
                     if (this.attackCooldown <= 0) {
                         this.attackCooldown = this.attackCooldownTime;
                         if (this.aiType === 3) {
                             return { type: 'shoot', damage: this.damage };
                         }
-                        return this.damage; 
+                        return this.damage;
                     }
                 }
                 break;
@@ -380,7 +392,7 @@ export class Enemy {
                 dir.normalize();
                 const currentSpeed = this.state === 'PATROL' ? this.speed * 0.5 : this.speed;
                 const movement = dir.multiplyScalar(currentSpeed * delta);
-                
+
                 const novoX = this.container.position.x + movement.x;
                 const novoZ = this.container.position.z + movement.z;
 
@@ -395,7 +407,7 @@ export class Enemy {
                     for (const outro of todosInimigos) {
                         if (outro !== this && outro.state !== 'DEAD') {
                             const dist = this.container.position.distanceTo(outro.container.position);
-                            const minCull = 1.2; 
+                            const minCull = 1.2;
                             if (dist < minCull && dist > 0) {
                                 const pushDir = new THREE.Vector3().subVectors(this.container.position, outro.container.position);
                                 pushDir.y = 0;
@@ -412,6 +424,6 @@ export class Enemy {
             this.attackCooldown -= delta;
         }
 
-        return 0; 
+        return 0;
     }
 }

@@ -20,12 +20,12 @@ export function buildHub(scene) {
         return tex;
     }
 
-    const texWall  = loadRetroTexture('./Images/wall_stone.png', 2, 1);
+    const texWall = loadRetroTexture('./Images/wall_stone.png', 2, 1);
     const texFloor = loadRetroTexture('./Images/floor.png', 4, 4);
     const texCeiling = loadRetroTexture('./Images/wall_stone.png', 3, 3);
 
     const matFloor = new THREE.MeshStandardMaterial({ map: texFloor, color: 0xffffff });
-    const matWall  = new THREE.MeshStandardMaterial({ map: texWall,  color: 0xffffff });
+    const matWall = new THREE.MeshStandardMaterial({ map: texWall, color: 0xffffff });
     const matCeiling = new THREE.MeshStandardMaterial({ map: texCeiling, color: 0xaaaaaa, roughness: 1.0, side: THREE.DoubleSide });
     const matCorridorWall = new THREE.MeshStandardMaterial({ map: texWall, color: 0xffffff });
 
@@ -107,7 +107,7 @@ export function buildHub(scene) {
     // Fontes
     const lionZ = spawnZ + 22;
     const matWater = new THREE.MeshStandardMaterial({ color: 0x2244aa, transparent: true, opacity: 0.8 });
-    const matLava  = new THREE.MeshBasicMaterial({ color: 0xff4400 });
+    const matLava = new THREE.MeshBasicMaterial({ color: 0xff4400 });
     worldGroup.add(createFloor(10, 10, hubX - 25, 2.5, lionZ, matWall));
     addWall(10, 3, 10, hubX - 25, 1.5, lionZ, matWall);
     worldGroup.add(createFloor(8, 8, hubX - 25, 2.6, lionZ, matWater));
@@ -125,12 +125,12 @@ export function buildHub(scene) {
     // Corredores
     const hcD = 16, hcZ = hubZ + hubD / 2 + hcD / 2, corrH = 16;
     addWall(cw, hubH - corrH, 1, hubX - 23, corrH + (hubH - corrH) / 2, hubZ + hubD / 2, matWall);
-    addWall(cw, hubH - corrH, 1, hubX,      corrH + (hubH - corrH) / 2, hubZ + hubD / 2, matWall);
+    addWall(cw, hubH - corrH, 1, hubX, corrH + (hubH - corrH) / 2, hubZ + hubD / 2, matWall);
     addWall(cw, hubH - corrH, 1, hubX + 23, corrH + (hubH - corrH) / 2, hubZ + hubD / 2, matWall);
 
     const corridors = [
         { x: hubX - 23, color: 0x33ff33 },
-        { x: hubX,      color: 0xff3333 },
+        { x: hubX, color: 0xff3333 },
         { x: hubX + 23, color: 0x3333ff },
     ];
     for (const { x: cx, color } of corridors) {

@@ -35,6 +35,8 @@ export function buildWorld(scene) {
     // Nota: Se a tua imagem 'floor_metal.png' for uma grelha 3x3:
     // Para a 2ª fila (meio) e 2ª coluna (meio), o offset é 1/3, 1/3
     const texWall = loadRetroTexture('./Images/wall_stone.png', 2, 1);
+    // Textura dedicada para pilares (não usar clone antes do load, senão o clone fica sem image)
+    const texPillar = loadRetroTexture('./Images/wall_stone.png', 3, 4);
     const texFloor = loadRetroTexture('./Images/floor.png', 4, 4);
     const texDoor = loadRetroTexture('./Images/porta.svg', 1, 1);
 
@@ -152,12 +154,36 @@ export function buildWorld(scene) {
     worldGroup.add(createFloor(room2W, room2D, room2X, 0, room2Z, matFloor));
     worldGroup.add(createCeiling(room2W, room2D, room2X, roomHeight, room2Z, matCeiling));
 
-    addWall(room2W, roomHeight, 1, room2X, roomHeight / 2, room2Z + room2D / 2, matWall);
+    // Parede Sul (frente) da Sala 2: deixar abertura para um novo corredor após os inimigos
+    addWall((room2W - corridorW) / 2, roomHeight, 1,
+        room2X - corridorW / 2 - (room2W - corridorW) / 4,
+        roomHeight / 2,
+        room2Z + room2D / 2,
+        matWall
+    );
+    addWall((room2W - corridorW) / 2, roomHeight, 1,
+        room2X + corridorW / 2 + (room2W - corridorW) / 4,
+        roomHeight / 2,
+        room2Z + room2D / 2,
+        matWall
+    );
     addWall(1, roomHeight, room2D, room2X - room2W / 2, roomHeight / 2, room2Z, matWall);
     addWall(1, roomHeight, room2D, room2X + room2W / 2, roomHeight / 2, room2Z, matWall);
 
     addWall((room2W - corridorW) / 2, roomHeight, 1, room2X - corridorW / 2 - (room2W - corridorW) / 4, roomHeight / 2, room2Z - room2D / 2, matWall);
     addWall((room2W - corridorW) / 2, roomHeight, 1, room2X + corridorW / 2 + (room2W - corridorW) / 4, roomHeight / 2, room2Z - room2D / 2, matWall);
+
+    // --- NOVO CORREDOR APÓS A SALA 2 ---
+    const afterCorridorW = corridorW;
+    const afterCorridorD = 18;
+    const afterCorridorX = corridorX;
+    const afterCorridorZ = room2Z + room2D / 2 + afterCorridorD / 2;
+
+    worldGroup.add(createFloor(afterCorridorW, afterCorridorD, afterCorridorX, 0, afterCorridorZ, matFloor));
+    worldGroup.add(createCeiling(afterCorridorW, afterCorridorD, afterCorridorX, roomHeight, afterCorridorZ, matCeiling));
+    addWall(1, roomHeight, afterCorridorD, afterCorridorX - afterCorridorW / 2, roomHeight / 2, afterCorridorZ, matCorridorWall);
+    addWall(1, roomHeight, afterCorridorD, afterCorridorX + afterCorridorW / 2, roomHeight / 2, afterCorridorZ, matCorridorWall);
+    addWall(afterCorridorW, roomHeight, 1, afterCorridorX, roomHeight / 2, afterCorridorZ + afterCorridorD / 2, matWall);
 
 
     // ----------------------------------------------------
@@ -301,14 +327,8 @@ export function buildWorld(scene) {
     function createPillar(x, z) {
         const group = new THREE.Group();
 
-        // Clonar a textura da parede para poder ter um tile (repeat) diferente exclusivo do pilar
-        const pillarTex = texWall.clone();
-        pillarTex.needsUpdate = true;
-        // Ajustar o tiling para o formato de cilindro alto (ex: repete 3x à volta, 4x em altura)
-        pillarTex.repeat.set(3, 4);
-
         const matPillar = new THREE.MeshStandardMaterial({
-            map: pillarTex,
+            map: texPillar,
             roughness: 0.9,
             metalness: 0.0
         });
@@ -577,7 +597,8 @@ export function buildWorld(scene) {
 
     // Porta vertical
     const doorWidth = corridorW - 0.25;
-    const doorHeight = 4.2;
+    // Porta deve ir do chão ao teto
+    const doorHeight = roomHeight;
     const doorDepth = 0.35;
     const doorGeo = new THREE.BoxGeometry(doorWidth, doorHeight, doorDepth);
     const door1 = new THREE.Mesh(doorGeo, matDoor);
@@ -589,7 +610,8 @@ export function buildWorld(scene) {
         isDoor: true,
         isOpen: false,
         closedY: doorClosedY,
-        openY: roomHeight + 2.0,
+        // Quando abre, o fundo da porta deve ficar acima do teto
+        openY: roomHeight + doorHeight / 2 + 0.2,
         animSpeed: 4.0,
         interactDistance: 3.2,
     };

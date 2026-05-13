@@ -21,6 +21,8 @@ export function buildStoryMap(scene) {
     }
 
     const texWall = loadRetroTexture('./Images/wall_stone.png', 2, 1);
+    // Textura dedicada para pilares (evita clone antes do load -> warning 'no image data found')
+    const texPillar = loadRetroTexture('./Images/wall_stone.png', 3, 4);
     const texFloor = loadRetroTexture('./Images/floor.png', 4, 4);
     const texCeiling = loadRetroTexture('./Images/wall_stone.png', 3, 3);
     const texDoor = loadRetroTexture('./Images/porta.svg', 1, 1);
@@ -80,8 +82,7 @@ export function buildStoryMap(scene) {
     }
     function createPillar(x, z, roomHeight) {
         const group = new THREE.Group();
-        const pillarTex = texWall.clone(); pillarTex.needsUpdate = true; pillarTex.repeat.set(3, 4);
-        const matPillar = new THREE.MeshStandardMaterial({ map: pillarTex, roughness: 0.9 });
+        const matPillar = new THREE.MeshStandardMaterial({ map: texPillar, roughness: 0.9 });
         const matCapital = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.5 });
         const base = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.8, 0.5, 8), matCapital); base.position.y = 0.25; group.add(base);
         const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.55, roomHeight - 0.6, 8), matPillar); shaft.position.y = roomHeight / 2 + 0.1; shaft.castShadow = shaft.receiveShadow = true; group.add(shaft);
@@ -118,11 +119,36 @@ export function buildStoryMap(scene) {
     const room2X = corridorX, room2Z = corridorZ + corridorD / 2 + room2D / 2;
     worldGroup.add(createFloor(room2W, room2D, room2X, 0, room2Z, matFloor));
     worldGroup.add(createCeiling(room2W, room2D, room2X, roomHeight, room2Z, matCeiling));
-    addWall(room2W, roomHeight, 1, room2X, roomHeight / 2, room2Z + room2D / 2, matWall);
+    // Parede Sul (frente) da Sala 2: deixar abertura para um novo corredor após os inimigos
+    addWall((room2W - corridorW) / 2, roomHeight, 1,
+        room2X - corridorW / 2 - (room2W - corridorW) / 4,
+        roomHeight / 2,
+        room2Z + room2D / 2,
+        matWall
+    );
+    addWall((room2W - corridorW) / 2, roomHeight, 1,
+        room2X + corridorW / 2 + (room2W - corridorW) / 4,
+        roomHeight / 2,
+        room2Z + room2D / 2,
+        matWall
+    );
     addWall(1, roomHeight, room2D, room2X - room2W / 2, roomHeight / 2, room2Z, matWall);
     addWall(1, roomHeight, room2D, room2X + room2W / 2, roomHeight / 2, room2Z, matWall);
     addWall((room2W - corridorW) / 2, roomHeight, 1, room2X - corridorW / 2 - (room2W - corridorW) / 4, roomHeight / 2, room2Z - room2D / 2, matWall);
     addWall((room2W - corridorW) / 2, roomHeight, 1, room2X + corridorW / 2 + (room2W - corridorW) / 4, roomHeight / 2, room2Z - room2D / 2, matWall);
+
+    // --- NOVO CORREDOR APÓS A SALA 2 ---
+    // (pós-porta / pós-inimigos) — para o jogador avançar depois de limpar a Sala 2.
+    const afterCorridorW = corridorW;
+    const afterCorridorD = 18;
+    const afterCorridorX = corridorX;
+    const afterCorridorZ = room2Z + room2D / 2 + afterCorridorD / 2;
+
+    worldGroup.add(createFloor(afterCorridorW, afterCorridorD, afterCorridorX, 0, afterCorridorZ, matFloor));
+    worldGroup.add(createCeiling(afterCorridorW, afterCorridorD, afterCorridorX, roomHeight, afterCorridorZ, matCeiling));
+    addWall(1, roomHeight, afterCorridorD, afterCorridorX - afterCorridorW / 2, roomHeight / 2, afterCorridorZ, matCorridorWall);
+    addWall(1, roomHeight, afterCorridorD, afterCorridorX + afterCorridorW / 2, roomHeight / 2, afterCorridorZ, matCorridorWall);
+    addWall(afterCorridorW, roomHeight, 1, afterCorridorX, roomHeight / 2, afterCorridorZ + afterCorridorD / 2, matWall);
 
     // Nivel 2
     const level2W = 80, level2D = 80, level2H = 12, level2X = 140, level2Z = 0;
@@ -144,11 +170,21 @@ export function buildStoryMap(scene) {
     createWallTorch(room2X + room2W / 2 - 0.2, 5.0, room2Z - 5, -Math.PI / 2);
 
     // Porta
-    const doorWidth = corridorW - 0.25, doorHeight = 4.2;
+    const doorWidth = corridorW - 0.25;
+    // Porta deve ir do chão ao teto
+    const doorHeight = roomHeight;
     const door1 = new THREE.Mesh(new THREE.BoxGeometry(doorWidth, doorHeight, 0.35), matDoor);
     door1.position.set(corridorX, doorHeight / 2, corridorZ + 1.5);
     door1.castShadow = door1.receiveShadow = true;
-    door1.userData = { isDoor: true, isOpen: false, closedY: doorHeight / 2, openY: roomHeight + 2.0, animSpeed: 4.0, interactDistance: 3.2 };
+    door1.userData = {
+        isDoor: true,
+        isOpen: false,
+        closedY: doorHeight / 2,
+        // Quando abre, o fundo da porta deve ficar acima do teto
+        openY: roomHeight + doorHeight / 2 + 0.2,
+        animSpeed: 4.0,
+        interactDistance: 3.2
+    };
     worldGroup.add(door1); colliders.push(door1);
 
     // Arma e munição
