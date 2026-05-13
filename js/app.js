@@ -5,6 +5,7 @@ import { GLTFLoader } from 'GLTFLoader';
 // world.js removido — os mapas são geridos exclusivamente pelo WorldManager (worldManager.js)
 import { WorldManager } from './worldManager.js';
 import { Enemy } from './enemy.js';
+import { Boss } from './boss.js';
 
 // -------------------------------------------------------------------
 // 1. INICIALIZAÇÃO DA CENA, CÂMARA E RENDERER
@@ -150,7 +151,13 @@ const somReload = carregarSom('./Sounds/reloadshotgun.wav', false, 0.6);
 let objetosAnimados = [];
 let colliders = [];
 let portas = [];
+let elevadores = [];
 let tetos = [];
+let boss = null;
+let bossDoorRef = null;
+let bossSpawnPos = null;
+let bossModelGLTF = null;  // cache do modelo carregado
+let bossArenaMessageShown = false;
 let torchLights = [];
 let layout = null;
 const groundColliders = [];
@@ -167,7 +174,12 @@ function carregarMapa(mapId) {
     objetosAnimados.length = 0;
     colliders.length = 0;
     portas.length = 0;
+    elevadores.length = 0;
     tetos.length = 0;
+    bossDoorRef = null;
+    bossSpawnPos = null;
+    bossArenaMessageShown = false;
+    if (boss) { cena.remove(boss.container); boss = null; }
     torchLights.length = 0;
     colliderBoxes.length = 0;
 
@@ -177,7 +189,18 @@ function carregarMapa(mapId) {
     if (data.objetosAnimados) objetosAnimados.push(...data.objetosAnimados);
     if (data.colliders) colliders.push(...data.colliders);
     if (data.portas) portas.push(...data.portas);
+    if (data.elevadores) elevadores.push(...data.elevadores);
     if (data.tetos) tetos.push(...data.tetos);
+    if (data.bossDoor)   bossDoorRef  = data.bossDoor;
+    if (data.bossSpawn)  bossSpawnPos = data.bossSpawn;
+
+    // Spawnar boss se o mapa tiver arena (modo história)
+    if (data.bossSpawn) {
+        const sp = data.bossSpawn;
+        boss = new Boss(sp.x, sp.y, sp.z, cena);
+        boss.container.visible = false; // Escondido até a porta abrir
+        if (bossModelGLTF) boss.setModel(bossModelGLTF);
+    }
     if (data.torchLights) torchLights.push(...data.torchLights);
     if (data.layout) layout = data.layout;
 
@@ -332,9 +355,14 @@ const _vecDown = new THREE.Vector3(0, -1, 0);
 // Nível 1: manter como antes -> inimigos na Sala 2 original
 // Nível 2: 5 inimigos no bloco separado
 const inimigos = [
-    // Inimigos do nível 1 (como antes)
+    // Inimigos do nível 1 — Sala 2 (primeiros guardas)
     new Enemy(0, 0, 45, cena, 1, 4.0),
     new Enemy(4, 0, 45, cena, 2, 7.0),
+
+    // Inimigos do nível 1 — Salinha do elevador (guardam o acesso ao 2º andar)
+    // room3X=0, room3Z≈134; elevZ≈136
+    new Enemy(-4, 0, 129, cena, 1, 4.5),
+    new Enemy(4, 0, 133, cena, 3, 0),
 
     // Inimigos do nível 2 (bloco separado)
     new Enemy(level2Spawn.x - 18, 0, level2Spawn.z - 10, cena, 3, 4.2),
@@ -352,11 +380,11 @@ const inimigos = [
 ];
 
 // Marcar nível de cada inimigo
-// Índices: 0-1 = Nível 1 (Sala 1 do Story), 2-6 = Nível 2 (Sala 2 do Story), 7-11 = Nível 3 (Deathmatch)
+// Índices: 0-3 = Nível 1 (Sala 2 + Salinha), 4-8 = Nível 2 (bloco separado), 9-13 = Nível 3 (Deathmatch)
 for (let i = 0; i < inimigos.length; i += 1) {
     const inimigo = inimigos[i];
-    if (i < 2) inimigo.container.userData.level = 1;
-    else if (i < 7) inimigo.container.userData.level = 2;
+    if (i < 4) inimigo.container.userData.level = 1;
+    else if (i < 9) inimigo.container.userData.level = 2;
     else inimigo.container.userData.level = 3; // Deathmatch
 }
 
@@ -384,6 +412,13 @@ gltfLoader.load('./Models/mutant_grunt.glb', (gltf) => {
 
     console.log("Modelos Grunt atribuídos aos dois tipos de inimigos!");
 });
+
+// --- CARREGAR O MODELO DO BOSS ---
+gltfLoader.load('./ObjetosExportados/total_horror_v2_extremly_hd_graphic.glb', (gltf) => {
+    bossModelGLTF = gltf;
+    if (boss) boss.setModel(gltf);
+    console.log('Boss model carregado!');
+}, undefined, (err) => console.warn('Erro ao carregar boss GLB:', err));
 
 // --- CARREGAR O LEÃO ---
 gltfLoader.load('./Models/patan_dhoka_lion_-_nepal_heritage.glb', (gltf) => {
@@ -482,6 +517,25 @@ dmgFlash.style.pointerEvents = 'none';
 dmgFlash.style.transition = 'opacity 0.2s';
 document.body.appendChild(dmgFlash);
 
+// --- BOSS HP BAR ---
+const bossHpBar = document.createElement('div');
+bossHpBar.id = 'boss-hp-bar';
+bossHpBar.style.cssText = 'position:absolute;bottom:70px;left:50%;transform:translateX(-50%);width:420px;display:none;pointer-events:none;';
+bossHpBar.innerHTML = `<div style="color:#ff3300;font-family:monospace;font-size:13px;letter-spacing:3px;text-align:center;margin-bottom:5px;text-shadow:0 0 8px #f00;">&#9658; TOTAL HORROR &#9668;</div><div style="background:rgba(30,0,0,0.85);border:2px solid #cc0000;height:18px;width:100%;box-sizing:border-box;"><div id="boss-hp-fill" style="background:linear-gradient(90deg,#aa0000,#ff2200);height:100%;width:100%;transition:width 0.05s;"></div></div>`;
+document.body.appendChild(bossHpBar);
+
+// --- BOSS MESSAGE ---
+const bossMessageDiv = document.createElement('div');
+bossMessageDiv.id = 'boss-message';
+bossMessageDiv.style.cssText = 'position:absolute;top:28%;left:50%;transform:translate(-50%,-50%);font-family:monospace;font-size:30px;font-weight:bold;color:#ff0000;text-align:center;text-shadow:0 0 20px #ff0000,0 0 40px #ff0000;display:none;pointer-events:none;letter-spacing:4px;';
+document.body.appendChild(bossMessageDiv);
+
+function showBossMessage(text, duration) {
+    bossMessageDiv.textContent = text;
+    bossMessageDiv.style.display = 'block';
+    setTimeout(() => { bossMessageDiv.style.display = 'none'; }, (duration ?? 3.5) * 1000);
+}
+
 // --- SISTEMA DE COMBATE E INVENTÁRIO ---
 let kills = 0;
 let gameOverAtivo = false; // Guard contra double-trigger
@@ -510,6 +564,7 @@ function getPortalPerto() {
     if (!portalInstance || !portalUnlocked) return null;
     if (!portalInstance.visible) return null;
     if (salaAtual !== 1 && salaAtual !== 2) return null;
+    // Portal do boss fica no 2º andar (y > 6) — salaAtual pode continuar 1
     const box = new THREE.Box3().setFromObject(portalCollider);
     const distancia = distanciaHorizontalAABB(camara.position, box);
     const alcance = portalInstance.userData?.interactDistance ?? 3.0;
@@ -560,6 +615,21 @@ function checkPortalUnlockSala2() {
     if (inimigosNivel2.every(e => e && e.state === 'DEAD')) {
         unlockPortalSala2();
     }
+}
+
+function onBossDefeated() {
+    showBossMessage('BOSS DERROTADO!', 2.5);
+    // Colocar portal na arena do boss 2s depois
+    setTimeout(() => {
+        if (!portalInstance || !bossSpawnPos) return;
+        portalInstance.position.set(bossSpawnPos.x, bossSpawnPos.y, bossSpawnPos.z);
+        colocarNoChaoPorBBox(portalInstance);
+        portalInstance.visible = true;
+        atualizarPortalColliderFromPortal();
+        portalCollider.userData.active = true;
+        portalUnlocked = true;
+        showBossMessage('SEGUE O PORTAL!', 3.0);
+    }, 2500);
 }
 
 function avancarSala() {
@@ -1384,6 +1454,27 @@ document.addEventListener('mousedown', (e) => {
                     }
                 }
 
+                // Shotgun hitscan vs boss
+                if (!bestEnemy && boss && boss.state !== 'DEAD' && boss.isActive) {
+                    const bcy = boss.container.position.y + boss.colliderOffsetY;
+                    const bc = new THREE.Vector3(boss.container.position.x, bcy, boss.container.position.z);
+                    const br = boss.colliderSphere?.radius ?? 1.2;
+                    const boc = new THREE.Vector3().subVectors(camara.position, bc);
+                    const bb = boc.dot(pelletDir);
+                    const bcc = boc.dot(boc) - br * br;
+                    const bdisc = bb * bb - bcc;
+                    if (bdisc >= 0) {
+                        const btHit = -bb - Math.sqrt(bdisc);
+                        if (btHit > 0 && btHit < bestT) {
+                            fezHit = true;
+                            if (!primeiroHitPoint) primeiroHitPoint = camara.position.clone().addScaledVector(pelletDir, btHit);
+                            const eraVivo = boss.state !== 'DEAD';
+                            boss.takeDamage(pelletDamage);
+                            if (eraVivo && boss.state === 'DEAD') onBossDefeated();
+                        }
+                    }
+                }
+
                 if (bestEnemy) {
                     fezHit = true;
                     if (!primeiroHitPoint) {
@@ -1641,6 +1732,22 @@ function getPortaPerto() {
     }
 
     return candidata;
+}
+
+function getElevadorPerto() {
+    let candidato = null;
+    let menorDist = Infinity;
+    for (const elev of elevadores) {
+        const dx = camara.position.x - elev.position.x;
+        const dz = camara.position.z - elev.position.z;
+        const dist = Math.hypot(dx, dz);
+        const alcance = elev.userData.interactDistance ?? 3.5;
+        if (dist < alcance && dist < menorDist) {
+            candidato = elev;
+            menorDist = dist;
+        }
+    }
+    return candidato;
 }
 
 function alternarPortaProxima() {
@@ -1907,8 +2014,14 @@ document.addEventListener('keydown', (e) => {
         if (!e.repeat && isLocked) {
             const portalPerto = getPortalPerto();
             if (portalPerto) {
-                // Só faz sentido mostrar o fim do nível quando o jogador decide usar o portal.
-                if (salaAtual === 1) {
+                // Portal do boss (2º andar): vitória
+                if (salaAtual === 1 && camara.position.y > 6) {
+                    mostrarLevelComplete({
+                        title: 'VITÓRIA!',
+                        killsText: `${kills} inimigos eliminados`,
+                        onContinue: resetRunAndResume,
+                    });
+                } else if (salaAtual === 1) {
                     const inimigosNivel1 = inimigos.filter(en => en?.container?.userData?.level === 1);
                     const total = inimigosNivel1.length;
                     const mortos = inimigosNivel1.filter(en => en && en.state === 'DEAD').length;
@@ -1932,7 +2045,12 @@ document.addEventListener('keydown', (e) => {
                     });
                 }
             } else {
-                alternarPortaProxima();
+                const elevPerto = getElevadorPerto();
+                if (elevPerto) {
+                    elevPerto.userData.isUp = !elevPerto.userData.isUp;
+                } else {
+                    alternarPortaProxima();
+                }
             }
         }
         return;
@@ -2434,6 +2552,7 @@ function loop() {
             }
 
             // 2. Inimigos ou Jogador (Impacto Direto)
+            let hitBoss = false;
             if (!hit) {
                 if (p.type === 'enemy_fireball') {
                     const playerCenter = new THREE.Vector3(camara.position.x, camara.position.y - 1.0, camara.position.z);
@@ -2451,8 +2570,20 @@ function loop() {
                             );
                             if (ini.colliderSphere.intersectsSphere(missilSphere)) {
                                 hit = true;
-                                break; // Se bateu no inimigo em cheio, faz trigger!
+                                break;
                             }
+                        }
+                    }
+                    // Boss hit check
+                    if (!hit && boss && boss.state !== 'DEAD' && boss.isActive) {
+                        boss.colliderSphere.center.set(
+                            boss.container.position.x,
+                            boss.container.position.y + boss.colliderOffsetY,
+                            boss.container.position.z
+                        );
+                        if (boss.colliderSphere.intersectsSphere(missilSphere)) {
+                            hit = true;
+                            hitBoss = true;
                         }
                     }
                 }
@@ -2465,7 +2596,6 @@ function loop() {
                     let rpgFezDano = false;
                     for (const ini of inimigos) {
                         if (ini.state !== 'DEAD') {
-                            // Usar o centro do inimigo (não os pés), senão impactos no tronco contam como "longe".
                             const enemyCenter = new THREE.Vector3(
                                 ini.container.position.x,
                                 ini.container.position.y + (ini.colliderOffsetY ?? 1.0),
@@ -2474,16 +2604,22 @@ function loop() {
                             const distToExplosion = enemyCenter.distanceTo(hitPoint);
                             if (distToExplosion <= raioExplosao) {
                                 const eraVivo = ini.state !== 'DEAD';
-                                if (distToExplosion < 1.2) {
-                                    ini.takeDamage(45); // ~2 impactos em cheio
-                                } else {
-                                    ini.takeDamage(45); // ~3 impactos dentro do raio
-                                }
+                                ini.takeDamage(45);
                                 rpgFezDano = true;
                                 if (eraVivo && ini.state === 'DEAD') {
                                     onEnemyKilled(ini, 2);
                                 }
                             }
+                        }
+                    }
+                    // RPG splash no boss
+                    if (boss && boss.state !== 'DEAD' && boss.isActive) {
+                        const bossCenter = new THREE.Vector3(boss.container.position.x, boss.container.position.y + boss.colliderOffsetY, boss.container.position.z);
+                        if (bossCenter.distanceTo(hitPoint) <= raioExplosao) {
+                            const eraVivo = boss.state !== 'DEAD';
+                            boss.takeDamage(45);
+                            rpgFezDano = true;
+                            if (eraVivo && boss.state === 'DEAD') onBossDefeated();
                         }
                     }
 
@@ -2548,6 +2684,13 @@ function loop() {
                                 }
                             }
                         }
+                    }
+                    // Shotgun direto no boss
+                    if (hitBoss && boss && boss.state !== 'DEAD' && boss.isActive) {
+                        const eraVivo = boss.state !== 'DEAD';
+                        boss.takeDamage(p.damage);
+                        shotgunFezDano = true;
+                        if (eraVivo && boss.state === 'DEAD') onBossDefeated();
                     }
 
                     if (shotgunFezDano) {
@@ -2614,14 +2757,23 @@ function loop() {
         porta.position.y = THREE.MathUtils.damp(porta.position.y, targetY, porta.userData.animSpeed, delta);
     }
 
+    // Animação dos elevadores
+    for (const elev of elevadores) {
+        const targetY = elev.userData.isUp ? elev.userData.topY : elev.userData.groundY;
+        elev.position.y = THREE.MathUtils.damp(elev.position.y, targetY, elev.userData.animSpeed, delta);
+    }
+
     const portalPerto = isLocked ? getPortalPerto() : null;
     const portaPerto = (!portalPerto && isLocked) ? getPortaPerto() : null;
-    const alvo = portalPerto || portaPerto;
+    const elevPerto = (!portalPerto && !portaPerto && isLocked) ? getElevadorPerto() : null;
+    const alvo = portalPerto || portaPerto || elevPerto;
 
     dicaInteracao.style.display = alvo ? 'block' : 'none';
     if (alvo) {
         if (portalPerto) {
             dicaInteracao.textContent = salaAtual === 1 ? 'Prime E para ir para o Nível 2' : 'Prime E para descer ao fosso (Nível 3)';
+        } else if (elevPerto) {
+            dicaInteracao.textContent = elevPerto.userData.isUp ? 'Prime E para descer o elevador' : 'Prime E para subir o elevador';
         } else if (portaPerto.userData.doorType === 'story') {
             dicaInteracao.textContent = 'Prime E para jogar Modo História';
         } else if (portaPerto.userData.doorType === 'levelSelect') {
@@ -2687,6 +2839,66 @@ function loop() {
                     damage: result.damage
                 });
             }
+        }
+    }
+
+    // --- ATUALIZAR BOSS ---
+    if (jogoIniciado && isLocked && boss && boss.state !== 'DEAD') {
+        // Auto-abrir porta do boss quando jogador se aproxima (2º andar)
+        if (bossDoorRef && !bossDoorRef.userData.isOpen && camara.position.y > 6) {
+            const doorPos = new THREE.Vector3();
+            bossDoorRef.getWorldPosition(doorPos);
+            if (camara.position.distanceTo(doorPos) < 7) {
+                bossDoorRef.userData.isOpen = true;
+                if (!bossArenaMessageShown) {
+                    bossArenaMessageShown = true;
+                    showBossMessage('⚠ PREPARE-TE PARA O BOSS! ⚠', 3.5);
+                }
+            }
+        }
+
+        // Ativar boss quando jogador entra na arena
+        if (!boss.isActive && bossDoorRef?.userData.isOpen) {
+            const arenaCenter = bossDoorRef.userData.arenaCenter;
+            if (arenaCenter && camara.position.distanceTo(arenaCenter) < 16) {
+                boss.isActive = true;
+                boss.container.visible = true;
+            }
+        }
+
+        // Update IA do boss
+        const bossResult = boss.update(delta, camara.position, colliderBoxes);
+        if (bossResult) {
+            if (bossResult.type === 'melee') {
+                levarDano(bossResult.damage);
+            } else if (bossResult.type === 'projectile') {
+                const origin = new THREE.Vector3(
+                    boss.container.position.x,
+                    boss.container.position.y + boss.colliderOffsetY,
+                    boss.container.position.z
+                );
+                const target = new THREE.Vector3(camara.position.x, camara.position.y - 0.5, camara.position.z);
+                const dir = new THREE.Vector3().subVectors(target, origin).normalize();
+                const geom = new THREE.SphereGeometry(0.35, 8, 8);
+                const mat = new THREE.MeshBasicMaterial({ color: 0xff6600 });
+                const fb = new THREE.Mesh(geom, mat);
+                fb.position.copy(origin);
+                cena.add(fb);
+                projeteis.push({ mesh: fb, velocity: dir.multiplyScalar(14), lifetime: 4.0, type: 'enemy_fireball', damage: bossResult.damage });
+            }
+        }
+    } else if (jogoIniciado && boss) {
+        boss.update(delta, camara.position, colliderBoxes); // atualiza mixer (inclui animação de morte)
+    }
+
+    // Boss HP bar
+    {
+        const bossHpFill = document.getElementById('boss-hp-fill');
+        if (boss && boss.isActive) {
+            bossHpBar.style.display = boss.state !== 'DEAD' ? 'block' : 'none';
+            if (bossHpFill) bossHpFill.style.width = (boss.health / boss.maxHealth * 100) + '%';
+        } else {
+            bossHpBar.style.display = 'none';
         }
     }
 

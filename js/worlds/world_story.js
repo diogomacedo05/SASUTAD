@@ -52,9 +52,8 @@ export function buildStoryMap(scene) {
         return mesh;
     }
     function createCeiling(w, d, x, y, z, mat) {
-        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
-        mesh.rotation.x = Math.PI / 2;
-        mesh.position.set(x, y, z);
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.25, d), mat);
+        mesh.position.set(x, y + 0.125, z); // face inferior fica exatamente em y
         mesh.receiveShadow = true;
         mesh.userData.skipGroundRay = true;
         tetos.push(mesh); colliders.push(mesh);
@@ -196,7 +195,7 @@ export function buildStoryMap(scene) {
         };
     }
 
-    // Piso e teto de cada célula
+    // Piso e teto de cada célula do labirinto
     for (const c of cells) {
         const p = cellToWorld(c.i, c.j);
         worldGroup.add(createFloor(cell, cell, p.x, 0, p.z, matFloor));
@@ -227,7 +226,7 @@ export function buildStoryMap(scene) {
         }
     }
 
-    // --- SALINHA NO FIM DO LABIRINTO ---
+    // --- SALINHA NO FIM DO LABIRINTO + ELEVADOR + 2º ANDAR ---
     const endP = cellToWorld(exitI, exitJ);
     const room3W = 18;
     const room3D = 14;
@@ -235,9 +234,8 @@ export function buildStoryMap(scene) {
     const room3Z = endP.z + cell / 2 + room3D / 2;
 
     worldGroup.add(createFloor(room3W, room3D, room3X, 0, room3Z, matFloor));
-    worldGroup.add(createCeiling(room3W, room3D, room3X, roomHeight, room3Z, matCeiling));
 
-    // Parede Norte (entrada): fecha só as laterais para ficar uma abertura do tamanho do corredor
+    // Parede Norte (entrada): laterais deixando abertura do corredor
     const segW = (room3W - cell) / 2;
     addWall(segW, roomHeight, wallT, room3X - cell / 2 - segW / 2, roomHeight / 2, room3Z - room3D / 2, matWall);
     addWall(segW, roomHeight, wallT, room3X + cell / 2 + segW / 2, roomHeight / 2, room3Z - room3D / 2, matWall);
@@ -246,6 +244,176 @@ export function buildStoryMap(scene) {
     addWall(wallT, roomHeight, room3D, room3X - room3W / 2, roomHeight / 2, room3Z, matWall);
     addWall(wallT, roomHeight, room3D, room3X + room3W / 2, roomHeight / 2, room3Z, matWall);
     addWall(room3W, roomHeight, wallT, room3X, roomHeight / 2, room3Z + room3D / 2, matWall);
+
+    // Elevador centrado no fundo da salinha
+    const elevX = room3X;
+    const elevZ = room3Z + 2;     // 2 unidades para o fundo (dentro da salinha)
+    const elevPlatformSize = 5;
+    const elevGroundY = 0.15;
+    const elevTopY = roomHeight + 0.15;
+    const shaftR = 3;             // metade do shaft (6×6)
+
+    // Teto da salinha em 4 painéis (buraco 6×6 para o shaft do elevador)
+    // Estes painéis servem também como piso do 2º andar (DoubleSide + collider)
+    const shaftNorthZ = elevZ - shaftR; // 133
+    const shaftSouthZ = elevZ + shaftR; // 139
+    const room3North = room3Z - room3D / 2; // 127
+    const room3South = room3Z + room3D / 2; // 141
+    const panNorth = shaftNorthZ - room3North; // 6
+    const panSouth = room3South - shaftSouthZ; // 2
+    const panSide = (room3W - shaftR * 2) / 2; // 6
+
+    function addDualPanel(w, d, x, y, z) {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), matCeiling);
+        m.rotation.x = -Math.PI / 2; // face para cima (andável) e DoubleSide visível de baixo
+        m.position.set(x, y, z);
+        m.receiveShadow = true;
+        worldGroup.add(m);
+        colliders.push(m); // terra para jogador no 2º andar, ignorado por quem está no 1º (y=7 está acima)
+    }
+
+    addDualPanel(panSide, room3D, room3X - shaftR - panSide / 2, roomHeight, room3Z); // oeste
+    addDualPanel(panSide, room3D, room3X + shaftR + panSide / 2, roomHeight, room3Z); // este
+    addDualPanel(shaftR * 2, panNorth, room3X, roomHeight, room3North + panNorth / 2); // norte
+    if (panSouth > 0) addDualPanel(shaftR * 2, panSouth, room3X, roomHeight, shaftSouthZ + panSouth / 2); // sul
+
+    // Plataforma do elevador
+    const matElev = new THREE.MeshStandardMaterial({ color: 0x445566, metalness: 0.8, roughness: 0.3 });
+    const matElevStripe = new THREE.MeshStandardMaterial({ color: 0xffaa00, emissive: new THREE.Color(0xff8800), emissiveIntensity: 1.0 });
+
+    const elevPlatform = new THREE.Mesh(
+        new THREE.BoxGeometry(elevPlatformSize, 0.3, elevPlatformSize),
+        matElev
+    );
+    elevPlatform.position.set(elevX, elevGroundY, elevZ);
+    elevPlatform.castShadow = true;
+    elevPlatform.receiveShadow = true;
+    elevPlatform.userData = {
+        isElevator: true,
+        isUp: false,
+        groundY: elevGroundY,
+        topY: elevTopY,
+        animSpeed: 1.5,
+        interactDistance: 3.5
+    };
+    worldGroup.add(elevPlatform);
+    colliders.push(elevPlatform);
+
+    // Riscas amarelas na plataforma
+    for (const sz of [-1.5, 0, 1.5]) {
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(elevPlatformSize, 0.01, 0.25), matElevStripe);
+        stripe.position.set(0, 0.16, sz);
+        elevPlatform.add(stripe);
+    }
+
+    // Botão luminoso na parede oeste da salinha
+    const matBtn = new THREE.MeshStandardMaterial({ color: 0x00ee44, emissive: new THREE.Color(0x00cc33), emissiveIntensity: 2.5 });
+    const btnMesh = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.15), matBtn);
+    btnMesh.position.set(room3X - room3W / 2 + 0.15, 1.5, elevZ);
+    worldGroup.add(btnMesh);
+
+    // Luz azul no shaft
+    const elevLight = new THREE.PointLight(0x4488ff, 1.5, 12);
+    elevLight.position.set(elevX, 4, elevZ);
+    worldGroup.add(elevLight);
+
+    // --- 2º ANDAR (acima da salinha) ---
+    const floor2H = 6;
+    const floor2CeilY = roomHeight + floor2H;
+    const f2wallCY = roomHeight + floor2H / 2;
+
+    worldGroup.add(createCeiling(room3W, room3D, room3X, floor2CeilY, room3Z, matCeiling));
+
+    // Paredes do 2º andar — parede sul tem abertura para o corredor do boss (largura bcW=6)
+    const bcW = 6;
+    addWall(room3W, floor2H, 1, room3X, f2wallCY, room3Z - room3D / 2, matWall); // norte
+    addWall((room3W - bcW) / 2, floor2H, 1,
+        room3X - bcW / 2 - (room3W - bcW) / 4, f2wallCY, room3Z + room3D / 2, matWall); // sul-oeste
+    addWall((room3W - bcW) / 2, floor2H, 1,
+        room3X + bcW / 2 + (room3W - bcW) / 4, f2wallCY, room3Z + room3D / 2, matWall); // sul-este
+    addWall(1, floor2H, room3D, room3X - room3W / 2, f2wallCY, room3Z, matWall); // oeste
+    addWall(1, floor2H, room3D, room3X + room3W / 2, f2wallCY, room3Z, matWall); // este
+
+    // Tochas no 2º andar
+    createWallTorch(room3X - room3W / 2 + 0.2, roomHeight + 3.5, room3Z, Math.PI / 2);
+    createWallTorch(room3X + room3W / 2 - 0.2, roomHeight + 3.5, room3Z, -Math.PI / 2);
+
+    // --- CORREDOR DO 2º ANDAR → ARENA DO BOSS ---
+    const bcD    = 10;
+    const bcX    = room3X;
+    const bcZn   = room3Z + room3D / 2;       // z onde começa o corredor (=141)
+    const bcCZ   = bcZn + bcD / 2;            // centro do corredor (=146)
+    const bcEndZ = bcZn + bcD;                // fim do corredor (=151)
+
+    // Piso (plano duplo: teto do espaço abaixo + chão do corredor)
+    const bcFloor = new THREE.Mesh(new THREE.PlaneGeometry(bcW, bcD), matCeiling);
+    bcFloor.rotation.x = -Math.PI / 2;
+    bcFloor.position.set(bcX, roomHeight, bcCZ);
+    bcFloor.receiveShadow = true;
+    worldGroup.add(bcFloor);
+    colliders.push(bcFloor);
+
+    worldGroup.add(createCeiling(bcW, bcD, bcX, roomHeight + floor2H, bcCZ, matCeiling));
+    addWall(1, floor2H, bcD, bcX - bcW / 2, f2wallCY, bcCZ, matWall); // parede oeste
+    addWall(1, floor2H, bcD, bcX + bcW / 2, f2wallCY, bcCZ, matWall); // parede este
+    // Parede norte do corredor já é a parede sul da sala (com abertura) — nada a adicionar
+    // Parede sul do corredor será a entrada da arena (com porta do boss)
+
+    // Tocha no corredor
+    createWallTorch(bcX - bcW / 2 + 0.2, roomHeight + 3.0, bcCZ, Math.PI / 2);
+
+    // --- ARENA DO BOSS ---
+    const baW  = 24, baD = 24;
+    const baX  = bcX;
+    const baCZ = bcEndZ + baD / 2;            // centro da arena (=163)
+
+    // Piso da arena
+    const baFloor = new THREE.Mesh(new THREE.PlaneGeometry(baW, baD), matCeiling);
+    baFloor.rotation.x = -Math.PI / 2;
+    baFloor.position.set(baX, roomHeight, baCZ);
+    baFloor.receiveShadow = true;
+    worldGroup.add(baFloor);
+    colliders.push(baFloor);
+
+    worldGroup.add(createCeiling(baW, baD, baX, roomHeight + floor2H, baCZ, matCeiling));
+
+    // Parede norte da arena — abertura de bcW para o corredor
+    addWall((baW - bcW) / 2, floor2H, 1,
+        baX - bcW / 2 - (baW - bcW) / 4, f2wallCY, bcEndZ, matWall);
+    addWall((baW - bcW) / 2, floor2H, 1,
+        baX + bcW / 2 + (baW - bcW) / 4, f2wallCY, bcEndZ, matWall);
+    // Outras 3 paredes fechadas
+    addWall(baW, floor2H, 1, baX, f2wallCY, baCZ + baD / 2, matWall); // sul
+    addWall(1, floor2H, baD, baX - baW / 2, f2wallCY, baCZ, matWall); // oeste
+    addWall(1, floor2H, baD, baX + baW / 2, f2wallCY, baCZ, matWall); // este
+
+    // Tochas dramáticas na arena (4 cantos)
+    createWallTorch(baX - baW / 2 + 0.2, roomHeight + 3.5, baCZ - baD / 4, Math.PI / 2);
+    createWallTorch(baX - baW / 2 + 0.2, roomHeight + 3.5, baCZ + baD / 4, Math.PI / 2);
+    createWallTorch(baX + baW / 2 - 0.2, roomHeight + 3.5, baCZ - baD / 4, -Math.PI / 2);
+    createWallTorch(baX + baW / 2 - 0.2, roomHeight + 3.5, baCZ + baD / 4, -Math.PI / 2);
+
+    // Porta do boss (na entrada da arena, ao nível do 2º andar)
+    const bossDoorH = floor2H;
+    const bossDoor = new THREE.Mesh(
+        new THREE.BoxGeometry(bcW - 0.25, bossDoorH, 0.35),
+        matDoor
+    );
+    bossDoor.position.set(bcX, roomHeight + bossDoorH / 2, bcEndZ);
+    bossDoor.castShadow = bossDoor.receiveShadow = true;
+    bossDoor.userData = {
+        isDoor: true,
+        isBossDoor: true,
+        isOpen: false,
+        closedY: roomHeight + bossDoorH / 2,
+        openY:   roomHeight + bossDoorH + bossDoorH / 2 + 0.2,
+        animSpeed: 3.0,
+        interactDistance: 4.0,
+        // Coordenadas para deteção da arena (usadas em app.js para ativar boss)
+        arenaCenter: new THREE.Vector3(baX, roomHeight + 1.5, baCZ)
+    };
+    worldGroup.add(bossDoor);
+    colliders.push(bossDoor);
 
     // Nivel 2
     const level2W = 80, level2D = 80, level2H = 12, level2X = 140, level2Z = 0;
@@ -323,9 +491,10 @@ export function buildStoryMap(scene) {
         group.position.set(x, y, z); scene.add(group); return group;
     }
 
-    // Pickups: lanca-missel na esquerda, balas de shotgun na direita (bem separados)
-    const weapon1 = createWeaponPickup(room1X - 12, 1.2, room1Z + 5);
-    const ammoRPG = createAmmoCrate(room1X - 12, 0.5, room1Z + 10);
+    // Pickups: lanca-missel no cantinho logo após sair da sala dos inimigos (célula 1,1)
+    const weaponCell = cellToWorld(1, 1);
+    const weapon1 = createWeaponPickup(weaponCell.x, 1, weaponCell.z);
+    const ammoRPG = createAmmoCrate(weaponCell.x, 0.5, weaponCell.z - 2);
 
     // ammoShotgun: grupo vazio — o visual e definido pelo shotgunshells.glb carregado em app.js
     const ammoShotgunGroup = new THREE.Group();
@@ -338,7 +507,10 @@ export function buildStoryMap(scene) {
     return {
         worldGroup,
         colliders,
-        portas: [door1],
+        portas: [door1, bossDoor],
+        elevadores: [elevPlatform],
+        bossDoor,
+        bossSpawn: new THREE.Vector3(baX, roomHeight + 1, baCZ),
         tetos,
         torchLights,
         objetosAnimados: [weapon1, ammoRPG, ammoShotgun],

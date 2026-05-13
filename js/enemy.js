@@ -241,6 +241,19 @@ export class Enemy {
         return false;
     }
 
+    // Raio menor só para colisão de movimento (evita ficar preso em cantos)
+    checkMovementCollision(x, z, colliderBoxes) {
+        const r = Math.max(0.4, this.colliderSphere.radius * 0.55);
+        const sphere = new THREE.Sphere(
+            new THREE.Vector3(x, this.container.position.y + this.colliderOffsetY, z),
+            r
+        );
+        for (const box of colliderBoxes) {
+            if (box.intersectsSphere(sphere)) return true;
+        }
+        return false;
+    }
+
     hasLineOfSight(playerPos, colliderBoxes) {
         const origin = new THREE.Vector3(this.container.position.x, this.container.position.y + this.colliderOffsetY, this.container.position.z);
         const target = new THREE.Vector3(playerPos.x, playerPos.y + 1.0, playerPos.z);
@@ -396,11 +409,24 @@ export class Enemy {
                 const novoX = this.container.position.x + movement.x;
                 const novoZ = this.container.position.z + movement.z;
 
-                if (!this.checkCollision(novoX, this.container.position.z, colliderBoxes)) {
-                    this.container.position.x = novoX;
-                }
-                if (!this.checkCollision(this.container.position.x, novoZ, colliderBoxes)) {
-                    this.container.position.z = novoZ;
+                const movedX = !this.checkMovementCollision(novoX, this.container.position.z, colliderBoxes);
+                const movedZ = !this.checkMovementCollision(this.container.position.x, novoZ, colliderBoxes);
+
+                if (movedX) this.container.position.x = novoX;
+                if (movedZ) this.container.position.z = novoZ;
+
+                // Se completamente bloqueado, tenta descolagem por ângulos alternativos
+                if (!movedX && !movedZ) {
+                    for (let a = 0; a < 8; a++) {
+                        const ang = (Math.PI * 2 / 8) * a + Math.random() * 0.3;
+                        const nx = this.container.position.x + Math.cos(ang) * currentSpeed * delta * 0.4;
+                        const nz = this.container.position.z + Math.sin(ang) * currentSpeed * delta * 0.4;
+                        if (!this.checkMovementCollision(nx, nz, colliderBoxes)) {
+                            this.container.position.x = nx;
+                            this.container.position.z = nz;
+                            break;
+                        }
+                    }
                 }
 
                 if (todosInimigos) {
@@ -412,7 +438,14 @@ export class Enemy {
                                 const pushDir = new THREE.Vector3().subVectors(this.container.position, outro.container.position);
                                 pushDir.y = 0;
                                 pushDir.normalize();
-                                this.container.position.add(pushDir.multiplyScalar((minCull - dist) * 0.5));
+                                const pushVec = pushDir.multiplyScalar((minCull - dist) * 0.5);
+                                const px = this.container.position.x + pushVec.x;
+                                const pz = this.container.position.z + pushVec.z;
+                                // Só empurra se não colidir com parede
+                                if (!this.checkMovementCollision(px, pz, colliderBoxes)) {
+                                    this.container.position.x = px;
+                                    this.container.position.z = pz;
+                                }
                             }
                         }
                     }

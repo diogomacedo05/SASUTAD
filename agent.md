@@ -63,7 +63,10 @@ Cada `buildXxx()` devolve:
   tetos,            // Array de tetos para esconder no minimap
   torchLights,      // Array de { light, flameMesh, emberMesh } para flickering
   portas,           // Array de meshes de portas (world_story.js)
+  elevadores,       // Array de plataformas de elevador (world_story.js)
   objetosAnimados,  // [weapon1, ammoRPG, ammoShotgun] — rodam por frame (world_story.js)
+  bossDoor,         // Mesh da porta do boss (world_story.js) — auto-abre quando jogador se aproxima
+  bossSpawn,        // THREE.Vector3 com spawn do boss no centro da arena (world_story.js)
   layout            // Objeto com coordenadas de spawn e dimensões
 }
 ```
@@ -76,7 +79,9 @@ Cada `buildXxx()` devolve:
 |---|---|
 | Torch groups → `worldGroup.add()`, NUNCA `scene.add()` | Se adicionados à scene diretamente, não são removidos no `unload()` e persistem em todos os mapas |
 | Pisos → adicionar a `colliders` em `createFloor()` | O raycaster de chão (`_rayDown`) usa `colliders` para detetar o chão dinamicamente |
-| Tetos → `mesh.userData.skipGroundRay = true` | Com `DoubleSide`, os tetos interceptam o raycaster de chão antes do piso, colocando medkits no teto (y≈7) |
+| Tetos → `BoxGeometry(w, 0.25, d)` + `skipGroundRay = true` | BoxGeometry dá colisão sólida (evita artifacts de textura e o jogador atravessa o teto ao saltar) |
+| Painéis duplos (teto/chão do 2º andar) → `PlaneGeometry` com `matCeiling` + `DoubleSide`, SEM `skipGroundRay`, adicionado a `colliders` | Servem como teto visível do 1º andar E chão detetável pelo raycaster no 2º andar |
+| Elevadores → `worldGroup.add()` + `colliders.push()` + `userData.isElevator` | O raycaster de chão deteta a plataforma automaticamente e empurra o jogador para cima sem código extra |
 | Hub portals → `hubPortals[]` na scene, não no worldGroup | Controlados por visibilidade; são tornados invisíveis mas não destruídos ao sair do hub |
 | `startLevel()` → sempre chamar `carregarMapa()` primeiro | Sem isto, o jogador é teletransportado mas o hub continua carregado (sem geometria no destino) |
 | `layout.spawn` para deathmatch, NÃO `layout.deathmatch` | A chave no layout do deathmatch é `spawn: Vector3`, não `deathmatch` |
@@ -132,11 +137,14 @@ Cada `buildXxx()` devolve:
 - [X] **Modelos Decorativos:** Leões (`patan_dhoka_lion`) sobre fontes, Gaiolas com Esqueleto (`low_poly_skeleton_in_cage.glb`) na Sala 1 a y=5 (perto do teto)
 - [X] **Nova Arena Deathmatch:** Arena isolada (60×60) com obstáculos e tochas azuis
 - [X] Bloco de Nível 2 (80×80) com teto elevado
+- [X] **Labirinto (zig-zag)** após Sala 2: caminho principal + becos sem saída + salinha no fim
+- [X] **ELEVADOR** na SALINHA NO FIM DO LABIRINTO: plataforma sobe/desce com tecla E; teto da salinha tem buraco 6×6; 2º andar acima (boss room futura); 2 guardas nível 1 protegem o acesso
+- [X] **2º Andar** acima da salinha (18×14, height=6): painéis de piso duplo (teto do 1º andar + chão do 2º), paredes sólidas, 2 tochas
+- [X] **Lança-mísseis** no canto logo após sair da sala dos inimigos (célula labirinto 1,1)
 - [X] Texturas importadas: `wall_stone.png`, `floor.png`, `ammunition.png`, `porta.svg`
 - [X] **OBJETOS COMPLEXOS:** Lança-mísseis, Caixa de Munições RPG, Tocha de Parede, Pilares
 - [X] Tochas com cores dinâmicas por corredor (Verde=Níveis, Vermelho=História, Azul=Deathmatch)
 - [X] Aviso de UI ao entrar em cada corredor (texto colorido no ecrã)
-- [X] Pickups separados: lança-mísseis em x=-12, ammo RPG em x=-12 z+10, shells em x=+12
 
 ## Fase 5: Câmaras e Luzes (Concluído)
 
@@ -192,9 +200,33 @@ Cada `buildXxx()` devolve:
 
 ---
 
+## Fase 9: Boss Fight (Concluído)
+
+- [X] **`js/boss.js`** — Classe Boss com máquina de estados (IDLE, CHASE, ATTACK_NEAR, ATTACK_FAR, DEAD)
+  - Modelo: `ObjetosExportados/total_horror_v2_extremly_hd_graphic.glb`
+  - Animações mapeadas pelos nomes exatos do GLB: `idle`, `walk`, `attack near`, `attack`
+  - `update()` retorna `{type:'melee', damage:35}`, `{type:'projectile', damage:20}` ou `null`
+  - `isActive = false` por defeito — ativado quando jogador entra na arena
+  - Movimentação com esfera de colisão 0.55× menor (evitar ficar preso)
+- [X] **Corredor + Arena do Boss** no 2º andar (`world_story.js`)
+  - Corredor 6×10 ligado à sul do 2º andar com abertura de 6 de largura
+  - Arena 24×24 (baCZ≈163), 4 tochas, piso dual-panel y=7, teto y=13
+  - Porta `bossDoor` (box 6×6) auto-sobe quando jogador está a 7 unidades
+  - `bossDoor.userData.arenaCenter` → `Vector3(0, 8.5, 163)`
+- [X] **Integração em `app.js`**:
+  - Boss GLB carregado uma vez, reutilizado via `bossModelGLTF` (cache)
+  - Boss spawn e ativação via `bossDoorRef` e `bossSpawnPos` de `carregarMapa`
+  - HP bar vermelha no centro-inferior do ecrã ("▸ TOTAL HORROR ◂")
+  - Mensagem flash "PREPARE-TE PARA O BOSS!" ao abrir a porta
+  - Shotgun hitscan e RPG splash danificam o boss
+  - Boss fireball: projétil laranja `enemy_fireball` (dano 20)
+  - Boss melee: dano direto 35
+  - Boss morto → `onBossDefeated()` → portal aparece na arena 2.5s depois → "VITÓRIA!" ao usar portal
+
+---
+
 ## Próximos Passos (Sugestões)
 
-- [ ] Lógica de vitória (Ex: "Chega ao Slipgate para vencer")
 - [ ] Hitmarker no crosshair (flash branco/"X") + som curtinho ao acertar
 - [ ] Pickups de armadura
 - [ ] Dificuldade escalável (mais inimigos, mais HP, mais speed conforme kills)
