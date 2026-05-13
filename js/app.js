@@ -50,6 +50,40 @@ camaraOrtografica.up.set(0, 0, -1);
 
 let camaraAtiva = camara; // Começamos com a Perspetiva
 
+// --- FOG OF WAR (Minimapa) ---
+const fogSize = 400; // Área grande para cobrir a maioria dos níveis
+const fogRes = 1024; // Resolução do nevoeiro
+const fogCanvas = document.createElement('canvas');
+fogCanvas.width = fogRes;
+fogCanvas.height = fogRes;
+const fogCtx = fogCanvas.getContext('2d');
+fogCtx.fillStyle = 'black';
+fogCtx.fillRect(0, 0, fogRes, fogRes);
+
+const fogTexture = new THREE.CanvasTexture(fogCanvas);
+fogTexture.magFilter = THREE.LinearFilter;
+fogTexture.minFilter = THREE.LinearFilter;
+
+const fogMat = new THREE.MeshBasicMaterial({
+    map: fogTexture,
+    transparent: true,
+    opacity: 0.98,
+    depthWrite: false
+});
+const fogPlane = new THREE.Mesh(new THREE.PlaneGeometry(fogSize, fogSize), fogMat);
+fogPlane.rotation.x = -Math.PI / 2;
+fogPlane.position.y = 8; // Acima dos tetos (y=7) mas abaixo da câmara minimapa (y=50)
+fogPlane.layers.set(1); // Apenas visível na layer 1
+camaraOrtografica.layers.enable(1); // A câmara do minimapa vê a layer 0 (default) e a layer 1 (fog)
+cena.add(fogPlane);
+
+function resetFogOfWar() {
+    fogCtx.globalCompositeOperation = 'source-over';
+    fogCtx.fillStyle = 'black';
+    fogCtx.fillRect(0, 0, fogRes, fogRes);
+    fogTexture.needsUpdate = true;
+}
+
 // ---------------------------------------------------------------
 // PROGRESSÃO POR SALAS / PORTAL
 // ---------------------------------------------------------------
@@ -73,6 +107,11 @@ const renderer = new THREE.WebGLRenderer({ antialias: true }); // antialias liga
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true; // Sombras reativadas
 document.body.appendChild(renderer.domElement);
+// Enquanto o menu está visível, o canvas não deve bloquear os cliques nos botões
+renderer.domElement.style.position = 'absolute';
+renderer.domElement.style.top = '0';
+renderer.domElement.style.left = '0';
+renderer.domElement.style.pointerEvents = 'none';
 
 // -------------------------------------------------------------------
 // 1.1 SISTEMA DE ÁUDIO
@@ -119,6 +158,7 @@ const worldManager = new WorldManager(cena);
 
 function carregarMapa(mapId) {
     worldManager.unload();
+    resetFogOfWar(); // Repor o nevoeiro sempre que muda de nível
 
     // Limpar arrays para evitar colisões com mapas antigos
     objetosAnimados.length = 0;
@@ -1235,6 +1275,20 @@ let weaponRecoilTarget = 0;  // offset Z alvo
 let weaponBaseZ = -0.8;       // posição Z de repouso do viewmodel
 
 let canShoot = true;
+
+// Trocar de arma com o scroll do rato
+document.addEventListener('wheel', (e) => {
+    if (!jogoIniciado || !isLocked || !temArma) return;
+    
+    // Verificar se tem o RPG (se weaponPickupModel.visible = false, já o apanhou)
+    const temRPG = weaponPickupModel && !weaponPickupModel.visible;
+    
+    if (temRPG && e.deltaY !== 0) {
+        if (armaAtual === 1) trocarArma(2);
+        else if (armaAtual === 2) trocarArma(1);
+    }
+});
+
 document.addEventListener('mousedown', (e) => {
     if (e.button === 0 && jogoIniciado && isLocked && temArma && canShoot) {
         // Verificar qual arma está ativa e se tem balas dessa arma
@@ -1648,12 +1702,16 @@ document.addEventListener('click', () => {
 // Lógica do Botão START no Menu (Entrar no Jogo)
 const startBtn = document.getElementById('start-btn');
 const menuContainer = document.getElementById('menu-container');
+const pauseMenu = document.getElementById('pause-menu'); // Declarado aqui para estar disponível no startBtn handler
 
 startBtn.addEventListener('click', () => {
     // 1. Esconder TUDO o que for interface
     menuContainer.classList.add('hidden');
     controlsModal.style.display = 'none';
     pauseMenu.style.display = 'none';
+
+    // Reativar eventos do rato no canvas (estava desativado para o menu funcionar)
+    renderer.domElement.style.pointerEvents = 'auto';
 
     jogoIniciado = true;
     levelStartTime = relogio.elapsedTime;
@@ -1771,7 +1829,7 @@ if (checkTorches) {
 
 // Lógica do Menu de Pausa
 const resumeBtn = document.getElementById('resume-btn');
-const pauseMenu = document.getElementById('pause-menu');
+// pauseMenu já declarado acima
 
 resumeBtn.addEventListener('click', () => {
     pauseMenu.style.display = 'none';
@@ -1910,6 +1968,11 @@ document.addEventListener('keydown', (e) => {
                 // Esconder tetos se estivermos no mapa, mostrar se estivermos em FPS
                 const noMapa = (camaraAtiva === camaraOrtografica);
                 tetos.forEach(t => t.visible = !noMapa);
+
+                // Ocultar o nevoeiro de guerra quando vemos o mapa completo
+                if (typeof fogPlane !== 'undefined') {
+                    fogPlane.visible = !noMapa;
+                }
 
                 // O modelo do personagem agora é o inimigo, não precisa ser escondido
 
@@ -2634,6 +2697,26 @@ function loop() {
         camaraOrtografica.position.x = camara.position.x;
         camaraOrtografica.position.z = camara.position.z;
         camaraOrtografica.lookAt(camara.position.x, 0, camara.position.z);
+        
+        // Revelar o Fog of War de forma suave (Gradiente Radial)
+        const px = Math.floor((camara.position.x + fogSize / 2) / fogSize * fogRes);
+        const py = Math.floor((camara.position.z + fogSize / 2) / fogSize * fogRes);
+        
+        fogCtx.globalCompositeOperation = 'destination-out';
+        
+        const raioFog = 35; // Um raio maior para cobrir melhor a sala
+        const gradient = fogCtx.createRadialGradient(px, py, 0, px, py, raioFog);
+        gradient.addColorStop(0, 'rgba(0, 0, 0, 1)');      // Apaga 100% no centro (jogador)
+        gradient.addColorStop(0.6, 'rgba(0, 0, 0, 0.5)');  // Apaga 50% mais longe
+        gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');      // Borda suave sem apagar
+        
+        fogCtx.fillStyle = gradient;
+        fogCtx.beginPath();
+        fogCtx.arc(px, py, raioFog, 0, Math.PI * 2);
+        fogCtx.fill();
+        
+        fogCtx.globalCompositeOperation = 'source-over';
+        fogTexture.needsUpdate = true;
     }
 
     // --- RENDER PRINCIPAL ---
