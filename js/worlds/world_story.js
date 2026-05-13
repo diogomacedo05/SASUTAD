@@ -137,18 +137,115 @@ export function buildStoryMap(scene) {
     addWall((room2W - corridorW) / 2, roomHeight, 1, room2X - corridorW / 2 - (room2W - corridorW) / 4, roomHeight / 2, room2Z - room2D / 2, matWall);
     addWall((room2W - corridorW) / 2, roomHeight, 1, room2X + corridorW / 2 + (room2W - corridorW) / 4, roomHeight / 2, room2Z - room2D / 2, matWall);
 
-    // --- NOVO CORREDOR APÓS A SALA 2 ---
-    // (pós-porta / pós-inimigos) — para o jogador avançar depois de limpar a Sala 2.
-    const afterCorridorW = corridorW;
-    const afterCorridorD = 18;
-    const afterCorridorX = corridorX;
-    const afterCorridorZ = room2Z + room2D / 2 + afterCorridorD / 2;
+    // --- LABIRINTO (corredor com curvas) APÓS A SALA 2 ---
+    // Grid simples: cada célula é um quadrado corridorW x corridorW.
+    // Paredes são colocadas automaticamente nas bordas sem vizinho.
+    const cell = corridorW;
+    const wallT = 1;
+    const entryI = 0;
+    const entryJ = 0;
+    const startX = corridorX;
+    const startZ = room2Z + room2D / 2; // borda sul da Sala 2
 
-    worldGroup.add(createFloor(afterCorridorW, afterCorridorD, afterCorridorX, 0, afterCorridorZ, matFloor));
-    worldGroup.add(createCeiling(afterCorridorW, afterCorridorD, afterCorridorX, roomHeight, afterCorridorZ, matCeiling));
-    addWall(1, roomHeight, afterCorridorD, afterCorridorX - afterCorridorW / 2, roomHeight / 2, afterCorridorZ, matCorridorWall);
-    addWall(1, roomHeight, afterCorridorD, afterCorridorX + afterCorridorW / 2, roomHeight / 2, afterCorridorZ, matCorridorWall);
-    addWall(afterCorridorW, roomHeight, 1, afterCorridorX, roomHeight / 2, afterCorridorZ + afterCorridorD / 2, matWall);
+    const cells = [];
+    const cellSet = new Set();
+    function key(i, j) { return `${i},${j}`; }
+    function addCell(i, j) {
+        const k = key(i, j);
+        if (cellSet.has(k)) return;
+        cellSet.add(k);
+        cells.push({ i, j });
+    }
+
+    // Caminho principal (zig-zag) — longo o suficiente para sentir “labirinto”
+    // Começa logo após a abertura da Sala 2.
+    addCell(0, 0);
+    addCell(0, 1);
+    addCell(0, 2);
+    addCell(0, 3);
+    addCell(1, 3);
+    addCell(2, 3);
+    addCell(2, 4);
+    addCell(2, 5);
+    addCell(1, 5);
+    addCell(0, 5);
+    addCell(0, 6);
+    addCell(0, 7);
+    addCell(1, 7);
+    addCell(2, 7);
+    addCell(2, 8);
+    addCell(2, 9);
+    addCell(1, 9);
+    addCell(0, 9);
+    addCell(0, 10);
+    addCell(0, 11);
+
+    // Pequenos becos sem saída (para dar sensação de labirinto)
+    addCell(3, 3);
+    addCell(3, 4);
+    addCell(1, 1);
+
+    // Saída para a salinha: última célula do caminho principal
+    const exitI = 0;
+    const exitJ = 11;
+
+    function cellToWorld(i, j) {
+        return {
+            x: startX + i * cell,
+            z: startZ + cell / 2 + j * cell,
+        };
+    }
+
+    // Piso e teto de cada célula
+    for (const c of cells) {
+        const p = cellToWorld(c.i, c.j);
+        worldGroup.add(createFloor(cell, cell, p.x, 0, p.z, matFloor));
+        worldGroup.add(createCeiling(cell, cell, p.x, roomHeight, p.z, matCeiling));
+    }
+
+    // Paredes por borda (se não houver vizinho)
+    for (const c of cells) {
+        const p = cellToWorld(c.i, c.j);
+        const hasN = cellSet.has(key(c.i, c.j - 1));
+        const hasS = cellSet.has(key(c.i, c.j + 1));
+        const hasW = cellSet.has(key(c.i - 1, c.j));
+        const hasE = cellSet.has(key(c.i + 1, c.j));
+
+        // Norte (entrada): deixa aberto para ligar à Sala 2
+        if (!(c.i === entryI && c.j === entryJ) && !hasN) {
+            addWall(cell, roomHeight, wallT, p.x, roomHeight / 2, p.z - cell / 2, matCorridorWall);
+        }
+        // Sul (saída): deixa aberto para ligar à salinha
+        if (!(c.i === exitI && c.j === exitJ) && !hasS) {
+            addWall(cell, roomHeight, wallT, p.x, roomHeight / 2, p.z + cell / 2, matCorridorWall);
+        }
+        if (!hasW) {
+            addWall(wallT, roomHeight, cell, p.x - cell / 2, roomHeight / 2, p.z, matCorridorWall);
+        }
+        if (!hasE) {
+            addWall(wallT, roomHeight, cell, p.x + cell / 2, roomHeight / 2, p.z, matCorridorWall);
+        }
+    }
+
+    // --- SALINHA NO FIM DO LABIRINTO ---
+    const endP = cellToWorld(exitI, exitJ);
+    const room3W = 18;
+    const room3D = 14;
+    const room3X = endP.x;
+    const room3Z = endP.z + cell / 2 + room3D / 2;
+
+    worldGroup.add(createFloor(room3W, room3D, room3X, 0, room3Z, matFloor));
+    worldGroup.add(createCeiling(room3W, room3D, room3X, roomHeight, room3Z, matCeiling));
+
+    // Parede Norte (entrada): fecha só as laterais para ficar uma abertura do tamanho do corredor
+    const segW = (room3W - cell) / 2;
+    addWall(segW, roomHeight, wallT, room3X - cell / 2 - segW / 2, roomHeight / 2, room3Z - room3D / 2, matWall);
+    addWall(segW, roomHeight, wallT, room3X + cell / 2 + segW / 2, roomHeight / 2, room3Z - room3D / 2, matWall);
+
+    // Paredes laterais e fundo
+    addWall(wallT, roomHeight, room3D, room3X - room3W / 2, roomHeight / 2, room3Z, matWall);
+    addWall(wallT, roomHeight, room3D, room3X + room3W / 2, roomHeight / 2, room3Z, matWall);
+    addWall(room3W, roomHeight, wallT, room3X, roomHeight / 2, room3Z + room3D / 2, matWall);
 
     // Nivel 2
     const level2W = 80, level2D = 80, level2H = 12, level2X = 140, level2Z = 0;
