@@ -198,6 +198,7 @@ function carregarMapa(mapId) {
     if (data.bossSpawn) {
         const sp = data.bossSpawn;
         boss = new Boss(sp.x, sp.y, sp.z, cena);
+        boss.floorY = sp.y;  // Y do chão da arena — usado para ancorar o Boss
         boss.container.visible = false; // Escondido até a porta abrir
         if (bossModelGLTF) boss.setModel(bossModelGLTF);
     }
@@ -414,10 +415,10 @@ gltfLoader.load('./Models/mutant_grunt.glb', (gltf) => {
 });
 
 // --- CARREGAR O MODELO DO BOSS ---
-gltfLoader.load('./ObjetosExportados/total_horror_v2_extremly_hd_graphic.glb', (gltf) => {
+gltfLoader.load('./Models/skeleton_-_low_tier_enemy.glb', (gltf) => {
     bossModelGLTF = gltf;
     if (boss) boss.setModel(gltf);
-    console.log('Boss model carregado!');
+    console.log('Boss model (skeleton) carregado!');
 }, undefined, (err) => console.warn('Erro ao carregar boss GLB:', err));
 
 // --- CARREGAR O LEÃO ---
@@ -545,11 +546,11 @@ let levelCompleteAtivo = false;
 let levelSelectAtivo = false;
 let levelStartTime = 0;
 
-function colocarNoChaoPorBBox(obj) {
+function colocarNoChaoPorBBox(obj, chaoY = 0) {
     if (!obj) return;
     obj.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(obj);
-    const dy = (0 - box.min.y);
+    const dy = (chaoY - box.min.y);
     if (Number.isFinite(dy)) obj.position.y += dy;
 }
 
@@ -623,7 +624,7 @@ function onBossDefeated() {
     setTimeout(() => {
         if (!portalInstance || !bossSpawnPos) return;
         portalInstance.position.set(bossSpawnPos.x, bossSpawnPos.y, bossSpawnPos.z);
-        colocarNoChaoPorBBox(portalInstance);
+        colocarNoChaoPorBBox(portalInstance, 7.0); // 7.0 is the boss room floor height
         portalInstance.visible = true;
         atualizarPortalColliderFromPortal();
         portalCollider.userData.active = true;
@@ -797,7 +798,13 @@ function resetRunAndResume() {
         modeloArmaCamera = null;
     }
     if (weaponPickupModel) weaponPickupModel.visible = true;
-    for (const inimigo of inimigos) inimigo.reset();
+    for (const inimigo of inimigos) {
+        if ((inimigo?.container?.userData?.level ?? 0) === salaAtual) {
+            inimigo.reset();
+        } else {
+            inimigo.container.visible = false;
+        }
+    }
 
     // Repor portal (bloqueado, invisível até matar inimigos da Sala 1)
     if (portalInstance) {
@@ -1469,7 +1476,7 @@ document.addEventListener('mousedown', (e) => {
                             fezHit = true;
                             if (!primeiroHitPoint) primeiroHitPoint = camara.position.clone().addScaledVector(pelletDir, btHit);
                             const eraVivo = boss.state !== 'DEAD';
-                            boss.takeDamage(pelletDamage);
+                            boss.takeDamage(pelletDamage, 'shotgun');
                             if (eraVivo && boss.state === 'DEAD') onBossDefeated();
                         }
                     }
@@ -1573,6 +1580,7 @@ atualizarHUD();
 
 function levarDano(dano) {
     if (gameOverAtivo) return; // Ignorar dano depois do game over já ter disparado
+    if (modoViagemAtivo) return; // Noclip dá invencibilidade
     playerHP -= dano;
     atualizarHUD();
 
@@ -2617,7 +2625,7 @@ function loop() {
                         const bossCenter = new THREE.Vector3(boss.container.position.x, boss.container.position.y + boss.colliderOffsetY, boss.container.position.z);
                         if (bossCenter.distanceTo(hitPoint) <= raioExplosao) {
                             const eraVivo = boss.state !== 'DEAD';
-                            boss.takeDamage(45);
+                            boss.takeDamage(45, 'rpg');
                             rpgFezDano = true;
                             if (eraVivo && boss.state === 'DEAD') onBossDefeated();
                         }
@@ -2688,7 +2696,7 @@ function loop() {
                     // Shotgun direto no boss
                     if (hitBoss && boss && boss.state !== 'DEAD' && boss.isActive) {
                         const eraVivo = boss.state !== 'DEAD';
-                        boss.takeDamage(p.damage);
+                        boss.takeDamage(p.damage, 'shotgun');
                         shotgunFezDano = true;
                         if (eraVivo && boss.state === 'DEAD') onBossDefeated();
                     }
@@ -2825,8 +2833,8 @@ function loop() {
                 const target = new THREE.Vector3(camara.position.x, camara.position.y - 0.5, camara.position.z);
                 const dir = new THREE.Vector3().subVectors(target, origin).normalize();
 
-                const geom = new THREE.SphereGeometry(0.25, 8, 8);
-                const mat = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+                const geom = new THREE.DodecahedronGeometry(0.35, 0);
+                const mat = new THREE.MeshBasicMaterial({ color: 0x44aa44 });
                 const fireball = new THREE.Mesh(geom, mat);
                 fireball.position.copy(origin);
                 cena.add(fireball);
@@ -2879,8 +2887,8 @@ function loop() {
                 );
                 const target = new THREE.Vector3(camara.position.x, camara.position.y - 0.5, camara.position.z);
                 const dir = new THREE.Vector3().subVectors(target, origin).normalize();
-                const geom = new THREE.SphereGeometry(0.35, 8, 8);
-                const mat = new THREE.MeshBasicMaterial({ color: 0xff6600 });
+                const geom = new THREE.DodecahedronGeometry(0.5, 0);
+                const mat = new THREE.MeshBasicMaterial({ color: 0x44aa44 });
                 const fb = new THREE.Mesh(geom, mat);
                 fb.position.copy(origin);
                 cena.add(fb);

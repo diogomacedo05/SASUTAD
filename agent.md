@@ -194,6 +194,7 @@ Cada `buildXxx()` devolve:
 | `shotgun.glb` | Viewmodel da Shotgun (arma 1) |
 | `shotgunshells.glb` | Pickup visual de munição da Shotgun |
 | `medical_container.glb` | Drop de medkit dos inimigos |
+| `total_horror.glb` | Modelo do Boss (Pit Room) |
 | `portal.glb` | Portais no Hub (3 clones) |
 | `deathmatch.glb` | Decoração da arena deathmatch |
 | `low_poly_skeleton_in_cage.glb` | Decoração Sala 1 (4 cantos, y=5) |

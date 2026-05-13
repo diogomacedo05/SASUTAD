@@ -318,7 +318,7 @@ export function buildStoryMap(scene) {
     worldGroup.add(elevLight);
 
     // --- 2º ANDAR (acima da salinha) ---
-    const floor2H = 6;
+    const floor2H = 11;
     const floor2CeilY = roomHeight + floor2H;
     const f2wallCY = roomHeight + floor2H / 2;
 
@@ -363,7 +363,7 @@ export function buildStoryMap(scene) {
     createWallTorch(bcX - bcW / 2 + 0.2, roomHeight + 3.0, bcCZ, Math.PI / 2);
 
     // --- ARENA DO BOSS ---
-    const baW  = 24, baD = 24;
+    const baW  = 36, baD = 36;
     const baX  = bcX;
     const baCZ = bcEndZ + baD / 2;            // centro da arena (=163)
 
@@ -510,7 +510,7 @@ export function buildStoryMap(scene) {
         portas: [door1, bossDoor],
         elevadores: [elevPlatform],
         bossDoor,
-        bossSpawn: new THREE.Vector3(baX, roomHeight + 1, baCZ),
+        bossSpawn: new THREE.Vector3(baX, roomHeight, baCZ),
         tetos,
         torchLights,
         objetosAnimados: [weapon1, ammoRPG, ammoShotgun],

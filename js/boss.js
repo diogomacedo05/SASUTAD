@@ -1,128 +1,179 @@
 import * as THREE from 'three';
 import { clone as skeletonClone } from 'SkeletonUtils';
 
+// Boss independente — não herda de Enemy para evitar qualquer conflito de física/colisão
 export class Boss {
     constructor(x, y, z, scene) {
-        this.health    = 1000;
-        this.maxHealth = 1000;
-        this.speed     = 3.5;
-        this.state     = 'IDLE'; // IDLE | CHASE | ATTACK_NEAR | ATTACK_FAR | DEAD
+        this.health    = 500;
+        this.maxHealth = 500;
+        this.speed     = 6.0;
+        this.damage    = 10;
         this.scene     = scene;
 
-        this.attackNearRange  = 3.5;
-        this.attackFarRange   = 14.0;
-        this.aggroRange       = 30.0;
-        this.damageNear       = 35;
-        this.damageFar        = 20;
-        this.cooldownNear     = 1.2;
-        this.cooldownFar      = 2.5;
-        this.attackCooldown   = 0;
+        // Ranges
+        this.attackRange = 2.0;  // distância XZ para atacar
+        this.aggroRange  = 120.0;
 
+        // Cooldowns
+        this.attackCooldownTime = 1.4;
+        this.attackCooldown     = 0;
+
+        // Hit stun (quanto tempo fica a fazer anim de dano)
+        this.hitStunTime    = 0.5;
+        this.hitStunTimer   = 0;
+
+        // Estado interno: IDLE | CHASE | ATTACK | HIT | DEAD
+        this.state = 'IDLE';
+
+        // Container principal — controla posição e rotação
         this.container = new THREE.Group();
         this.container.position.set(x, y, z);
         this.container.userData.boss = this;
         scene.add(this.container);
 
+        // Modelo e animações
         this.model        = null;
         this.mixer        = null;
         this.actions      = {};
         this.currentAction = null;
 
-        this.initialPos      = new THREE.Vector3(x, y, z);
-        this.colliderSphere  = new THREE.Sphere(new THREE.Vector3(), 1.5);
-        this.colliderOffsetY = 2.0;
-        this.raycaster       = new THREE.Raycaster();
-        this.deathTimer      = 0;
-        this.isActive        = false; // activado quando o jogador entra na arena
+        // Posição inicial (para reset)
+        this.initialPos = new THREE.Vector3(x, y, z);
+
+        // Colisão — valores manuais, sem bounding box automática
+        this.colliderSphere  = new THREE.Sphere(new THREE.Vector3(), 1.0);
+        this.colliderOffsetY = 1.0;
+
+        // Temporizador de morte
+        this.deathTimer = 0;
+
+        // Só ativa quando o jogador entra na arena
+        this.isActive = false;
+
+        // Y do chão da arena (definido externamente por app.js após spawn)
+        this.floorY = y;
     }
 
-    // ── Modelo ────────────────────────────────────────────────────────────────
+    // ── Modelo ───────────────────────────────────────────────────────────────────
     setModel(gltf) {
         if (this.model) this.container.remove(this.model);
 
+        // Clone seguro para modelos com SkinnedMesh
         let hasSkinned = false;
         gltf.scene.traverse(c => { if (c.isSkinnedMesh) hasSkinned = true; });
         this.model = hasSkinned ? skeletonClone(gltf.scene) : gltf.scene.clone(true);
 
         this.model.traverse(child => {
             if (child.isMesh) {
-                child.castShadow = child.receiveShadow = true;
+                child.visible       = true;
+                child.castShadow    = true;
+                child.receiveShadow = true;
                 child.frustumCulled = false;
                 if (child.material) {
                     child.material = Array.isArray(child.material)
                         ? child.material.map(m => m?.clone?.() ?? m)
-                        : child.material.clone?.() ?? child.material;
+                        : (child.material.clone?.() ?? child.material);
                 }
             }
         });
 
-        // Escala: ajustar se o modelo for muito grande/pequeno
-        this.model.scale.set(1.0, 1.0, 1.0);
+        // Escala: ligeiramente maior que o jogador (que tem CapsuleGeometry raio 0.7, altura 1.4)
+        // Escala 2.0 faz o esqueleto ter ~2× o tamanho visual dos grunts normais (1.4)
+        this.model.scale.set(2.0, 2.0, 2.0);
+
+        // Forçar Y=0 no modelo — evitamos qualquer cálculo de bounding box que possa voar
+        this.model.position.set(0, 0, 0);
         this.container.add(this.model);
 
-        // Centrar pelo bounding box
-        this.model.updateMatrixWorld(true);
-        const box  = new THREE.Box3().setFromObject(this.model);
-        const size = box.getSize(new THREE.Vector3());
-        const localMinY = box.min.y - this.container.position.y;
-        let   desiredY  = -localMinY;
-        if (!Number.isFinite(desiredY) || Math.abs(desiredY) > size.y * 0.2) desiredY = 0;
-        this.model.position.y = desiredY;
+        // Hitbox manual conservadora (raio e offset em unidades de mundo, já com escala aplicada)
+        this.colliderSphere.radius  = 1.0;
+        this.colliderOffsetY        = 1.2;
 
-        this.colliderOffsetY = Math.max(1.5, size.y * 0.5);
-        this.colliderSphere.radius = Math.max(1.2, Math.max(size.x, size.z) * 0.45);
-
-        // ── Animações — nomes exatos do modelo ─────────────────────────────
+        // ── Animações — mapeadas pelos nomes do modelo ─────────────────────────
         if (gltf.animations?.length > 0) {
             this.mixer = new THREE.AnimationMixer(this.model);
+
             gltf.animations.forEach(clip => {
-                const n = clip.name.toLowerCase();
-                // Correspondência directa com os nomes do total_horror GLB
-                if (n === 'idle'         || n.includes('idle'))         this.actions['idle']         = this.mixer.clipAction(clip);
-                if (n === 'walk'         || n.includes('walk'))         this.actions['walk']         = this.mixer.clipAction(clip);
-                if (n === 'attack near'  || n === 'attacknear'
-                    || n.includes('attack near') || n.includes('near')) this.actions['attack_near']  = this.mixer.clipAction(clip);
-                if ((n === 'attack'      || n.includes('attack')) && !n.includes('near'))
-                                                                         this.actions['attack_far']   = this.mixer.clipAction(clip);
+                const n = clip.name.toLowerCase().trim();
+                // Idle
+                if (n === 'idle' || n.startsWith('idle'))
+                    this.actions['idle'] = this.mixer.clipAction(clip);
+                // Caminhar / perseguir
+                if (n === 'lesha_walk' || n.includes('walk') || n.includes('run'))
+                    this.actions['walk'] = this.mixer.clipAction(clip);
+                // Ataque corpo a corpo
+                if (n === 'lesha_attack' || n.includes('attack'))
+                    this.actions['attack'] = this.mixer.clipAction(clip);
+                // Dano — Shotgun
+                if (n === 'hitted1' || n === 'hit1' || n.includes('hitted1'))
+                    this.actions['hit1'] = this.mixer.clipAction(clip);
+                // Dano — RPG / Explosão
+                if (n === 'hitted2' || n === 'hit2' || n.includes('hitted2'))
+                    this.actions['hit2'] = this.mixer.clipAction(clip);
+                // Morte
+                if (n.includes('death') || n.includes('die'))
+                    this.actions['death'] = this.mixer.clipAction(clip);
             });
 
-            // Fallbacks
-            if (!this.actions['idle'])        this.actions['idle']       = this.mixer.clipAction(gltf.animations[0]);
-            if (!this.actions['walk'])        this.actions['walk']       = this.actions['idle'];
-            if (!this.actions['attack_near']) this.actions['attack_near']= this.actions['idle'];
-            if (!this.actions['attack_far'])  this.actions['attack_far'] = this.actions['idle'];
+            // Fallbacks para animações em falta
+            if (!this.actions['idle'])  this.actions['idle']  = this.mixer.clipAction(gltf.animations[0]);
+            if (!this.actions['walk'])  this.actions['walk']  = this.actions['idle'];
+            if (!this.actions['attack'])this.actions['attack']= this.actions['idle'];
+            if (!this.actions['hit1']) this.actions['hit1']  = this.actions['idle'];
+            if (!this.actions['hit2']) this.actions['hit2']  = this.actions['hit1'];
+            // Morte: se não houver animação de death, usa idle e tomba o container
+            if (!this.actions['death']) this.actions['death'] = this.actions['idle'];
 
             this.playAnimation('idle');
         }
+
+        console.log('[Boss] Animações mapeadas:', Object.keys(this.actions));
     }
 
-    // ── Animação ───────────────────────────────────────────────────────────────
-    playAnimation(name) {
+    // ── Animação ─────────────────────────────────────────────────────────────────
+    playAnimation(name, once = false) {
         if (!this.mixer || !this.actions[name]) return;
         const action = this.actions[name];
-        if (this.currentAction === action) return;
-        if (this.currentAction) this.currentAction.fadeOut(0.3);
-        action.reset().fadeIn(0.3).play();
+        if (this.currentAction === action && !once) return;
+        if (this.currentAction) this.currentAction.fadeOut(0.15);
+        action.reset().fadeIn(0.15).play();
         this.currentAction = action;
-        if (name === 'death') {
+        if (once) {
             action.setLoop(THREE.LoopOnce);
             action.clampWhenFinished = true;
         }
     }
 
-    // ── Dano ───────────────────────────────────────────────────────────────────
-    takeDamage(amount) {
+    // ── Dano ─────────────────────────────────────────────────────────────────────
+    // weaponType: 'shotgun' | 'rpg' | 'generic'
+    takeDamage(amount, weaponType = 'generic') {
         if (this.state === 'DEAD') return;
+
         this.health = Math.max(0, this.health - amount);
+
+        if (this.health <= 0) {
+            // MORREU
+            this.state     = 'DEAD';
+            this.deathTimer = 8.0;
+
+            // Tombar o container (cai de lado como os inimigos normais)
+            this.container.rotation.x = -Math.PI / 2;
+            this.container.position.y = this.floorY + 0.3;
+
+            // Mover o colider para longe (sem hitbox depois de morrer)
+            this.colliderSphere.center.set(0, -9999, 0);
+
+            // Reproduzir animação de morte (ou idle se não houver)
+            this.playAnimation('death', true);
+            return;
+        }
 
         // Flash vermelho
         if (this.model) {
             this.model.traverse(child => {
-                if (child.isMesh && child.material) {
-                    if (child.material.emissive !== undefined) {
-                        child.userData.origEmissive ??= child.material.emissive.clone();
-                        child.material.emissive.setHex(0xff0000);
-                    }
+                if (child.isMesh && child.material?.emissive !== undefined) {
+                    child.userData.origEmissive ??= child.material.emissive.clone();
+                    child.material.emissive.setHex(0xff2200);
                 }
             });
             setTimeout(() => {
@@ -132,44 +183,21 @@ export class Boss {
                         child.material.emissive.copy(child.userData.origEmissive);
                     }
                 });
-            }, 120);
+            }, 180);
         }
 
-        if (this.health <= 0) {
-            this.state = 'DEAD';
-            this.deathTimer = 10.0;
-            this.container.rotation.x = -Math.PI / 2;
-            this.container.position.y = 0.5;
-            this.colliderSphere.center.set(0, -9999, 0);
-            this.playAnimation('death');
-        } else {
-            this.state = 'CHASE';
-        }
+        // Animação de dano baseada na arma
+        const hitAnim = (weaponType === 'rpg') ? 'hit2' : 'hit1';
+        this.state       = 'HIT';
+        this.hitStunTimer = this.hitStunTime;
+        this.playAnimation(hitAnim, true);
     }
 
-    // ── Linha de visão ────────────────────────────────────────────────────────
-    hasLineOfSight(playerPos, colliderBoxes) {
-        const origin = new THREE.Vector3(
-            this.container.position.x,
-            this.container.position.y + this.colliderOffsetY,
-            this.container.position.z
-        );
-        const target = new THREE.Vector3(playerPos.x, playerPos.y + 1.0, playerPos.z);
-        const dir    = new THREE.Vector3().subVectors(target, origin);
-        const dist   = dir.length();
-        dir.normalize();
-        this.raycaster.set(origin, dir);
-        for (const box of colliderBoxes) {
-            const hit = new THREE.Vector3();
-            if (this.raycaster.ray.intersectBox(box, hit) && origin.distanceTo(hit) < dist) return false;
-        }
-        return true;
-    }
-
-    // ── Update ─────────────────────────────────────────────────────────────────
-    update(delta, playerPos, colliderBoxes) {
+    // ── Update ────────────────────────────────────────────────────────────────────
+    update(delta, playerPos, _colliderBoxes) {
         if (this.mixer) this.mixer.update(delta);
 
+        // ── MORREU ───────────────────────────────────────────────────────────────
         if (this.state === 'DEAD') {
             if (this.deathTimer > 0) {
                 this.deathTimer -= delta;
@@ -178,71 +206,70 @@ export class Boss {
             return null;
         }
 
+        // Não faz nada enquanto não estiver ativo
         if (!this.isActive) return null;
 
+        // CRUCIAL: Forçar sempre o Boss no chão da arena (elimina qualquer possibilidade de voo)
+        this.container.position.y = this.floorY;
+
+        // Distância horizontal (XZ) ao jogador — ignora Y completamente
         const dx   = playerPos.x - this.container.position.x;
         const dz   = playerPos.z - this.container.position.z;
         const dist = Math.hypot(dx, dz);
 
+        // Cooldowns
         if (this.attackCooldown > 0) this.attackCooldown -= delta;
 
-        // Virar para o jogador
-        const lookTarget = new THREE.Vector3(playerPos.x, this.container.position.y, playerPos.z);
-        if (lookTarget.distanceTo(this.container.position) > 0.1) this.container.lookAt(lookTarget);
-
-        switch (this.state) {
-            case 'IDLE':
-                this.playAnimation('idle');
-                if (dist < this.aggroRange) this.state = 'CHASE';
-                break;
-
-            case 'CHASE': {
-                this.playAnimation('walk');
-                if (dist < this.attackNearRange) {
-                    this.state = 'ATTACK_NEAR';
-                } else if (dist < this.attackFarRange && this.hasLineOfSight(playerPos, colliderBoxes)) {
-                    this.state = 'ATTACK_FAR';
-                } else if (dist > this.aggroRange * 2) {
-                    this.state = 'IDLE';
-                } else {
-                    // Mover em direção ao jogador com raio de movimento menor
-                    const speed = this.speed * delta;
-                    const dirX  = dx / dist;
-                    const dirZ  = dz / dist;
-                    const nx    = this.container.position.x + dirX * speed;
-                    const nz    = this.container.position.z + dirZ * speed;
-                    const r     = this.colliderSphere.radius * 0.55;
-                    const movSphere = (x, z) => {
-                        const s = new THREE.Sphere(new THREE.Vector3(x, this.container.position.y + this.colliderOffsetY, z), r);
-                        return colliderBoxes.some(b => b.intersectsSphere(s));
-                    };
-                    if (!movSphere(nx, this.container.position.z)) this.container.position.x = nx;
-                    if (!movSphere(this.container.position.x, nz)) this.container.position.z = nz;
-                }
-                break;
+        // ── HIT STUN ─────────────────────────────────────────────────────────────
+        if (this.state === 'HIT') {
+            this.hitStunTimer -= delta;
+            if (this.hitStunTimer <= 0) {
+                this.state = 'CHASE';
             }
+            // Durante hit stun, vira para o jogador mas não se move
+            this._lookAt(playerPos);
+            return null;
+        }
 
-            case 'ATTACK_NEAR':
-                this.playAnimation('attack_near');
-                if (dist > this.attackNearRange + 1) {
-                    this.state = 'CHASE';
-                } else if (this.attackCooldown <= 0) {
-                    this.attackCooldown = this.cooldownNear;
-                    return { type: 'melee', damage: this.damageNear };
-                }
-                break;
+        // ── IDLE → CHASE ─────────────────────────────────────────────────────────
+        if (this.state === 'IDLE') {
+            this.playAnimation('idle');
+            if (dist < this.aggroRange) this.state = 'CHASE';
+            return null;
+        }
 
-            case 'ATTACK_FAR':
-                this.playAnimation('attack_far');
-                if (dist > this.attackFarRange + 2 || !this.hasLineOfSight(playerPos, colliderBoxes)) {
-                    this.state = 'CHASE';
-                } else if (this.attackCooldown <= 0) {
-                    this.attackCooldown = this.cooldownFar;
-                    return { type: 'projectile', damage: this.damageFar };
-                }
-                break;
+        // ── Virar sempre para o jogador ──────────────────────────────────────────
+        this._lookAt(playerPos);
+
+        // ── ATAQUE ───────────────────────────────────────────────────────────────
+        if (dist <= this.attackRange) {
+            this.state = 'ATTACK';
+            this.playAnimation('attack');
+            if (this.attackCooldown <= 0) {
+                this.attackCooldown = this.attackCooldownTime;
+                return { type: 'melee', damage: this.damage };
+            }
+            return null;
+        }
+
+        // ── PERSEGUIÇÃO ──────────────────────────────────────────────────────────
+        this.state = 'CHASE';
+        this.playAnimation('walk');
+
+        // Movimento em linha reta — sem colisão de paredes para garantir que não empurra o modelo
+        if (dist > 0.1) {
+            this.container.position.x += (dx / dist) * this.speed * delta;
+            this.container.position.z += (dz / dist) * this.speed * delta;
         }
 
         return null;
+    }
+
+    // Helper para virar o container horizontalmente para o jogador
+    _lookAt(playerPos) {
+        const target = new THREE.Vector3(playerPos.x, this.container.position.y, playerPos.z);
+        if (target.distanceTo(this.container.position) > 0.1) {
+            this.container.lookAt(target);
+        }
     }
 }
