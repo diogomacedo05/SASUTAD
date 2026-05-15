@@ -22,6 +22,7 @@ import GUI from 'lil-gui';
 
 import { WorldManager } from './worldManager.js';
 import { Enemy } from './enemy.js';
+import { TankEnemy } from './tank_enemy.js';
 import { Boss } from './boss.js';
 import {
     bossHpBar,
@@ -428,6 +429,18 @@ for (const ini of inimigos) {
     }
 }
 
+// ── Mini-Tanques (100% procedurais) — Level 2 ────────────────────────────
+const tankEnemies = [
+    new TankEnemy(level2Spawn.x - 22, 0, level2Spawn.z + 20, cena),
+    new TankEnemy(level2Spawn.x + 22, 0, level2Spawn.z + 20, cena),
+];
+for (const tank of tankEnemies) {
+    tank.container.userData.level = 2;
+    // Começa invisível/morto — ativado em avancarSala() ou startLevel(2)
+    tank.container.visible = false;
+    tank.state = 'DEAD';
+}
+
 gltfLoader.load('./Models/mutant_grunt.glb', (gltf) => {
     gltf.scene.traverse((child) => {
         if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; }
@@ -605,8 +618,10 @@ function checkPortalUnlockSala2() {
     if (portalUnlocked) return;
     if (salaAtual !== 2) return;
     const inimigosNivel2 = inimigos.filter(e => e?.container?.userData?.level === 2);
-    if (inimigosNivel2.length === 0) return;
-    if (inimigosNivel2.every(e => e && e.state === 'DEAD')) unlockPortalSala2();
+    if (inimigosNivel2.length === 0 && tankEnemies.length === 0) return;
+    const todosInimigos = inimigosNivel2.every(e => e && e.state === 'DEAD');
+    const todosTanques  = tankEnemies.every(t => t && t.state === 'DEAD');
+    if (todosInimigos && todosTanques) unlockPortalSala2();
 }
 
 /**
@@ -658,6 +673,9 @@ function avancarSala() {
 
         for (const ini of inimigos) {
             if (ini?.container?.userData?.level === 2) ini.reset();
+        }
+        for (const tank of tankEnemies) {
+            tank.reset();
         }
     } else if (salaAtual === 2) {
         carregarMapa('deathmatch');
@@ -713,6 +731,7 @@ window.startLevel = function (level) {
                 if (ini?.container?.userData?.level === 1) ini.reset();
                 else { ini.container.visible = false; ini.state = 'DEAD'; }
             }
+            for (const tank of tankEnemies) { tank.container.visible = false; tank.state = 'DEAD'; }
         } else {
             salaAtual = 2;
             const spawn = layout?.level2 ? new THREE.Vector3(layout.level2.x, 3, layout.level2.z) : level2Spawn;
@@ -721,9 +740,16 @@ window.startLevel = function (level) {
                 if (ini?.container?.userData?.level === 2) ini.reset();
                 else { ini.container.visible = false; ini.state = 'DEAD'; }
             }
+            for (const tank of tankEnemies) { tank.reset(); }
+
+            // Dar RPG ao jogador — esconder o pickup (como se já tivesse apanhado)
+            municaoRPG = 10;
+            if (weaponPickupModel) weaponPickupModel.visible = false;
+            trocarArma(2); // equipar RPG
+            setTimeout(() => trocarArma(1), 50); // voltar à shotgun (default)
         }
 
-        if (weaponPickupModel) weaponPickupModel.visible = true;
+        if (weaponPickupModel) weaponPickupModel.visible = (level !== 2);
 
     } else if (level === 3 || level === 4) {
         carregarMapa('deathmatch');
@@ -1117,8 +1143,9 @@ const combat = new Combat({
     camara,
     colliders,
     colliderBoxes,
-    getInimigos: () => salaAtual === 3 && deathmatchManager ? deathmatchManager.enemies : inimigos,
-    getBoss:     () => boss,
+    getInimigos:     () => salaAtual === 3 && deathmatchManager ? deathmatchManager.enemies : inimigos,
+    getBoss:         () => boss,
+    getTankEnemies:  () => salaAtual === 2 ? tankEnemies : [],
     onEnemyKilled,
     onBossDefeated,
     levarDano,
@@ -1291,6 +1318,23 @@ function colideComMundo(x, z) {
                 _tmpVec3A.set(camara.position.x, camara.position.y - 0.8, camara.position.z);
                 const distVelha = _tmpVec3A.distanceTo(inimigo.colliderSphere.center);
                 const distNova  = jogadorSphere.center.distanceTo(inimigo.colliderSphere.center);
+                if (distNova < distVelha) return true;
+            }
+        }
+    }
+
+    // Colisão com mini-tanques
+    for (const tank of tankEnemies) {
+        if (tank.state !== 'DEAD') {
+            tank.colliderSphere.center.set(
+                tank.container.position.x,
+                tank.container.position.y + tank.colliderOffsetY,
+                tank.container.position.z
+            );
+            if (jogadorSphere.intersectsSphere(tank.colliderSphere)) {
+                _tmpVec3A.set(camara.position.x, camara.position.y - 0.8, camara.position.z);
+                const distVelha = _tmpVec3A.distanceTo(tank.colliderSphere.center);
+                const distNova  = jogadorSphere.center.distanceTo(tank.colliderSphere.center);
                 if (distNova < distVelha) return true;
             }
         }
@@ -1562,6 +1606,11 @@ const guiParams = {
             const eraVivo = ini.state !== 'DEAD';
             ini.takeDamage(99999);
             if (eraVivo && ini.state === 'DEAD') onEnemyKilled(ini, armaAtual);
+        }
+        for (const tank of tankEnemies) {
+            if (!tank || tank.state === 'DEAD') continue;
+            if (tank.container.userData.level !== salaAtual) continue;
+            tank.takeDamage(99999);
         }
         if (boss && boss.state !== 'DEAD' && boss.isActive) {
             boss.takeDamage(99999);
@@ -2230,6 +2279,48 @@ function loop() {
                     type:     'enemy_fireball',
                     damage:   result.damage,
                 });
+            }
+        }
+
+        // ── Mini-Tanques — update IA + animação procedural ────────────────────
+        if (salaAtual === 2) {
+            for (const tank of tankEnemies) {
+                if (tank.state === 'DEAD' && !tank.container.visible) continue;
+                // Passa todos os inimigos do nível (tank incluído) para separação
+                const allLevel2 = [
+                    ...inimigos.filter(e => e?.container?.userData?.level === 2),
+                    ...tankEnemies,
+                ];
+                const result = tank.update(delta, camara.position, colliderBoxes, allLevel2);
+                if (typeof result === 'number' && result > 0) {
+                    levarDano(result);
+                } else if (typeof result === 'object' && result.type === 'shoot') {
+                    // Projétil de canhão: nasce na ponta do bocal real
+                    const origin = tank.getMuzzleWorldPosition();
+                    const target = new THREE.Vector3(camara.position.x, camara.position.y - 0.5, camara.position.z);
+                    const dir    = new THREE.Vector3().subVectors(target, origin).normalize();
+
+                    // Esfera laranja grande e mais rápida
+                    const geom       = new THREE.SphereGeometry(0.45, 10, 10);
+                    const mat        = new THREE.MeshBasicMaterial({ color: 0xff6600 });
+                    const cannonball = new THREE.Mesh(geom, mat);
+                    cannonball.position.copy(origin);
+                    cena.add(cannonball);
+
+                    combat.projeteis.push({
+                        mesh:     cannonball,
+                        velocity: dir.multiplyScalar(16),
+                        lifetime: 6.0,
+                        type:     'cannonball',
+                        damage:   result.damage,
+                    });
+                }
+
+                // Drop de RPG ammo quando o tanque morre
+                if (tank.state === 'DEAD' && !tank.container.userData._dropDone) {
+                    tank.container.userData._dropDone = true;
+                    onEnemyKilled(tank, 2); // weaponKilled=2 → drop de RPG ammo
+                }
             }
         }
     }

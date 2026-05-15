@@ -51,6 +51,7 @@ export class Combat {
         this._colliderBoxes = opts.colliderBoxes;
         this._getInimigos   = opts.getInimigos;
         this._getBoss       = opts.getBoss;
+        this._getTankEnemies = opts.getTankEnemies ?? (() => []);
         this._onEnemyKilled = opts.onEnemyKilled;
         this._onBossDefeated = opts.onBossDefeated;
         this._levarDano     = opts.levarDano;
@@ -212,6 +213,26 @@ export class Combat {
                 }
             }
 
+            // Check tank enemies (hitbox) — between enemy loop and boss check
+            if (!bestEnemy) {
+                for (const tank of this._getTankEnemies()) {
+                    if (!tank || tank.state === 'DEAD') continue;
+                    const cy = tank.container.position.y + tank.colliderOffsetY;
+                    _cbtVec3B.set(tank.container.position.x, cy, tank.container.position.z);
+                    const r   = tank.colliderSphere?.radius ?? 1.2;
+                    const oc  = _cbtVec3C.subVectors(this._camara.position, _cbtVec3B);
+                    const b   = oc.dot(pelletDir);
+                    const c2  = oc.dot(oc) - r * r;
+                    const disc2 = b * b - c2;
+                    if (disc2 < 0) continue;
+                    const tHit = -b - Math.sqrt(disc2);
+                    if (tHit > 0 && tHit < bestT) {
+                        bestT     = tHit;
+                        bestEnemy = tank;
+                    }
+                }
+            }
+
             // Mesmo check raio-esfera analítico para o boss (esfera maior: raio ~2.8 u)
             if (!bestEnemy && boss && boss.state !== 'DEAD' && boss.isActive) {
                 const bcy  = boss.container.position.y + boss.colliderOffsetY;
@@ -333,7 +354,9 @@ export class Combat {
 
             // Reuse pre-allocated sphere — avoids one heap alloc per projectile per frame
             _cbtSphere.center.copy(p.mesh.position);
-            _cbtSphere.radius = p.type === 'rpg' ? 0.3 : (p.type === 'enemy_fireball' ? 0.25 : 0.1);
+            _cbtSphere.radius = p.type === 'rpg' ? 0.3
+                : p.type === 'cannonball' ? 0.45
+                : (p.type === 'enemy_fireball' ? 0.25 : 0.1);
             const missilSphere = _cbtSphere;
             let hit      = false;
             let hitBoss  = false;
@@ -356,15 +379,14 @@ export class Combat {
 
             // 3. Enemy / player collision
             if (!hit) {
-                if (p.type === 'enemy_fireball') {
-                    // Reuse pre-allocated vector for player center — avoids alloc per frame
+                if (p.type === 'enemy_fireball' || p.type === 'cannonball') {
+                    // Fireball/bala de canhão: dano ao jogador se colidir
                     _cbtVec3A.set(
                         this._camara.position.x,
                         this._camara.position.y - 1.0,
                         this._camara.position.z
                     );
-                    const playerCenter = _cbtVec3A;
-                    if (missilSphere.center.distanceTo(playerCenter) < 0.6 + missilSphere.radius) {
+                    if (missilSphere.center.distanceTo(_cbtVec3A) < 0.7 + missilSphere.radius) {
                         hit = true;
                         this._levarDano(p.damage);
                     }
@@ -394,8 +416,23 @@ export class Combat {
                             hitBoss = true;
                         }
                     }
-                }
-            }
+                    // Adicionar tanks ao check de hit de projéteis do jogador (rpg/shotgun)
+                    if (!hit) {
+                        for (const tank of this._getTankEnemies()) {
+                            if (!tank || tank.state === 'DEAD') continue;
+                            tank.colliderSphere.center.set(
+                                tank.container.position.x,
+                                tank.container.position.y + tank.colliderOffsetY,
+                                tank.container.position.z
+                            );
+                            if (tank.colliderSphere.intersectsSphere(missilSphere)) {
+                                hit = true;
+                                break;
+                            }
+                        }
+                    }
+                } // fecha else (rpg/shotgun)
+            } // fecha if (!hit) — bloco 3
 
             if (!hit) continue;
 
@@ -406,6 +443,8 @@ export class Combat {
                 this._impactShotgun(hitPoint, hitBoss, p.damage, inimigos, boss);
             } else if (p.type === 'enemy_fireball') {
                 this._impactFireball(hitPoint);
+            } else if (p.type === 'cannonball') {
+                this._impactFireball(hitPoint); // reutiliza VFX de fireball
             }
 
             this._cena.remove(p.mesh);
@@ -473,7 +512,6 @@ export class Combat {
 
         for (const ini of inimigos) {
             if (ini.state !== 'DEAD') {
-                // Reuse pre-allocated vector for enemy center
                 _cbtVec3B.set(
                     ini.container.position.x,
                     ini.container.position.y + (ini.colliderOffsetY ?? 1.0),
@@ -485,6 +523,20 @@ export class Combat {
                     rpgFezDano = true;
                     if (eraVivo && ini.state === 'DEAD') this._onEnemyKilled(ini, 2);
                 }
+            }
+        }
+
+        // RPG also damages tanks
+        for (const tank of this._getTankEnemies()) {
+            if (!tank || tank.state === 'DEAD') continue;
+            _cbtVec3B.set(
+                tank.container.position.x,
+                tank.container.position.y + tank.colliderOffsetY,
+                tank.container.position.z
+            );
+            if (_cbtVec3B.distanceTo(hitPoint) <= raioExplosao) {
+                tank.takeDamage(45);
+                rpgFezDano = true;
             }
         }
 
@@ -571,7 +623,7 @@ export class Combat {
         this.explosioes.push({ mesh: faisca, scale: 1.0, maxScale: 0.5, lifetime: 0.1 });
     }
 
-    /** Enemy fireball impact VFX (damage already applied on player hit). */
+    /** Enemy fireball/cannonball impact VFX. */
     _impactFireball(hitPoint) {
         const geomFaisca = new THREE.SphereGeometry(0.3, 8, 8);
         const matFaisca  = new THREE.MeshBasicMaterial({ color: 0xff3300, transparent: true, opacity: 0.8 });
