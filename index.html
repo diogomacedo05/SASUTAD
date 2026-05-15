@@ -502,6 +502,62 @@
             pointer-events: none;
             z-index: 11;
         }
+
+        /* Hint de tecla — à esquerda do minimap, em cima */
+        #minimap-legend-hint {
+            position: absolute;
+            top: 16px;
+            right: 204px; /* encostado à esquerda do minimap (180 + 16 + 8 gap) */
+            display: none;
+            pointer-events: none;
+            z-index: 15;
+            font-family: 'Courier New', monospace;
+            font-size: 9px;
+            letter-spacing: 1px;
+            color: rgba(255, 80, 30, 0.75);
+            text-align: right;
+            white-space: nowrap;
+            text-shadow: 0 0 6px rgba(255,51,0,0.4);
+        }
+
+        /* Painel de legenda — à esquerda do minimap, logo abaixo do hint */
+        #minimap-legend {
+            position: absolute;
+            top: 32px; /* abaixo do hint */
+            right: 204px;
+            background: rgba(0,0,0,0.88);
+            border: 1px solid rgba(255,51,0,0.5);
+            box-shadow: 0 0 12px rgba(255,51,0,0.2);
+            padding: 8px 12px 10px;
+            font-family: 'Courier New', monospace;
+            font-size: 11px;
+            color: #cccccc;
+            z-index: 20;
+            display: none;
+            pointer-events: none;
+            min-width: 155px;
+            letter-spacing: 1px;
+        }
+        #minimap-legend .leg-title {
+            font-size: 9px;
+            letter-spacing: 3px;
+            color: rgba(255,51,0,0.8);
+            margin-bottom: 7px;
+            text-align: center;
+        }
+        #minimap-legend .leg-row {
+            display: flex;
+            align-items: center;
+            margin: 4px 0;
+            gap: 8px;
+        }
+        #minimap-legend .leg-dot {
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            border: 1.5px solid currentColor;
+        }
     </style>
 </head>
 
@@ -611,7 +667,7 @@
         <div class="menu-options">
             <button class="menu-btn" onclick="startLevel(1)">LEVEL 1</button>
             <button class="menu-btn" onclick="startLevel(2)">LEVEL 2 (WIP)</button>
-            <button class="menu-btn" onclick="startLevel(4)">LEVEL 3 (PIT ROOM)</button>
+            <button class="menu-btn" onclick="startLevel(4)">DEATHMATCH (PIT ROOM)</button>
             <button class="menu-btn" onclick="closeLevelSelect()">CANCEL</button>
         </div>
     </div>
@@ -633,6 +689,20 @@
     <!-- Minimap border overlay (renderização feita pelo Three.js via setScissor) -->
     <div id="minimap-container">
         <span id="minimap-label">MAP</span>
+    </div>
+
+    <!-- Hint de tecla e legenda do minimap -->
+    <div id="minimap-legend-hint">[Ç] LEGENDA</div>
+    <div id="minimap-legend">
+        <div class="leg-title">— LEGENDA —</div>
+        <div class="leg-row"><span class="leg-dot" style="background:#e8e8ff;color:#e8e8ff"></span>Arma</div>
+        <div class="leg-row"><span class="leg-dot" style="background:#00ff88;color:#00ff88"></span>Munição RPG</div>
+        <div class="leg-row"><span class="leg-dot" style="background:#ff8800;color:#ff8800"></span>Munição Shotgun</div>
+        <div class="leg-row"><span class="leg-dot" style="background:#ffee00;color:#ffee00"></span>Pêndulo</div>
+        <div class="leg-row"><span class="leg-dot" style="background:#ffcc00;color:#ffcc00"></span>Picos no chão</div>
+        <div class="leg-row"><span class="leg-dot" style="background:#bb66ff;color:#bb66ff"></span>Portal de saída</div>
+        <div class="leg-row"><span class="leg-dot" style="background:#ff3355;color:#ff3355"></span>Kit médico</div>
+        <div class="leg-row"><span class="leg-dot" style="background:#ff3300;color:#ff3300"></span>Inimigo abatido</div>
     </div>
 
     <!-- QUAKE-STYLE HUD -->

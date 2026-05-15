@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'GLTFLoader';
 
 /**
  * Constrói a Sala 1 + Corredor + Sala 2 (Modo História - Nível 1).
@@ -10,6 +11,7 @@ export function buildStoryMap(scene) {
     const colliders = [];
     const torchLights = [];
     const tetos = [];
+    const _propLoader = new GLTFLoader(); // declarado aqui para ser acessível a toda a função
 
     const textureLoader = new THREE.TextureLoader();
     function loadRetroTexture(path, rx = 1, ry = 1) {
@@ -59,7 +61,7 @@ export function buildStoryMap(scene) {
         tetos.push(mesh); colliders.push(mesh);
         return mesh;
     }
-    function createWallTorch(x, y, z, rotY, lightColor = 0xff8833) {
+    function createWallTorch(x, y, z, rotY, lightColor = 0xff8833, withLight = true) {
         const group = new THREE.Group();
         const matSupport = new THREE.MeshStandardMaterial({ map: texWall, color: 0x555555, roughness: 0.9 });
         const matIron = new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.8, roughness: 0.4 });
@@ -73,10 +75,15 @@ export function buildStoryMap(scene) {
         const flame = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.28, 6), matFlame); flame.position.set(0, 0.92, 0.35); group.add(flame);
         const ember = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), matEmber); ember.position.set(0, 0.74, 0.35); group.add(ember);
         group.position.set(x, y, z); group.rotation.y = rotY; worldGroup.add(group); // Deve estar no worldGroup para ser removido no unload
-        const torchLight = new THREE.PointLight(lightColor, 2.0, 12);
-        torchLight.position.set(x + Math.sin(rotY) * 0.5, y + 0.9, z + Math.cos(rotY) * 0.5);
-        scene.add(torchLight);
-        torchLights.push({ light: torchLight, baseIntensity: 2.0, flameMesh: flame, emberMesh: ember });
+        if (withLight) {
+            const torchLight = new THREE.PointLight(lightColor, 2.0, 8);
+            torchLight.position.set(x + Math.sin(rotY) * 0.5, y + 0.9, z + Math.cos(rotY) * 0.5);
+            scene.add(torchLight);
+            torchLights.push({ light: torchLight, baseIntensity: 2.0, flameMesh: flame, emberMesh: ember });
+        } else {
+            // Visual flame/ember animation sem PointLight (economiza GPU)
+            torchLights.push({ light: null, baseIntensity: 0, flameMesh: flame, emberMesh: ember });
+        }
         return group;
     }
     function createPillar(x, z, roomHeight) {
@@ -89,6 +96,131 @@ export function buildStoryMap(scene) {
         group.position.set(x, 0, z);
         scene.add(group); colliders.push(shaft);
         return group;
+    }
+
+    /**
+     * Cria um pêndulo/lâmina oscilante — objeto 3D complexo com animação sinusoidal.
+     * Estrutura hierárquica: pivotGroup (no teto) → anel + haste + nó + lâmina.
+     * Materiais: metálico nativo (haste/anel/nó/gumes) + textura importada (faces planas da lâmina).
+     * @param {number} cx      - X do ponto de pivot (teto)
+     * @param {number} cz      - Z do ponto de pivot
+     * @param {number} rodLen  - comprimento da haste (unidades)
+     * @param {number} bladeW  - largura da lâmina (unidades)
+     * @param {number} freq    - frequência de oscilação (rad/s)
+     * @param {number} phase   - desfasamento inicial (rad) — evita sincronismo entre pêndulos
+     */
+    function createPendulum(cx, cz, rodLen, bladeW, freq, phase, amplitude = Math.PI / 9) {
+        const pivotGroup = new THREE.Group();
+        pivotGroup.position.set(cx, roomHeight, cz); // pivot no teto
+
+        // Textura de ferrugem dedicada ao pêndulo
+        const texRust  = loadRetroTexture('./Images/pendulum_metal_rust.png', 1, 1);
+        // Material 1 — haste, anel, nó e flancos da lâmina (ferrugem + metalness)
+        const matMetal = new THREE.MeshStandardMaterial({ map: texRust, color: 0xaaaaaa, metalness: 0.75, roughness: 0.55 });
+        // Material 2 — gumes da lâmina (nativo, alta reflexão, toque emissivo vermelho)
+        const matEdge  = new THREE.MeshStandardMaterial({ color: 0xc8c8c8, metalness: 1.0,  roughness: 0.03, emissive: new THREE.Color(0x330000), emissiveIntensity: 0.5 });
+        // Material 3 — faces planas da lâmina (mesma ferrugem, repeat ajustado ao tamanho)
+        const texRustBlade = loadRetroTexture('./Images/pendulum_metal_rust.png', 2, 1);
+        const matFlat  = new THREE.MeshStandardMaterial({ map: texRustBlade, color: 0xaaaaaa, metalness: 0.75, roughness: 0.55 });
+
+        // Peça 1 — Anel de fixação ao teto (TorusGeometry)
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.048, 8, 14), matMetal);
+        ring.rotation.x = Math.PI / 2;
+        pivotGroup.add(ring);
+
+        // Peça 2 — Haste cilíndrica (CylinderGeometry)
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, rodLen, 8), matMetal);
+        rod.position.y = -rodLen / 2;
+        rod.castShadow = true;
+        pivotGroup.add(rod);
+
+        // Peça 3 — Nó de ligação haste/lâmina (CylinderGeometry tronco-cónico)
+        const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.09, 0.24, 8), matMetal);
+        knob.position.y = -rodLen;
+        pivotGroup.add(knob);
+
+        // Peça 4 — Lâmina (BoxGeometry com 6 materiais distintos)
+        //   X+/X- = gumes polidos (matEdge — nativo)
+        //   Y+/Y- = faces planas com padrão gravado (matFlat — textura importada)
+        //   Z+/Z- = flancos metálicos (matMetal — nativo)
+        const blade = new THREE.Mesh(
+            new THREE.BoxGeometry(bladeW, 0.07, 0.40),
+            [matEdge, matEdge, matFlat, matFlat, matMetal, matMetal]
+        );
+        blade.position.y = -rodLen - 0.14;
+        blade.castShadow = true;
+        pivotGroup.add(blade);
+
+        // Picos (ConeGeometry) ao longo da borda inferior da lâmina — apontam para baixo
+        // Peça 5+ : aumenta complexidade visual e gameplay (toque = morte imediata)
+        const matSpike = new THREE.MeshStandardMaterial({ color: 0xe8e8e8, metalness: 1.0, roughness: 0.015 });
+        const nSpikes = 5;
+        for (let s = 0; s < nSpikes; s++) {
+            const spike = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.40, 6), matSpike);
+            spike.position.set(
+                -bladeW / 2 + (bladeW / (nSpikes - 1)) * s, // distribuídos ao longo da largura
+                -rodLen - 0.14 - 0.20,                       // logo abaixo da lâmina
+                0
+            );
+            spike.rotation.z = Math.PI; // apontar para baixo
+            spike.castShadow = true;
+            pivotGroup.add(spike);
+        }
+
+        worldGroup.add(pivotGroup);
+        // Guardar freq, phase, amplitude e referência à lâmina para animação e colisão em app.js
+        pivotGroup.userData = { freq, phase, amplitude, blade };
+        return pivotGroup;
+    }
+
+    /**
+     * Armadilha de picos no chão — jogador tem de saltar por cima.
+     * 20 picos (ConeGeometry) dispostos em grelha 5×4 numa célula do labirinto.
+     * Material: metálico nativo (picos) + textura importada (base) + anel decorativo nativo.
+     * O dano é detetado em app.js: estaNoChao && dentro da zona → morte imediata.
+     */
+    function createFloorSpikeTrap(cx, cz) {
+        const group = new THREE.Group();
+
+        // Material da base — textura dedicada spike_trap.png
+        const texSpikeTrap = loadRetroTexture('./Images/spike_trap.png', 1, 1);
+        const matBase  = new THREE.MeshStandardMaterial({ map: texSpikeTrap, color: 0xffffff, roughness: 0.85, metalness: 0.3 });
+        // Material dos picos — metal nativo ultra-polido
+        const matSpike = new THREE.MeshStandardMaterial({ color: 0xc0c0c0, metalness: 0.97, roughness: 0.03 });
+        // Material do anel decorativo — metal escuro nativo
+        const matRing  = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.5, roughness: 0.5 });
+
+        // Base metálica que cobre a célula (BoxGeometry — textura importada)
+        const base = new THREE.Mesh(new THREE.BoxGeometry(cell - 0.1, 0.12, cell - 0.1), matBase);
+        base.position.set(cx, 0.06, cz);
+        worldGroup.add(base);
+
+        // Grelha de picos: 5 colunas × 4 linhas = 20 picos
+        const cols = 5, rows = 4, spikeH = 1.15;
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+                const px = cx - cell / 2 + (cell / (cols + 1)) * (c + 1);
+                const pz = cz - cell / 2 + (cell / (rows + 1)) * (r + 1);
+
+                // Pico principal (ConeGeometry — metal nativo)
+                const spike = new THREE.Mesh(new THREE.ConeGeometry(0.09, spikeH, 6), matSpike);
+                spike.position.set(px, spikeH / 2, pz);
+                spike.castShadow = true;
+                group.add(spike);
+
+                // Anel decorativo na base do pico (TorusGeometry — nativo escuro)
+                const ring = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 6, 8), matRing);
+                ring.rotation.x = Math.PI / 2;
+                ring.position.set(px, 0.13, pz);
+                group.add(ring);
+            }
+        }
+
+        worldGroup.add(group);
+
+        // Zona de dano em XZ — usada em app.js com `estaNoChao` para detetar colisão
+        return { minX: cx - cell / 2 + 0.2, maxX: cx + cell / 2 - 0.2,
+                 minZ: cz - cell / 2 + 0.2, maxZ: cz + cell / 2 - 0.2 };
     }
 
     // ---- Layout ----
@@ -226,6 +358,16 @@ export function buildStoryMap(scene) {
         }
     }
 
+    // Armadilha 1 — Pêndulo na célula (0,1): balanço frente/trás, jogador tem de esperar
+    const pendulums = [];
+    const cp1 = cellToWorld(0, 1);
+    pendulums.push(createPendulum(cp1.x, cp1.z, roomHeight - 2.5, 4.2, 1.4, 0.0, Math.PI / 2.8));
+
+    // Armadilha 2 — Picos no chão na célula (0,6): jogador tem de saltar por cima
+    const spikeTrapZones = [];
+    const cp6 = cellToWorld(0, 6);
+    spikeTrapZones.push(createFloorSpikeTrap(cp6.x, cp6.z));
+
     // --- SALINHA NO FIM DO LABIRINTO + ELEVADOR + 2º ANDAR ---
     const endP = cellToWorld(exitI, exitJ);
     const room3W = 18;
@@ -334,9 +476,9 @@ export function buildStoryMap(scene) {
     addWall(1, floor2H, room3D, room3X - room3W / 2, f2wallCY, room3Z, matWall); // oeste
     addWall(1, floor2H, room3D, room3X + room3W / 2, f2wallCY, room3Z, matWall); // este
 
-    // Tochas no 2º andar
+    // Tochas no 2º andar (1 com luz, 1 só visual)
     createWallTorch(room3X - room3W / 2 + 0.2, roomHeight + 3.5, room3Z, Math.PI / 2);
-    createWallTorch(room3X + room3W / 2 - 0.2, roomHeight + 3.5, room3Z, -Math.PI / 2);
+    createWallTorch(room3X + room3W / 2 - 0.2, roomHeight + 3.5, room3Z, -Math.PI / 2, 0xff8833, false);
 
     // --- CORREDOR DO 2º ANDAR → ARENA DO BOSS ---
     const bcD    = 10;
@@ -345,8 +487,8 @@ export function buildStoryMap(scene) {
     const bcCZ   = bcZn + bcD / 2;            // centro do corredor (=146)
     const bcEndZ = bcZn + bcD;                // fim do corredor (=151)
 
-    // Piso (plano duplo: teto do espaço abaixo + chão do corredor)
-    const bcFloor = new THREE.Mesh(new THREE.PlaneGeometry(bcW, bcD), matCeiling);
+    // Piso do corredor do boss — usa matFloor (textura de chão) para não parecer uma slab de teto
+    const bcFloor = new THREE.Mesh(new THREE.PlaneGeometry(bcW, bcD), matFloor);
     bcFloor.rotation.x = -Math.PI / 2;
     bcFloor.position.set(bcX, roomHeight, bcCZ);
     bcFloor.receiveShadow = true;
@@ -359,16 +501,16 @@ export function buildStoryMap(scene) {
     // Parede norte do corredor já é a parede sul da sala (com abertura) — nada a adicionar
     // Parede sul do corredor será a entrada da arena (com porta do boss)
 
-    // Tocha no corredor
-    createWallTorch(bcX - bcW / 2 + 0.2, roomHeight + 3.0, bcCZ, Math.PI / 2);
+    // Tocha no corredor (com luz)
+    createWallTorch(bcX - bcW / 2 + 0.2, roomHeight + 3.0, bcCZ, Math.PI / 2, 0xff8833, true);
 
     // --- ARENA DO BOSS ---
     const baW  = 36, baD = 36;
     const baX  = bcX;
     const baCZ = bcEndZ + baD / 2;            // centro da arena (=163)
 
-    // Piso da arena
-    const baFloor = new THREE.Mesh(new THREE.PlaneGeometry(baW, baD), matCeiling);
+    // Piso da arena do boss — usa matFloor para consistência visual com os outros pisos
+    const baFloor = new THREE.Mesh(new THREE.PlaneGeometry(baW, baD), matFloor);
     baFloor.rotation.x = -Math.PI / 2;
     baFloor.position.set(baX, roomHeight, baCZ);
     baFloor.receiveShadow = true;
@@ -387,11 +529,17 @@ export function buildStoryMap(scene) {
     addWall(1, floor2H, baD, baX - baW / 2, f2wallCY, baCZ, matWall); // oeste
     addWall(1, floor2H, baD, baX + baW / 2, f2wallCY, baCZ, matWall); // este
 
-    // Tochas dramáticas na arena (4 cantos)
-    createWallTorch(baX - baW / 2 + 0.2, roomHeight + 3.5, baCZ - baD / 4, Math.PI / 2);
-    createWallTorch(baX - baW / 2 + 0.2, roomHeight + 3.5, baCZ + baD / 4, Math.PI / 2);
-    createWallTorch(baX + baW / 2 - 0.2, roomHeight + 3.5, baCZ - baD / 4, -Math.PI / 2);
-    createWallTorch(baX + baW / 2 - 0.2, roomHeight + 3.5, baCZ + baD / 4, -Math.PI / 2);
+    // Tochas na arena do boss — cor VERMELHA para diferenciar visualmente do deathmatch (azul)
+    createWallTorch(baX - baW / 2 + 0.2, roomHeight + 3.5, baCZ - baD / 4, Math.PI / 2,  0xdd1100);        // oeste-norte — vermelho com luz
+    createWallTorch(baX - baW / 2 + 0.2, roomHeight + 3.5, baCZ + baD / 4, Math.PI / 2,  0xdd1100, false); // oeste-sul   — vermelho sem luz
+    createWallTorch(baX + baW / 2 - 0.2, roomHeight + 3.5, baCZ - baD / 4, -Math.PI / 2, 0xdd1100, false); // este-norte  — vermelho sem luz
+    createWallTorch(baX + baW / 2 - 0.2, roomHeight + 3.5, baCZ + baD / 4, -Math.PI / 2, 0xdd1100);        // este-sul    — vermelho com luz
+
+    // Luz ambiente vermelha — atmosfera sombria de boss, diferente do azul do deathmatch
+    const bossAtmLight = new THREE.PointLight(0x550000, 1.8, 60);
+    bossAtmLight.position.set(baX, roomHeight + 4, baCZ);
+    scene.add(bossAtmLight);
+    torchLights.push({ light: bossAtmLight, baseIntensity: 1.8, flameMesh: null, emberMesh: null });
 
     // Porta do boss (na entrada da arena, ao nível do 2º andar)
     const bossDoorH = floor2H;
@@ -415,24 +563,381 @@ export function buildStoryMap(scene) {
     worldGroup.add(bossDoor);
     colliders.push(bossDoor);
 
-    // Nivel 2
-    const level2W = 80, level2D = 80, level2H = 12, level2X = 140, level2Z = 0;
-    worldGroup.add(createFloor(level2W, level2D, level2X, 0, level2Z, matFloor));
-    worldGroup.add(createCeiling(level2W, level2D, level2X, level2H, level2Z, matCeiling));
-    addWall(level2W, level2H, 1, level2X, level2H / 2, level2Z - level2D / 2, matWall);
-    addWall(level2W, level2H, 1, level2X, level2H / 2, level2Z + level2D / 2, matWall);
-    addWall(1, level2H, level2D, level2X - level2W / 2, level2H / 2, level2Z, matWall);
-    addWall(1, level2H, level2D, level2X + level2W / 2, level2H / 2, level2Z, matWall);
+    // ── NÍVEL 2 — ARENA QUAKE ────────────────────────────────────────────────────
+    // Arena compacta estilo Quake: pit de lava central, pilares, plataformas elevadas.
+    // Parede norte: gap de stairW para escadaria secreta subterrânea.
+    // Parede sul: gap de spawnGapW para ligar à sala de spawn inicial do jogador.
+    const l2W = 48, l2D = 48, l2H = 10;
+    const l2X = 140, l2Z = 0;
 
-    // Tochas
+    // Constantes da escadaria (declaradas aqui para reutilizar nos cálculos das paredes)
+    const stairW    = 6;   // largura da entrada/escadaria secreta
+    const stairX    = l2X; // centro X da escadaria (centrada no nível 2)
+    const numSteps  = 4;
+    const stepD     = 3;   // profundidade de cada degrau (horizontal)
+    const stepH     = 2;   // altura de cada degrau (vertical)
+    const stairHW   = stairW / 2;
+    const stairTotalD = stepD * numSteps;  // 12u total
+    const secFloorY = -(stepH * numSteps); // y=-8 (chão da sala subterrânea)
+
+    // Sala de spawn inicial: câmara pequena a sul da arena
+    // O jogador começa aqui, separado dos inimigos, e avança para a arena
+    const spawnGapW  = 4;   // largura da abertura sul (liga spawn room → arena)
+    const spRoomW    = 10;  // largura da sala de spawn
+    const spRoomD    = 10;  // profundidade da sala de spawn
+    const spRoomX    = l2X;
+    const spRoomZ    = l2Z + l2D / 2 + spRoomD / 2; // centro: sul da arena
+
+    // Chão e teto da arena
+    worldGroup.add(createFloor(l2W, l2D, l2X, 0, l2Z, matFloor));
+    worldGroup.add(createCeiling(l2W, l2D, l2X, l2H, l2Z, matCeiling));
+
+    // ── Porta-chave do nível 2 ────────────────────────────────────────────────────
+    // A parede norte tem um gap de 4u ao centro para a porta-chave.
+    // A porta desliza para cima quando o jogador usa a chave (rust_key_level2.glb).
+    const keyDoorW  = 4;
+    const northWallZ = l2Z - l2D / 2; // z = -24
+
+    // Paredes da arena:
+    //   Norte — DIVIDIDA: dois segmentos com gap para a porta-chave
+    //   Sul   — gap de spawnGapW centrado em l2X (abertura para sala de spawn)
+    const northSegW = (l2W - keyDoorW) / 2; // 22u cada lado
+    addWall(northSegW, l2H, 1,
+        l2X - keyDoorW / 2 - northSegW / 2, l2H / 2, northWallZ, matWall); // norte-oeste
+    addWall(northSegW, l2H, 1,
+        l2X + keyDoorW / 2 + northSegW / 2, l2H / 2, northWallZ, matWall); // norte-este
+
+    // Porta-chave — material metálico escuro com fresta emissiva laranja
+    const matKeyDoor = new THREE.MeshStandardMaterial({
+        color: 0x2a1800, metalness: 0.88, roughness: 0.25,
+        emissive: new THREE.Color(0x5a2500), emissiveIntensity: 0.5
+    });
+    const keyDoor = new THREE.Mesh(
+        new THREE.BoxGeometry(keyDoorW, l2H, 0.45), matKeyDoor
+    );
+    keyDoor.position.set(l2X, l2H / 2, northWallZ);
+    keyDoor.castShadow = keyDoor.receiveShadow = true;
+    keyDoor.userData = {
+        isOpen:    false,
+        openY:     l2H * 1.8,   // desliza para acima da parede
+        closedY:   l2H / 2,
+        animSpeed: 3,
+        locked:    true,        // só abre com a chave — não responde ao E
+        doorType:  'key',
+    };
+    worldGroup.add(keyDoor);
+    colliders.push(keyDoor);
+    addWall((l2W - spawnGapW) / 2, l2H, 1,
+        l2X - spawnGapW / 2 - (l2W - spawnGapW) / 4, l2H / 2, l2Z + l2D / 2, matWall); // sul-oeste
+    addWall((l2W - spawnGapW) / 2, l2H, 1,
+        l2X + spawnGapW / 2 + (l2W - spawnGapW) / 4, l2H / 2, l2Z + l2D / 2, matWall); // sul-este
+    addWall(1, l2H, l2D, l2X - l2W / 2, l2H / 2, l2Z, matWall); // oeste
+    addWall(1, l2H, l2D, l2X + l2W / 2, l2H / 2, l2Z, matWall); // este
+
+    // Sala de spawn: paredes oeste, este, sul + chão + teto
+    // A parede norte já existe (sul da arena, com gap de spawnGapW)
+    worldGroup.add(createFloor(spRoomW, spRoomD, spRoomX, 0, spRoomZ, matFloor));
+    worldGroup.add(createCeiling(spRoomW, spRoomD, spRoomX, l2H, spRoomZ, matCeiling));
+    addWall(0.5, l2H, spRoomD, spRoomX - spRoomW / 2, l2H / 2, spRoomZ, matWall); // oeste
+    addWall(0.5, l2H, spRoomD, spRoomX + spRoomW / 2, l2H / 2, spRoomZ, matWall); // este
+    addWall(spRoomW, l2H, 0.5, spRoomX, l2H / 2, spRoomZ + spRoomD / 2, matWall); // sul (fundo)
+    // Tocha de orientação dentro da sala de spawn (sem PointLight — arenaLight cobre)
+    createWallTorch(spRoomX, 5.0, spRoomZ + spRoomD / 2 - 0.2, Math.PI, 0xff2200, false);
+
+    // Hitbox invisível sobre a tocha da spawn room — detetada por raycast de disparo
+    // Quando o jogador dispara nela, é teleportado para a sala backrooms subterrânea.
+    const torchTriggerMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1.5, 2.5, 1.5),
+        new THREE.MeshBasicMaterial({ visible: false })
+    );
+    torchTriggerMesh.position.set(spRoomX, 5.0, spRoomZ + spRoomD / 2 - 0.4);
+    worldGroup.add(torchTriggerMesh); // NÃO adicionado a colliders — só para raycast dedicado
+
+    // Plataformas de canto — encostadas às paredes da arena (±18 do centro em vez de ±17)
+    // Inimigos ficam em cima e disparam de cima para baixo sobre o jogador
+    // Textura dedicada para as faces visíveis das plataformas
+    const texPlatWall = loadRetroTexture('./Images/muroennimigosadisparar.png', 2, 1);
+    const matPlatform = new THREE.MeshStandardMaterial({
+        map: texPlatWall, color: 0xffffff, roughness: 0.85, metalness: 0.1
+    });
+    const cPlatW = 12, cPlatD = 12, cPlatH = 3;
+    for (const [px, pz] of [
+        [l2X - 18, l2Z - 18],  // noroeste — encostado às paredes oeste e norte
+        [l2X + 18, l2Z - 18],  // nordeste — encostado às paredes este e norte
+        [l2X - 18, l2Z + 18],  // sudoeste — encostado às paredes oeste e sul
+        [l2X + 18, l2Z + 18],  // sudeste — encostado às paredes este e sul
+    ]) {
+        // Plano de chão ligeiramente acima (cPlatH + 0.01) para evitar z-fighting
+        // com a face superior do box (que está exatamente em y=cPlatH)
+        const ps = createFloor(cPlatW, cPlatD, px, cPlatH + 0.01, pz, matFloor);
+        worldGroup.add(ps); colliders.push(ps);
+        const pb = new THREE.Mesh(new THREE.BoxGeometry(cPlatW, cPlatH, cPlatD), matPlatform);
+        pb.position.set(px, cPlatH / 2, pz);
+        pb.castShadow = pb.receiveShadow = true;
+        worldGroup.add(pb); colliders.push(pb);
+    }
+
+    // ── SALA DE EXTENSÃO — PARKOUR DE LAVA ────────────────────────────────────────
+    // Acedida após apanhar a chave e abrir a porta norte da arena.
+    // Sem inimigos — chão de lava animado com plataformas de pedra para atravessar.
+    const extD  = 24;
+    const extZ  = northWallZ - extD / 2;   // centro z = -36
+    const extN  = northWallZ - extD;       // parede norte z = -48
+
+    // Textura de lava (UV scrolled in app.js game loop)
+    const texLava = textureLoader.load('./Images/floor_lava.png');
+    texLava.wrapS = texLava.wrapT = THREE.RepeatWrapping;
+    texLava.repeat.set(6, 6);
+    texLava.magFilter = THREE.NearestFilter;
+    const matLava = new THREE.MeshStandardMaterial({
+        map: texLava,
+        color: 0xffffff,
+        emissive: new THREE.Color(0xff2200),
+        emissiveIntensity: 0.45,
+        roughness: 0.8,
+        metalness: 0.0,
+    });
+
+    // Paredes oeste e este da extensão (full depth)
+    addWall(1, l2H, extD, l2X - l2W / 2, l2H / 2, extZ, matWall); // oeste
+    addWall(1, l2H, extD, l2X + l2W / 2, l2H / 2, extZ, matWall); // este
+
+    // Parede norte da extensão — dividida com passagem central para a salinha
+    const extPassW = 5;
+    const extSegW  = (l2W - extPassW) / 2; // ≈21.5u cada segmento
+    addWall(extSegW, l2H, 1, l2X - extPassW / 2 - extSegW / 2, l2H / 2, extN, matWall); // esq
+    addWall(extSegW, l2H, 1, l2X + extPassW / 2 + extSegW / 2, l2H / 2, extN, matWall); // dir
+
+    // Teto da extensão
+    worldGroup.add(createCeiling(l2W, extD, l2X, l2H, extZ, matCeiling));
+
+    // Plataforma de entrada — fina pedra na entrada da porta-chave (keyDoorW=4, 2.5u fundo)
+    const entryPadMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(keyDoorW, 0.15, 2.5),
+        new THREE.MeshStandardMaterial({ map: texFloor, color: 0xffffff })
+    );
+    entryPadMesh.position.set(l2X, 0.075, northWallZ - 1.25);
+    entryPadMesh.receiveShadow = true;
+    worldGroup.add(entryPadMesh); colliders.push(entryPadMesh);
+
+    // Chão de lava — plano visual com tag isLava (dano em app.js via zona+altura)
+    const lavaFloorMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(l2W, extD + 0.5),
+        matLava
+    );
+    lavaFloorMesh.rotation.x = -Math.PI / 2;
+    lavaFloorMesh.position.set(l2X, 0.02, extZ - 0.25);
+    lavaFloorMesh.receiveShadow = true;
+    lavaFloorMesh.userData.isLava = true;
+    worldGroup.add(lavaFloorMesh);
+    colliders.push(lavaFloorMesh); // necessário para o raycast de chão
+
+    // ── Plataformas de parkour (pedra, em colliders, disposição em zig-zag) ──────
+    const matStonePlat = new THREE.MeshStandardMaterial({
+        map: texFloor, color: 0x888888, roughness: 0.95, metalness: 0.0
+    });
+    const pW = 4, pD = 3, pH = 1.2; // dimensões de cada plataforma
+    for (const [px, pz] of [
+        [l2X - 9,  northWallZ -  6.0],   // P1 esquerda
+        [l2X + 9,  northWallZ - 10.5],   // P2 direita
+        [l2X - 2,  northWallZ - 15.0],   // P3 centro
+        [l2X + 13, northWallZ - 18.5],   // P4 direita
+        [l2X - 12, northWallZ - 22.0],   // P5 esquerda
+    ]) {
+        const pb = new THREE.Mesh(new THREE.BoxGeometry(pW, pH, pD), matStonePlat);
+        pb.position.set(px, pH / 2, pz);
+        pb.castShadow = pb.receiveShadow = true;
+        worldGroup.add(pb); colliders.push(pb);
+        // Plano de topo — o raycast de chão intersecta este plano para o jogador parar
+        const pt = createFloor(pW, pD, px, pH + 0.01, pz, matFloor);
+        worldGroup.add(pt); colliders.push(pt);
+    }
+
+    // Plataforma de saída — mesmo padrão da entrada, junto à parede norte
+    const exitPadMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(extPassW, 0.15, 2.5),
+        new THREE.MeshStandardMaterial({ map: texFloor, color: 0xffffff })
+    );
+    exitPadMesh.position.set(l2X, 0.075, extN + 1.25);
+    exitPadMesh.receiveShadow = true;
+    worldGroup.add(exitPadMesh); colliders.push(exitPadMesh);
+
+    // ── Géiseres de lava (cilindros animados em app.js) ──────────────────────────
+    const matGeyser = new THREE.MeshStandardMaterial({
+        color: 0xff6600, emissive: new THREE.Color(0xff3300), emissiveIntensity: 1.0,
+        roughness: 0.5, metalness: 0.0, transparent: true, opacity: 0.85
+    });
+    const lavaGeysers = [];
+    for (const [gx, gz, gPhase, gSpeed] of [
+        [l2X +  6, northWallZ -  4.5, 0.0, 0.65],
+        [l2X - 16, northWallZ -  8.5, 2.1, 0.55],
+        [l2X + 17, northWallZ - 13.5, 4.2, 0.70],
+        [l2X -  4, northWallZ - 17.5, 1.0, 0.60],
+        [l2X +  5, northWallZ - 22.0, 3.3, 0.75],
+    ]) {
+        const gm = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.28, 0.50, 1, 8),
+            matGeyser.clone()
+        );
+        gm.position.set(gx, 0.5, gz);
+        gm.scale.y = 0.02;
+        worldGroup.add(gm);
+        lavaGeysers.push({ mesh: gm, phase: gPhase, speed: gSpeed, baseY: 0.0 });
+    }
+
+    // Tochas nas paredes oeste/este (atmosfera de lava)
+    createWallTorch(l2X - l2W / 2 + 0.2, 5.0, northWallZ - 8,  Math.PI / 2,  0xff4400, true);  // W
+    createWallTorch(l2X + l2W / 2 - 0.2, 5.0, northWallZ - 18, -Math.PI / 2, 0xff4400, false); // E
+
+    // Luz de lava — uma única PointLight centrada na sala (distance=30 cobre as 24u de profundidade)
+    // Usar apenas 1 luz em vez de 2 reduz o overhead de iluminação e melhora os FPS.
+    const lavaLight1 = new THREE.PointLight(0xff3300, 3.5, 30);
+    lavaLight1.position.set(l2X, 2.5, northWallZ - 12);
+    scene.add(lavaLight1);
+    torchLights.push({ light: lavaLight1, baseIntensity: 3.5, flameMesh: null, emberMesh: null });
+
+    // ── SALINHA DE RECOMPENSA ─────────────────────────────────────────────────────
+    // Pequena sala a norte da lava, acessível após atravessar o parkour
+    const srW = 18, srD = 12;
+    const srX = l2X;
+    const srZ = extN - srD / 2;   // centro z = -54
+    const srN = extN - srD;       // parede norte z = -60
+
+    // Paredes oeste, este, norte da salinha
+    addWall(1,   l2H, srD, srX - srW / 2, l2H / 2, srZ, matWall); // oeste
+    addWall(1,   l2H, srD, srX + srW / 2, l2H / 2, srZ, matWall); // este
+    addWall(srW, l2H, 1,   srX,           l2H / 2, srN, matWall); // norte (fundo)
+
+    // Nota: a parede sul da salinha (z=extN) já está coberta pela parede norte
+    // da extensão (dois segmentos de 21.5u cada). Não criar segmentos adicionais
+    // para evitar z-fighting com a geometria coplanar existente.
+
+    // Chão e teto da salinha
+    worldGroup.add(createFloor(srW, srD, srX, 0, srZ, matFloor));
+    worldGroup.add(createCeiling(srW, srD, srX, l2H, srZ, matCeiling));
+
+    // Tochas na salinha (parede do fundo — tom quente, respiro após a lava)
+    createWallTorch(srX - 6, 5.5, srN + 0.2, 0, 0xffbb55, true);  // esq — com luz
+    createWallTorch(srX + 6, 5.5, srN + 0.2, 0, 0xffbb55, false); // dir — sem luz
+    const srLight = new THREE.PointLight(0xffcc66, 2.0, 18);
+    srLight.position.set(srX, 5, srZ);
+    scene.add(srLight);
+    torchLights.push({ light: srLight, baseIntensity: 2.0, flameMesh: null, emberMesh: null });
+
+    // Luz central neutra da arena
+    const arenaLight = new THREE.PointLight(0xffddaa, 2.0, 18);
+    arenaLight.position.set(l2X, 6, l2Z);
+    scene.add(arenaLight);
+    torchLights.push({ light: arenaLight, baseIntensity: 2.0, flameMesh: null, emberMesh: null });
+
+    // 4 tochas nas 4 paredes da arena (só 2 com PointLight para manter FPS)
+    createWallTorch(l2X - l2W / 2 + 0.2, 5.0, l2Z,           Math.PI / 2,  0xff6600, true);  // oeste — com luz
+    createWallTorch(l2X + l2W / 2 - 0.2, 5.0, l2Z,           -Math.PI / 2, 0xff6600, false); // este — sem luz
+    // (tocha norte removida — zona da porta de chave)
+    createWallTorch(l2X - l2W / 4, 5.0, l2Z + l2D / 2 - 0.2, Math.PI, 0xff6600, true);   // sul-oeste — parede sólida, com luz
+    createWallTorch(l2X + l2W / 4, 5.0, l2Z + l2D / 2 - 0.2, Math.PI, 0xff6600, false);  // sul-este  — parede sólida, sem luz
+
+    // ── ESCADARIA SECRETA — dentro da arena, no canto norte ──────────────────────────
+    // As escadas estão DENTRO da arena (visíveis como um poço no chão junto à parede norte).
+    // Começam a 6u da parede norte (z=-18) e descem até y=-8 passando por baixo da parede.
+    // A parede norte (y=0..l2H) não bloqueia a passagem underground (y<0) — é livre.
+    //
+    // Layout:
+    //   stairZ0 = -18  (abertura do poço dentro da arena)
+    //   stairZ_end = stairZ0 - stairTotalD = -30  (fundo das escadas)
+    //   underground room: z=-30 até z=-52, y=-8, forma de L com ala a este
+    //
+    // (stairW/stairX/stairHW/numSteps/stepD/stepH/stairTotalD/secFloorY declarados acima)
+
+    // stairZ0 e mainZ0 apenas para calcular a posição da sala secreta
+    const stairZ0 = l2Z - l2D / 2 + 6;  // z=-18 (referência de cálculo)
+    // A escadaria física foi removida — a entrada nas backrooms é exclusivamente
+    // via disparo na tocha da sala de spawn (torch trigger).
+    // Variáveis mantidas para o capWall e posicionamento do GLB:
+    const pitH  = Math.abs(secFloorY);   // 8u
+    const pitCY = secFloorY + pitH / 2;  // y=-4
+
+    // ── SALA SECRETA — backrooms_vr_room_baked.glb ────────────────────────────────────
+    const secH    = 5;
+    const secHalf = secH / 2;
+
+    const mainZ0  = stairZ0 - stairTotalD; // z=-30: ponto de referência (fundo onde estava a escadaria)
+
+    // Parede invisível de fecho — impede acesso visual ao void abaixo da arena norte
+    {
+        const capWall = new THREE.Mesh(
+            new THREE.BoxGeometry(l2W, pitH + 2, 0.5),
+            new THREE.MeshBasicMaterial({ visible: false })
+        );
+        capWall.position.set(stairX, pitCY, mainZ0 - 0.3);
+        worldGroup.add(capWall); colliders.push(capWall);
+    }
+
+    // GLB posicionado 20u a norte do fecho do poço → sem escadas visíveis
+    const glbZ    = mainZ0 - 100;  // z=-130: afastado da sala de extensão (evita sobreposição)
+    // Portal de regresso: entre o spawn (glbZ-15 = z=-65) e a entrada do GLB (z=-50)
+    // Player teleporta virado para sul (+z) → portal deve estar a sul (z maior) do spawn
+    const mainZ1  = glbZ + 5;     // z=-45: portal 20u à frente do spawn (a sul)
+
+    // Colider invisível de chão — cobre toda a área da sala 7× antes do GLB carregar
+    const secFloorBox = new THREE.Mesh(
+        new THREE.BoxGeometry(100, 0.3, 90),
+        new THREE.MeshBasicMaterial({ visible: false })
+    );
+    secFloorBox.position.set(stairX, secFloorY - 0.15, glbZ - 40);
+    worldGroup.add(secFloorBox); colliders.push(secFloorBox);
+
+    // Carregar o GLB das backrooms — escala 7× para sala grande e acessível
+    _propLoader.load('./ObjetosExportados/backrooms_vr_room_baked.glb', (gltf) => {
+        const room = gltf.scene;
+        room.scale.set(7, 7, 7);
+        room.updateMatrixWorld(true);
+        const bbox = new THREE.Box3().setFromObject(room);
+        const yCorr = -bbox.min.y;
+        room.position.set(stairX, secFloorY + yCorr, glbZ);
+        room.traverse(child => {
+            if (child.isMesh) {
+                child.frustumCulled = false;
+                child.castShadow    = false;
+                child.receiveShadow = false;
+            }
+        });
+        worldGroup.add(room);
+        console.log('[world_story] backrooms GLB | tamanho (7×):', bbox.getSize(new THREE.Vector3()));
+    }, undefined, err => console.warn('[world_story] backrooms_vr_room_baked.glb:', err));
+
+    // Portal de regresso — visível dos dois lados, com luz azul para se destacar
+    const matReturn = new THREE.MeshStandardMaterial({
+        color: 0x0088ff,
+        emissive: new THREE.Color(0x0044ff),
+        emissiveIntensity: 3.0,
+        side: THREE.DoubleSide,
+    });
+    const returnMark = new THREE.Mesh(new THREE.PlaneGeometry(6, secH + 1), matReturn);
+    returnMark.position.set(stairX, secFloorY + secHalf, mainZ1);
+    worldGroup.add(returnMark);
+
+    // Luz azul junto ao portal
+    const portalLight = new THREE.PointLight(0x2255ff, 4.0, 25);
+    portalLight.position.set(stairX, secFloorY + secHalf + 1, mainZ1 + 1);
+    scene.add(portalLight);
+
+    const returnTriggerMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(6, secH + 2, 2.0),
+        new THREE.MeshBasicMaterial({ visible: false })
+    );
+    returnTriggerMesh.position.set(stairX, secFloorY + secHalf, mainZ1 + 0.5);
+    worldGroup.add(returnTriggerMesh);
+
+    // Tochas do nível 1 (4 com PointLight, 4 só visuais — reduz PointLights de 8 para 4)
     createWallTorch(room1X - room1W / 2 + 0.2, 5.0, room1Z - 8, Math.PI / 2);
-    createWallTorch(room1X - room1W / 2 + 0.2, 5.0, room1Z + 8, Math.PI / 2);
-    createWallTorch(room1X + room1W / 2 - 0.2, 5.0, room1Z - 8, -Math.PI / 2);
+    createWallTorch(room1X - room1W / 2 + 0.2, 5.0, room1Z + 8, Math.PI / 2, 0xff8833, false);
+    createWallTorch(room1X + room1W / 2 - 0.2, 5.0, room1Z - 8, -Math.PI / 2, 0xff8833, false);
     createWallTorch(room1X + room1W / 2 - 0.2, 5.0, room1Z + 8, -Math.PI / 2);
-    createWallTorch(corridorX - corridorW / 2 + 0.2, 5.0, corridorZ, Math.PI / 2);
-    createWallTorch(corridorX + corridorW / 2 - 0.2, 5.0, corridorZ, -Math.PI / 2);
+    createWallTorch(corridorX - corridorW / 2 + 0.2, 5.0, corridorZ, Math.PI / 2, 0xff8833, false);
+    createWallTorch(corridorX + corridorW / 2 - 0.2, 5.0, corridorZ, -Math.PI / 2, 0xff8833, false);
     createWallTorch(room2X - room2W / 2 + 0.2, 5.0, room2Z - 5, Math.PI / 2);
-    createWallTorch(room2X + room2W / 2 - 0.2, 5.0, room2Z - 5, -Math.PI / 2);
+    createWallTorch(room2X + room2W / 2 - 0.2, 5.0, room2Z - 5, -Math.PI / 2, 0xff8833, false);
 
     // Porta
     const doorWidth = corridorW - 0.25;
@@ -502,12 +1007,58 @@ export function buildStoryMap(scene) {
     scene.add(ammoShotgunGroup);
     const ammoShotgun = ammoShotgunGroup;
 
+    // ── Props decorativos GLB ─────────────────────────────────────────────────────
+    // Carregados de forma assíncrona e adicionados ao worldGroup para serem destruídos
+    // automaticamente quando o mapa é descarregado pelo WorldManager.
+    // Não têm colliders — são puramente decorativos.
+    // (_propLoader declarado no topo de buildStoryMap)
+
+    /**
+     * Carrega um GLB e coloca clones nas posições indicadas.
+     * @param {string} path - caminho relativo ao ficheiro GLB
+     * @param {Array<[x, y, z, rotY?]>} positions - posições e rotação Y (opcional) de cada clone
+     * @param {number} [scale=1] - escala uniforme
+     */
+    function loadDecorProp(path, positions, scale = 1.0) {
+        _propLoader.load(path, (gltf) => {
+            // Calcular bounding box do modelo original para saber a sua altura real
+            // e ajustar o Y para que fique assente no chão independentemente da origem do GLB.
+            const bbox = new THREE.Box3().setFromObject(gltf.scene);
+            const modelHeight = (bbox.max.y - bbox.min.y) * scale;
+            const yCorrection = -bbox.min.y * scale; // eleva para que o fundo fique em y=0
+
+            console.log(`[world_story] ${path} carregado | escala:${scale} | altura:${modelHeight.toFixed(2)}`);
+
+            for (const [px, py, pz, rotY = 0] of positions) {
+                const clone = gltf.scene.clone(true);
+                clone.scale.setScalar(scale);
+                clone.position.set(px, py + yCorrection, pz);
+                clone.rotation.y = rotY;
+                clone.traverse(child => {
+                    if (child.isMesh) {
+                        child.castShadow    = true;
+                        child.receiveShadow = true;
+                        child.frustumCulled = false;
+                    }
+                });
+                worldGroup.add(clone);
+            }
+        }, undefined,
+        (err) => console.warn(`[world_story] Não foi possível carregar ${path}:`, err));
+    }
+
+    // Caveira (skull.glb) — na salinha do elevador, encostada à parede,
+    // para o jogador ver antes de subir. Escala reduzida + rotação 90° para o lado.
+    loadDecorProp('./ObjetosExportados/skull.glb', [
+        [room3X + room3W / 2 - 1.5, 0, room3Z - 3.0, Math.PI / 2],  // virada 90° para a sala
+    ], 0.4);
+
     scene.add(worldGroup);
 
     return {
         worldGroup,
         colliders,
-        portas: [door1, bossDoor],
+        portas: [door1, bossDoor, keyDoor],
         elevadores: [elevPlatform],
         bossDoor,
         bossSpawn: new THREE.Vector3(baX, roomHeight, baCZ),
@@ -519,9 +1070,27 @@ export function buildStoryMap(scene) {
             room1: { x: room1X, z: room1Z, w: room1W, d: room1D },
             corridor: { x: corridorX, z: corridorZ, w: corridorW, d: corridorD },
             room2: { x: room2X, z: room2Z, w: room2W, d: room2D },
-            level2: { x: level2X, z: level2Z, w: level2W, d: level2D },
+            level2: { x: l2X, z: l2Z, w: l2W, d: l2D },
             sala1Spawn: new THREE.Vector3(room1X, 3, room1Z),
-            level2Spawn: new THREE.Vector3(level2X, 3, level2Z),
+            level2Spawn:       new THREE.Vector3(l2X, 3, l2Z),
+            // Jogador começa aqui (sala de spawn), não no centro da arena
+            level2PlayerSpawn: new THREE.Vector3(spRoomX, 3, spRoomZ),
+            returnTrigger:    returnTriggerMesh,
+            returnSpawn:      new THREE.Vector3(l2X, 3, l2Z + 5),
+            torchTrigger:     torchTriggerMesh,
+            backroomsSpawn:   new THREE.Vector3(stairX, secFloorY + 1.5, glbZ - 15),
+            pendulums,
+            spikeTrapZones,
+            keyDoor,   // referência à porta-chave — app.js abre quando chave é apanhada
+            // Lava parkour — dados para animação e dano em app.js
+            lavaTexture: texLava,   // textura para UV scroll (cria efeito de lava a fluir)
+            lavaGeysers,   // array de { mesh, phase, speed, baseY } para animar em app.js
+            lavaZone: {    // zona de dano: zMin..zMax excluindo entrada e saída do parkour
+                // extN=-48, exitPad centra em -46.75 e vai até -45.5
+                // zMin = extN+3.5 = -44.5 → exclui o exitPad e a última plataforma da zona de dano
+                zMin: extN  + 3.5,
+                zMax: northWallZ - 2.0,
+            },
         }
     };
 }

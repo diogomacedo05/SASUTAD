@@ -24,11 +24,11 @@ import { showHitmarker, showBossMessage } from './hud.js';
 
 // ── Objectos Three.js pré-alocados para evitar alocações por frame ──────────
 // Reutilizados em atualizarProjeteis() e _explosionRPG() para evitar GC pressure.
-const _cbtVec3A   = new THREE.Vector3();
-const _cbtVec3B   = new THREE.Vector3();
-const _cbtVec3C   = new THREE.Vector3();
-const _cbtSphere  = new THREE.Sphere();
-const _cbtBox3    = new THREE.Box3();
+const _cbtVec3A = new THREE.Vector3();
+const _cbtVec3B = new THREE.Vector3();
+const _cbtVec3C = new THREE.Vector3();
+const _cbtSphere = new THREE.Sphere();
+const _cbtBox3 = new THREE.Box3();
 
 export class Combat {
     /**
@@ -45,15 +45,15 @@ export class Combat {
      * }} opts
      */
     constructor(opts) {
-        this._cena          = opts.cena;
-        this._camara        = opts.camara;
-        this._colliders     = opts.colliders;
+        this._cena = opts.cena;
+        this._camara = opts.camara;
+        this._colliders = opts.colliders;
         this._colliderBoxes = opts.colliderBoxes;
-        this._getInimigos   = opts.getInimigos;
-        this._getBoss       = opts.getBoss;
+        this._getInimigos = opts.getInimigos;
+        this._getBoss = opts.getBoss;
         this._onEnemyKilled = opts.onEnemyKilled;
         this._onBossDefeated = opts.onBossDefeated;
-        this._levarDano     = opts.levarDano;
+        this._levarDano = opts.levarDano;
 
         /** @type {Array<{mesh:THREE.Mesh, velocity:THREE.Vector3, lifetime:number, type:string, damage?:number}>} */
         this.projeteis = [];
@@ -86,17 +86,17 @@ export class Combat {
 
         const geometry = new THREE.CylinderGeometry(0.15, 0.15, 0.8, 8);
         const material = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
-        const missil   = new THREE.Mesh(geometry, material);
+        const missil = new THREE.Mesh(geometry, material);
         missil.position.copy(spawnPos);
         missil.quaternion.copy(this._camara.quaternion);
         missil.rotateX(Math.PI / 2);
         this._cena.add(missil);
 
         this.projeteis.push({
-            mesh:     missil,
+            mesh: missil,
             velocity: shootDir.clone().multiplyScalar(30.0),
             lifetime: 3.0,
-            type:     'rpg',
+            type: 'rpg',
         });
 
         // Smoke trail
@@ -104,10 +104,10 @@ export class Combat {
         for (let s = 0; s < 12; s++) {
             const smokeGeo = new THREE.SphereGeometry(0.08 + Math.random() * 0.10, 4, 4);
             const smokeMat = new THREE.MeshBasicMaterial({
-                color:       0xcccccc,
+                color: 0xcccccc,
                 transparent: true,
-                opacity:     0.30 + Math.random() * 0.20,
-                depthWrite:  false,
+                opacity: 0.30 + Math.random() * 0.20,
+                depthWrite: false,
             });
             const smokeMesh = new THREE.Mesh(smokeGeo, smokeMat);
             smokeMesh.position.copy(smokeOrigin).add(new THREE.Vector3(
@@ -117,13 +117,13 @@ export class Combat {
             ));
             this._cena.add(smokeMesh);
             this.particulas.push({
-                mesh:        smokeMesh,
-                velocity:    new THREE.Vector3(
+                mesh: smokeMesh,
+                velocity: new THREE.Vector3(
                     (Math.random() - 0.5) * 0.4,
                     0.5 + Math.random() * 0.6,
                     (Math.random() - 0.5) * 0.4
                 ),
-                lifetime:    1.0 + Math.random() * 0.5,
+                lifetime: 1.0 + Math.random() * 0.5,
                 maxLifetime: 1.4,
             });
         }
@@ -152,24 +152,24 @@ export class Combat {
         const direction = new THREE.Vector3();
         this._camara.getWorldDirection(direction);
 
-        const pellets      = 6;   // número de chumbo por disparo
+        const pellets = 6;   // número de chumbo por disparo
         const pelletDamage = 5;   // dano por chumbo (total máximo: 30 hp)
-        const spread       = 0.03; // desvio máximo por eixo (cone de ~1.7°)
-        const range        = 45;   // alcance máximo em unidades do mundo
+        const spread = 0.03; // desvio máximo por eixo (cone de ~1.7°)
+        const range = 45;   // alcance máximo em unidades do mundo
 
-        const baseDir    = direction.clone().normalize();
-        const raycaster  = new THREE.Raycaster();
-        raycaster.far    = range;
+        const baseDir = direction.clone().normalize();
+        const raycaster = new THREE.Raycaster();
+        raycaster.far = range;
 
         const worldTargets = [...this._colliders];
 
-        let fezHit              = false;
-        let primeiroHitPoint    = null;
+        let fezHit = false;
+        let primeiroHitPoint = null;
         let primeiroImpactoMundo = null;
-        let dirPrimeiroImpacto  = null;
+        let dirPrimeiroImpacto = null;
 
         const inimigos = this._getInimigos();
-        const boss     = this._getBoss();
+        const boss = this._getBoss();
 
         for (let k = 0; k < pellets; k++) {
             // Direção do chumbo com dispersão aleatória
@@ -183,12 +183,12 @@ export class Combat {
 
             // Colisão com o mundo: o ponto de impacto define a distância máxima do chumbo
             const hitWorld = raycaster.intersectObjects(worldTargets, true)[0] ?? null;
-            const maxDist  = Math.min(range, hitWorld ? hitWorld.distance : Infinity);
+            const maxDist = Math.min(range, hitWorld ? hitWorld.distance : Infinity);
 
             // Interseção raio-esfera analítica para detetar inimigos antes da parede
             // Fórmula: |O + t*D - C|² = r²  →  t² + 2bt + c = 0  →  t = -b ± √(b²-c)
             let bestEnemy = null;
-            let bestT     = maxDist;
+            let bestT = maxDist;
 
             for (const enemy of inimigos) {
                 if (!enemy || enemy.state === 'DEAD') continue;
@@ -197,31 +197,31 @@ export class Combat {
                 // Reuse pre-allocated vectors — avoids 2 allocs per pellet per enemy
                 _cbtVec3B.set(enemy.container.position.x, cy, enemy.container.position.z);
                 const center = _cbtVec3B;
-                const r      = enemy.colliderSphere?.radius ?? 0.8;
+                const r = enemy.colliderSphere?.radius ?? 0.8;
 
-                const oc   = _cbtVec3C.subVectors(this._camara.position, center);
-                const b    = oc.dot(pelletDir);        // projeção de oc na direção do raio
-                const c    = oc.dot(oc) - r * r;       // |oc|² - r² (negativo = dentro da esfera)
+                const oc = _cbtVec3C.subVectors(this._camara.position, center);
+                const b = oc.dot(pelletDir);        // projeção de oc na direção do raio
+                const c = oc.dot(oc) - r * r;       // |oc|² - r² (negativo = dentro da esfera)
                 const disc = b * b - c;                // discriminante
                 if (disc < 0) continue;                // raio passa ao lado da esfera
 
                 const tHit = -b - Math.sqrt(disc);     // interseção frontal (menor t)
                 if (tHit > 0 && tHit < bestT) {
-                    bestT     = tHit;
+                    bestT = tHit;
                     bestEnemy = enemy;
                 }
             }
 
             // Mesmo check raio-esfera analítico para o boss (esfera maior: raio ~2.8 u)
             if (!bestEnemy && boss && boss.state !== 'DEAD' && boss.isActive) {
-                const bcy  = boss.container.position.y + boss.colliderOffsetY;
+                const bcy = boss.container.position.y + boss.colliderOffsetY;
                 // Reuse pre-allocated vectors — avoids 2 allocs per boss check per pellet
                 _cbtVec3B.set(boss.container.position.x, bcy, boss.container.position.z);
-                const bc   = _cbtVec3B;
-                const br   = boss.colliderSphere?.radius ?? 1.2;
-                const boc  = _cbtVec3C.subVectors(this._camara.position, bc);
-                const bb   = boc.dot(pelletDir);
-                const bcc  = boc.dot(boc) - br * br;
+                const bc = _cbtVec3B;
+                const br = boss.colliderSphere?.radius ?? 1.2;
+                const boc = _cbtVec3C.subVectors(this._camara.position, bc);
+                const bb = boc.dot(pelletDir);
+                const bcc = boc.dot(boc) - br * br;
                 const bdisc = bb * bb - bcc;
                 if (bdisc >= 0) {
                     const btHit = -bb - Math.sqrt(bdisc);
@@ -230,7 +230,7 @@ export class Combat {
                         if (!primeiroHitPoint) primeiroHitPoint = this._camara.position.clone().addScaledVector(pelletDir, btHit);
                         const eraVivo = boss.state !== 'DEAD';
                         const dmgResult = boss.takeDamage(pelletDamage, 'shotgun');
-                        if (dmgResult === 'phase2') showBossMessage('⚠ FASE 2 — O ENTERRADO ENFURECE! ⚠', 3.0);
+                        if (dmgResult === 'phase2') showBossMessage('☠ O ENTERRADO ACORDA — A TERRA TREME! ☠', 3.0);
                         if (eraVivo && boss.state === 'DEAD') this._onBossDefeated();
                     }
                 }
@@ -248,7 +248,7 @@ export class Combat {
                 }
             } else if (hitWorld && !primeiroImpactoMundo) {
                 primeiroImpactoMundo = hitWorld.point.clone();
-                dirPrimeiroImpacto   = pelletDir.clone();
+                dirPrimeiroImpacto = pelletDir.clone();
             }
         }
 
@@ -257,9 +257,9 @@ export class Combat {
         }
 
         return {
-            hitPoint:    fezHit ? primeiroHitPoint : null,
+            hitPoint: fezHit ? primeiroHitPoint : null,
             worldImpact: primeiroImpactoMundo,
-            worldDir:    dirPrimeiroImpacto,
+            worldDir: dirPrimeiroImpacto,
         };
     }
 
@@ -273,8 +273,8 @@ export class Combat {
         const baseDir = (direction && direction.isVector3) ? direction.clone().normalize() : new THREE.Vector3(0, 1, 0);
         const count = 14;
         for (let i = 0; i < count; i++) {
-            const geom  = new THREE.BoxGeometry(0.04, 0.02, 0.01);
-            const mat   = new THREE.MeshBasicMaterial({ color: 0xffddaa, transparent: true, opacity: 0.95, depthWrite: false });
+            const geom = new THREE.BoxGeometry(0.04, 0.02, 0.01);
+            const mat = new THREE.MeshBasicMaterial({ color: 0xffddaa, transparent: true, opacity: 0.95, depthWrite: false });
             const shard = new THREE.Mesh(geom, mat);
             shard.position.copy(position);
 
@@ -283,7 +283,7 @@ export class Combat {
                 (Math.random() - 0.2) * 0.9,
                 (Math.random() - 0.5) * 0.8
             );
-            const dir   = baseDir.clone().multiplyScalar(-0.2).add(rand).normalize();
+            const dir = baseDir.clone().multiplyScalar(-0.2).add(rand).normalize();
             const speed = 5.5 + Math.random() * 6.5;
 
             shard.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
@@ -291,9 +291,9 @@ export class Combat {
             this._cena.add(shard);
 
             this.particulas.push({
-                mesh:        shard,
-                velocity:    dir.multiplyScalar(speed),
-                lifetime:    0.35 + Math.random() * 0.15,
+                mesh: shard,
+                velocity: dir.multiplyScalar(speed),
+                lifetime: 0.35 + Math.random() * 0.15,
                 maxLifetime: 0.5,
             });
         }
@@ -315,7 +315,7 @@ export class Combat {
      */
     atualizarProjeteis(delta) {
         const inimigos = this._getInimigos();
-        const boss     = this._getBoss();
+        const boss = this._getBoss();
 
         for (let i = this.projeteis.length - 1; i >= 0; i--) {
             const p = this.projeteis[i];
@@ -335,8 +335,8 @@ export class Combat {
             _cbtSphere.center.copy(p.mesh.position);
             _cbtSphere.radius = p.type === 'rpg' ? 0.3 : (p.type === 'enemy_fireball' ? 0.25 : 0.1);
             const missilSphere = _cbtSphere;
-            let hit      = false;
-            let hitBoss  = false;
+            let hit = false;
+            let hitBoss = false;
             const hitPoint = p.mesh.position.clone();
 
             // 1. Wall collisions
@@ -390,7 +390,7 @@ export class Combat {
                             boss.container.position.z
                         );
                         if (boss.colliderSphere.intersectsSphere(missilSphere)) {
-                            hit     = true;
+                            hit = true;
                             hitBoss = true;
                         }
                     }
@@ -498,7 +498,7 @@ export class Combat {
             if (_cbtVec3C.distanceTo(hitPoint) <= raioExplosao) {
                 const eraVivo = boss.state !== 'DEAD';
                 const rpgResult = boss.takeDamage(45, 'rpg');
-                if (rpgResult === 'phase2') showBossMessage('⚠ FASE 2 — O ENTERRADO ENFURECE! ⚠', 3.0);
+                if (rpgResult === 'phase2') showBossMessage('☠ O ENTERRADO ACORDA — A TERRA TREME! ☠', 3.0);
                 rpgFezDano = true;
                 if (eraVivo && boss.state === 'DEAD') this._onBossDefeated();
             }
@@ -508,8 +508,8 @@ export class Combat {
 
         // Shockwave VFX
         const geomExplosao = new THREE.SphereGeometry(1, 16, 16);
-        const matExplosao  = new THREE.MeshBasicMaterial({ color: 0xffff00, transparent: true, opacity: 0.6, depthWrite: false });
-        const shockwave    = new THREE.Mesh(geomExplosao, matExplosao);
+        const matExplosao = new THREE.MeshBasicMaterial({ color: 0xffff00, transparent: true, opacity: 0.6, depthWrite: false });
+        const shockwave = new THREE.Mesh(geomExplosao, matExplosao);
         shockwave.position.copy(hitPoint);
         this._cena.add(shockwave);
         this.explosioes.push({ mesh: shockwave, scale: 1.0, maxScale: raioExplosao, lifetime: 0.3 });
@@ -518,11 +518,11 @@ export class Combat {
         const cores = [0xff4400, 0xff8800, 0xffcc00, 0xffffff, 0xff2200];
         for (let pIdx = 0; pIdx < 25; pIdx++) {
             const geomP = new THREE.SphereGeometry(0.08 + Math.random() * 0.1, 4, 4);
-            const matP  = new THREE.MeshBasicMaterial({
-                color:       cores[Math.floor(Math.random() * cores.length)],
+            const matP = new THREE.MeshBasicMaterial({
+                color: cores[Math.floor(Math.random() * cores.length)],
                 transparent: true,
-                opacity:     1.0,
-                depthWrite:  false,
+                opacity: 1.0,
+                depthWrite: false,
             });
             const meshP = new THREE.Mesh(geomP, matP);
             meshP.position.copy(hitPoint);
@@ -538,8 +538,8 @@ export class Combat {
 
     /** Shotgun direct-impact against nearby enemies / boss. */
     _impactShotgun(hitPoint, hitBoss, damage, inimigos, boss) {
-        const raioImpacto   = 1.0;
-        let shotgunFezDano  = false;
+        const raioImpacto = 1.0;
+        let shotgunFezDano = false;
 
         for (const ini of inimigos) {
             if (ini.state !== 'DEAD') {
@@ -555,7 +555,7 @@ export class Combat {
         if (hitBoss && boss && boss.state !== 'DEAD' && boss.isActive) {
             const eraVivo = boss.state !== 'DEAD';
             const sgResult = boss.takeDamage(damage, 'shotgun');
-            if (sgResult === 'phase2') showBossMessage('⚠ FASE 2 — O ENTERRADO ENFURECE! ⚠', 3.0);
+            if (sgResult === 'phase2') showBossMessage('Fase 2', 3.0);
             shotgunFezDano = true;
             if (eraVivo && boss.state === 'DEAD') this._onBossDefeated();
         }
@@ -564,8 +564,8 @@ export class Combat {
 
         // Spark VFX
         const geomFaisca = new THREE.SphereGeometry(0.15, 4, 4);
-        const matFaisca  = new THREE.MeshBasicMaterial({ color: 0xffffaa, transparent: true, opacity: 0.8 });
-        const faisca     = new THREE.Mesh(geomFaisca, matFaisca);
+        const matFaisca = new THREE.MeshBasicMaterial({ color: 0xffffaa, transparent: true, opacity: 0.8 });
+        const faisca = new THREE.Mesh(geomFaisca, matFaisca);
         faisca.position.copy(hitPoint);
         this._cena.add(faisca);
         this.explosioes.push({ mesh: faisca, scale: 1.0, maxScale: 0.5, lifetime: 0.1 });
@@ -574,8 +574,8 @@ export class Combat {
     /** Enemy fireball impact VFX (damage already applied on player hit). */
     _impactFireball(hitPoint) {
         const geomFaisca = new THREE.SphereGeometry(0.3, 8, 8);
-        const matFaisca  = new THREE.MeshBasicMaterial({ color: 0xff3300, transparent: true, opacity: 0.8 });
-        const faisca     = new THREE.Mesh(geomFaisca, matFaisca);
+        const matFaisca = new THREE.MeshBasicMaterial({ color: 0xff3300, transparent: true, opacity: 0.8 });
+        const faisca = new THREE.Mesh(geomFaisca, matFaisca);
         faisca.position.copy(hitPoint);
         this._cena.add(faisca);
         this.explosioes.push({ mesh: faisca, scale: 1.0, maxScale: 0.8, lifetime: 0.15 });

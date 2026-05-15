@@ -30,18 +30,18 @@ import { clone as skeletonClone } from 'SkeletonUtils';
 // O Boss não herda de Enemy para evitar conflitos de física/colisão — é uma classe independente
 export class Boss {
     constructor(x, y, z, scene) {
-        this.health    = 500;
-        this.maxHealth = 500;
+        this.health    = 450;
+        this.maxHealth = 450;
         this.speed     = 8.0;
-        this.damage    = 10;
+        this.damage    = 25;
         this.scene     = scene;
 
         // Ranges
-        this.attackRange = 3.5;  // distância XZ para atacar
+        this.attackRange = 5.5;  // distância XZ para atacar
         this.aggroRange  = 120.0;
 
         // Cooldowns
-        this.attackCooldownTime = 1.0;
+        this.attackCooldownTime = 0.3;
         this.attackCooldown     = 0;
 
         // Hit stun (quanto tempo fica a fazer anim de dano)
@@ -268,11 +268,12 @@ export class Boss {
         const cruzouMetade = !this._hit2Used && this.health <= this.maxHealth * 0.5;
         if (cruzouMetade) {
             this._hit2Used = true;
-            // Entrar em fase 2 — boss fica mais rápido e agressivo
+            // Entrar em fase 2 — boss fica mais rápido, agressivo e causa mais dano
             this.speed              = 12.0;
-            this.attackCooldownTime = 0.65;
+            this.attackCooldownTime = 0.2;
             this.invincibleTime     = 0.6;
-            this.attackRange        = 4.5;
+            this.attackRange        = 7.0;
+            this.damage             = 40;
         }
         const hitAnim = cruzouMetade ? 'hit2' : 'hit1';
         this.state       = 'HIT';
@@ -352,6 +353,8 @@ export class Boss {
                 this._attackInProgress  = true;
                 this._attackDamageDealt = false;
                 this.attackCooldown = this.attackCooldownTime;
+                // Swing 1.5× mais rápido que a animação original
+                if (this.actions['attack']) this.actions['attack'].timeScale = 1.5;
                 this.playAnimation('attack', true); // LoopOnce, sem congelar no último frame
             }
 
@@ -387,8 +390,25 @@ export class Boss {
             return null;
         }
 
-        // Saiu do alcance de ataque — resetar flag para próximo swing
-        this._attackInProgress = false;
+        // Saiu do alcance de ataque durante um swing — deixar o swing terminar antes de perseguir.
+        // Sem isto, se o jogador recuar rapidamente, _attackInProgress é forçado a false
+        // e a animação fica "presa" a meio sem nunca aplicar dano.
+        if (this._attackInProgress) {
+            const attackAction = this.actions['attack'];
+            if (attackAction) {
+                const clipDur = attackAction.getClip?.()?.duration ?? attackAction._clip?.duration ?? 1.0;
+                if (!this._attackDamageDealt && attackAction.time >= clipDur * 0.33) {
+                    this._attackDamageDealt = true;
+                    return { type: 'melee', damage: this.damage };
+                }
+                if (attackAction.time >= clipDur - 0.05) {
+                    this._attackInProgress = false;
+                    attackAction.stop();
+                    this.currentAction = null;
+                }
+            }
+            return null; // Manter posição até o swing acabar
+        }
 
         // ── PERSEGUIÇÃO ──────────────────────────────────────────────────────────
         this.state = 'CHASE';

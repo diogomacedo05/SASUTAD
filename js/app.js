@@ -22,6 +22,7 @@ import GUI from 'lil-gui';
 
 import { WorldManager } from './worldManager.js';
 import { Enemy } from './enemy.js';
+import { StoneSentinel } from './custom_enemy.js';
 import { Boss } from './boss.js';
 import {
     bossHpBar,
@@ -119,6 +120,214 @@ function resetFogOfWar() {
     }
 }
 
+// ── MINIMAP MARKERS ──────────────────────────────────────────────────────────
+// ---------------------------------------------------------------
+// MINIMAP ICON SYSTEM
+// ---------------------------------------------------------------
+// Cada tipo de item tem um ícone desenhado em Canvas (círculo + símbolo).
+// Os ícones são PlaneGeometry na layer 1 (só visível pela câmara ortográfica).
+// createMinimapIcon() → devolve o mesh; removeMinimapIcon() → remove individualmente.
+// clearMinimapMarkers() limpa tudo ao mudar de mapa.
+// ---------------------------------------------------------------
+
+let _minimapMarkerMeshes = [];
+let _deadMarkers         = []; // { mesh, timeLeft } — marcadores de inimigos mortos com timeout
+
+/**
+ * Gera uma CanvasTexture com o ícone do tipo pedido.
+ * Tipos: 'weapon' | 'ammo_rpg' | 'ammo_sg' | 'trap_pendulum' | 'trap_spike'
+ *        | 'portal' | 'medkit' | 'enemy_dead'
+ */
+function _makeIconTexture(type) {
+    const S = 64, cx = 32, cy = 32, r = 28;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = S;
+    const ctx = canvas.getContext('2d');
+
+    const palette = {
+        weapon:        '#e8e8ff',
+        ammo_rpg:      '#00ff88',
+        ammo_sg:       '#ff8800',
+        trap_pendulum: '#ffee00',
+        trap_spike:    '#ffcc00',
+        portal:        '#bb66ff',
+        medkit:        '#ff3355',
+        enemy_dead:    '#ff3300',
+    };
+    const col = palette[type] || '#ffffff';
+
+    // Fundo circular com gradiente suave
+    const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
+    grad.addColorStop(0, col + '44');
+    grad.addColorStop(1, col + '00');
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = grad; ctx.fill();
+
+    // Borda
+    ctx.beginPath(); ctx.arc(cx, cy, r - 1, 0, Math.PI * 2);
+    ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.stroke();
+
+    // Símbolo interior
+    ctx.fillStyle = col;
+    ctx.strokeStyle = col;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const d = r * 0.58; // raio de desenho
+
+    switch (type) {
+        case 'weapon': {
+            // Corpo da arma (retângulo) + cano + punho
+            ctx.fillRect(cx - d * 0.75, cy - d * 0.22, d * 1.4, d * 0.44);
+            ctx.fillRect(cx + d * 0.45, cy - d * 0.44, d * 0.28, d * 0.22);
+            ctx.fillRect(cx - d * 0.05, cy + d * 0.22, d * 0.32, d * 0.52);
+            break;
+        }
+        case 'ammo_rpg': {
+            // Foguete: cilindro + ogiva + asas
+            ctx.fillRect(cx - d * 0.16, cy - d * 0.55, d * 0.32, d * 0.85);
+            ctx.beginPath();
+            ctx.moveTo(cx - d * 0.16, cy - d * 0.55);
+            ctx.lineTo(cx, cy - d * 0.95);
+            ctx.lineTo(cx + d * 0.16, cy - d * 0.55);
+            ctx.closePath(); ctx.fill();
+            ctx.fillRect(cx - d * 0.38, cy + d * 0.18, d * 0.22, d * 0.28);
+            ctx.fillRect(cx + d * 0.16, cy + d * 0.18, d * 0.22, d * 0.28);
+            break;
+        }
+        case 'ammo_sg': {
+            // 3 cartuchos lado a lado
+            for (let i = -1; i <= 1; i++) {
+                ctx.beginPath();
+                ctx.arc(cx + i * d * 0.38, cy, d * 0.24, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            break;
+        }
+        case 'trap_pendulum': {
+            // Lâmina horizontal + triângulo (pêndulo visto de cima)
+            ctx.fillRect(cx - d * 0.85, cy - d * 0.16, d * 1.7, d * 0.32);
+            ctx.beginPath();
+            ctx.moveTo(cx - d * 0.38, cy + d * 0.16);
+            ctx.lineTo(cx, cy + d * 0.72);
+            ctx.lineTo(cx + d * 0.38, cy + d * 0.16);
+            ctx.closePath(); ctx.fill();
+            break;
+        }
+        case 'trap_spike': {
+            // 3 triângulos apontados para cima (picos)
+            for (let i = -1; i <= 1; i++) {
+                ctx.beginPath();
+                ctx.moveTo(cx + i * d * 0.6 - d * 0.2, cy + d * 0.52);
+                ctx.lineTo(cx + i * d * 0.6, cy - d * 0.52);
+                ctx.lineTo(cx + i * d * 0.6 + d * 0.2, cy + d * 0.52);
+                ctx.closePath(); ctx.fill();
+            }
+            break;
+        }
+        case 'portal': {
+            // Dois anéis concêntricos + centro
+            ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(cx, cy, d * 0.72, 0, Math.PI * 2); ctx.stroke();
+            ctx.beginPath(); ctx.arc(cx, cy, d * 0.38, 0, Math.PI * 2); ctx.stroke();
+            ctx.beginPath(); ctx.arc(cx, cy, d * 0.14, 0, Math.PI * 2); ctx.fill();
+            break;
+        }
+        case 'medkit': {
+            // Cruz vermelha
+            ctx.fillRect(cx - d * 0.22, cy - d * 0.72, d * 0.44, d * 1.44);
+            ctx.fillRect(cx - d * 0.72, cy - d * 0.22, d * 1.44, d * 0.44);
+            break;
+        }
+        case 'enemy_dead':
+        default: {
+            // X
+            ctx.lineWidth = 4.5;
+            ctx.beginPath(); ctx.moveTo(cx - d * 0.62, cy - d * 0.62);
+            ctx.lineTo(cx + d * 0.62, cy + d * 0.62); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(cx + d * 0.62, cy - d * 0.62);
+            ctx.lineTo(cx - d * 0.62, cy + d * 0.62); ctx.stroke();
+            break;
+        }
+    }
+
+    return new THREE.CanvasTexture(canvas);
+}
+
+/**
+ * Cria um ícone no minimap na posição de mundo (wx, wz).
+ * Devolve o mesh — guardar a referência para poder removê-lo depois.
+ */
+function createMinimapIcon(wx, wz, type) {
+    const tex  = _makeIconTexture(type);
+    const mat  = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 4.5), mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(wx, 9.5, wz);
+    mesh.layers.set(1);
+    cena.add(mesh);
+    _minimapMarkerMeshes.push(mesh);
+    return mesh;
+}
+
+/**
+ * Remove um ícone individual do minimap e liberta memória.
+ * @param {THREE.Mesh|null} mesh - devolvido por createMinimapIcon()
+ */
+function removeMinimapIcon(mesh) {
+    if (!mesh) return;
+    cena.remove(mesh);
+    if (mesh.material.map) mesh.material.map.dispose();
+    mesh.material.dispose();
+    const idx = _minimapMarkerMeshes.indexOf(mesh);
+    if (idx !== -1) _minimapMarkerMeshes.splice(idx, 1);
+}
+
+/**
+ * Marcador de inimigo morto — desaparece automaticamente após 15 segundos.
+ */
+function addMinimapMarker(wx, wz) {
+    const mesh = createMinimapIcon(wx, wz, 'enemy_dead');
+    _deadMarkers.push({ mesh, timeLeft: 15 });
+}
+
+/**
+ * Remove todos os marcadores do minimap da cena e liberta memória.
+ * Chamado em carregarMapa() para limpar marcadores do mapa anterior.
+ */
+function clearMinimapMarkers() {
+    for (const m of _minimapMarkerMeshes) {
+        cena.remove(m);
+        if (m.material.map) m.material.map.dispose();
+        m.material.dispose();
+    }
+    _minimapMarkerMeshes = [];
+    _deadMarkers.length  = 0;
+}
+
+// ---------------------------------------------------------------
+// MINIMAP VISIBILITY HELPER + LEGEND (tecla Ç)
+// ---------------------------------------------------------------
+const _elMinimap     = document.getElementById('minimap-container');
+const _elLegendHint  = document.getElementById('minimap-legend-hint');
+const _elLegendPanel = document.getElementById('minimap-legend');
+
+/** Mostra/esconde o minimap, o hint de tecla e fecha a legenda ao esconder. */
+function setMinimapVisible(v) {
+    const d = v ? 'block' : 'none';
+    _elMinimap.style.display    = d;
+    _elLegendHint.style.display = d;
+    if (!v) _elLegendPanel.style.display = 'none';
+}
+
+// Tecla Ç — toggle legenda (funciona com rato capturado pelo Pointer Lock)
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'ç' || e.key === 'Ç') {
+        if (_elMinimap.style.display !== 'block') return; // só quando o mapa está visível
+        _elLegendPanel.style.display =
+            _elLegendPanel.style.display === 'block' ? 'none' : 'block';
+    }
+});
+
 // ---------------------------------------------------------------
 // PROGRESSION / PORTAL STATE
 // ---------------------------------------------------------------
@@ -183,13 +392,37 @@ let elevadores      = [];  // plataformas móveis com userData.isUp
 let tetos           = [];  // malhas de teto — excluídas do raio descendente (_rayDown) para o jogador não aterrar no teto
 let boss            = null;       // instância única de Boss; null quando não há boss no mapa
 let bossDoorRef     = null;       // referência à porta da arena do boss (para abrir/fechar)
+let keyDoorRef2     = null;       // referência à porta-chave do nível 2
+let keyCarrierEnemy = null;       // inimigo que carrega a chave (escolhido aleatoriamente)
+let keyMesh         = null;       // mesh GLB da chave visível na cena
+let keyCollected    = false;      // true depois do jogador apanhar a chave
+let keyModelGLTF    = null;       // GLB carregado da chave (template para clone)
+let keyMarker       = null;       // ícone do minimap para a chave
+// Lava parkour (nível 2 — sala de extensão)
+let lavaTexture     = null;       // THREE.Texture para UV scroll (chão de lava animado)
+let lavaGeysers     = [];         // array de { mesh, phase, speed, baseY } — géiseres animados
+let lavaZone        = null;       // { zMin, zMax } — zona onde a lava causa dano
+let lavaDamTimer    = 0;          // acumulador de tempo entre pulsos de dano da lava
+let geyserDamTimer  = 0;          // acumulador de tempo entre pulsos de dano dos géiseres
 let bossSpawnPos    = null;       // Vector3 com o ponto de spawn do boss
 let bossModelGLTF   = null;       // GLTF pré-carregado do modelo do boss (partilhado entre mapas)
 let gruntModelGLTF  = null;       // GLTF pré-carregado do mutant_grunt (partilhado com deathmatch)
 let deathmatchManager = null;     // instância do DeathmatchManager (ativo só no modo deathmatch)
 let bossArenaMessageShown  = false; // garante que a mensagem de aviso só aparece uma vez
 let bossArenaClosingTimer  = -1;    // segundos até a porta da arena fechar após abrir
+let returnTriggerRef     = null;  // trigger de regresso à superfície (sala secreta subterrânea)
+let torchTriggerRef      = null;  // hitbox da tocha da spawn room → teleporte backrooms
 let torchLights     = [];  // { light, flameMesh, emberMesh, baseIntensity } — para flickering
+// Referências a ícones individuais do minimap — permitem removê-los ao apanhar o item
+let markerWeapon    = null;
+let markerAmmoRPG   = null;
+let markerAmmoSG    = null;
+let markerPortal    = null;
+
+let pendulums           = [];  // pivotGroups dos pêndulos — animados com Math.sin no loop
+let pendulumHitCooldown = 0;  // evita dano repetido a cada frame (segundos)
+let spikeTrapZones      = [];  // zonas XZ de picos no chão — dano se estaNoChao
+let spikeDamageCooldown = 0;  // cooldown anti-spam picos
 let layout          = null;         // objeto de layout do mapa atual (posições de salas, spawn, etc.)
 const groundColliders = [];   // coliders do chão usados em snapObjectToFloor
 const colliderBoxes   = [];   // cache de Box3 correspondentes a colliders[] (para evitar recalcular)
@@ -213,6 +446,7 @@ const worldManager = new WorldManager(cena);
 function carregarMapa(mapId) {
     worldManager.unload();
     resetFogOfWar();
+    clearMinimapMarkers();  // limpar marcadores do mapa anterior
 
     // Parar o deathmatch manager quando sair do modo deathmatch
     if (deathmatchManager) { deathmatchManager.stop(); deathmatchManager = null; }
@@ -227,20 +461,50 @@ function carregarMapa(mapId) {
     bossSpawnPos           = null;
     bossArenaMessageShown  = false;
     bossArenaClosingTimer  = -1;
+    returnTriggerRef     = null;
+    torchTriggerRef      = null;
     if (boss) { cena.remove(boss.container); boss = null; }
     torchLights.length   = 0;
+    pendulums.length     = 0;
+    pendulumHitCooldown  = 0;
+    spikeTrapZones.length = 0;
+    spikeDamageCooldown   = 0;
+    markerWeapon  = null;
+    markerAmmoRPG = null;
+    markerAmmoSG  = null;
+    markerPortal  = null;
     colliderBoxes.length = 0;
+    lavaGeysers   = [];
+    lavaTexture   = null;
+    lavaZone      = null;
+    lavaDamTimer  = 0;
+    geyserDamTimer = 0;
 
     const data = worldManager.load(mapId);
     if (!data) return;
 
     // Preencher as listas globais com os dados do novo mapa
-    if (data.objetosAnimados) objetosAnimados.push(...data.objetosAnimados);
+    if (data.objetosAnimados) {
+        objetosAnimados.push(...data.objetosAnimados);
+
+        // Ícones no minimap para pickups do mapa story
+        // Ordem de objetosAnimados: [0]=weapon(RPG), [1]=ammoRPG, [2]=ammoShotgun
+        if (mapId === 'story') {
+            const picks = data.objetosAnimados;
+            if (picks[0]?.position) markerWeapon  = createMinimapIcon(picks[0].position.x, picks[0].position.z, 'weapon');
+            if (picks[1]?.position) markerAmmoRPG = createMinimapIcon(picks[1].position.x, picks[1].position.z, 'ammo_rpg');
+            if (picks[2]?.position) markerAmmoSG  = createMinimapIcon(picks[2].position.x, picks[2].position.z, 'ammo_sg');
+        }
+    }
     if (data.colliders)       colliders.push(...data.colliders);
     if (data.portas)          portas.push(...data.portas);
     if (data.elevadores)      elevadores.push(...data.elevadores);
     if (data.tetos)           tetos.push(...data.tetos);
     if (data.bossDoor)        bossDoorRef  = data.bossDoor;
+    if (data.layout?.keyDoor)     keyDoorRef2  = data.layout.keyDoor;
+    if (data.layout?.lavaTexture) lavaTexture  = data.layout.lavaTexture;
+    if (data.layout?.lavaGeysers) lavaGeysers  = data.layout.lavaGeysers;
+    if (data.layout?.lavaZone)    lavaZone     = data.layout.lavaZone;
     if (data.bossSpawn)       bossSpawnPos = data.bossSpawn;
 
     if (data.bossSpawn) {
@@ -253,6 +517,27 @@ function carregarMapa(mapId) {
     }
     if (data.torchLights) torchLights.push(...data.torchLights);
     if (data.layout)      layout = data.layout;
+
+    // Trigger de regresso da sala secreta — guardado para deteção no loop
+    if (layout?.returnTrigger) returnTriggerRef = layout.returnTrigger;
+    // Hitbox da tocha da spawn room → teleporte backrooms
+    if (layout?.torchTrigger)  torchTriggerRef  = layout.torchTrigger;
+    if (layout?.pendulums)      pendulums.push(...layout.pendulums);
+    if (layout?.spikeTrapZones) spikeTrapZones.push(...layout.spikeTrapZones);
+
+    // Ícones fixos de armadilhas no minimap (não desaparecem — as armadilhas são permanentes)
+    if (layout?.pendulums) {
+        for (const pg of layout.pendulums) {
+            createMinimapIcon(pg.position.x, pg.position.z, 'trap_pendulum');
+        }
+    }
+    if (layout?.spikeTrapZones) {
+        for (const zone of layout.spikeTrapZones) {
+            const mx = (zone.minX + zone.maxX) / 2;
+            const mz = (zone.minZ + zone.maxZ) / 2;
+            createMinimapIcon(mx, mz, 'trap_spike');
+        }
+    }
 
     // Iniciar DeathmatchManager quando o mapa é 'deathmatch'
     if (mapId === 'deathmatch') {
@@ -402,11 +687,16 @@ const inimigos = [
     new Enemy(4,  0, 45,  cena, 2, 7.0),
     new Enemy(-4, 0, 129, cena, 1, 4.5),
     new Enemy(4,  0, 133, cena, 3, 0),
-    new Enemy(level2Spawn.x - 18, 0, level2Spawn.z - 10, cena, 3, 4.2),
-    new Enemy(level2Spawn.x + 18, 0, level2Spawn.z - 10, cena, 1, 4.4),
-    new Enemy(level2Spawn.x - 10, 0, level2Spawn.z + 14, cena, 2, 7.0),
-    new Enemy(level2Spawn.x + 10, 0, level2Spawn.z + 14, cena, 3, 7.2),
-    new Enemy(level2Spawn.x,      0, level2Spawn.z + 24, cena, 1, 4.8),
+    // Nível 2 — arena 48×48 centrada em (140,0,0)
+    // 4 atiradores estáticos (aiType=3, speed=0) nos cantos das plataformas
+    // ±19 do centro → posição intermédia nas plataformas 12×12 (que estão em ±18)
+    new Enemy(level2Spawn.x - 19, 3.0, level2Spawn.z - 19, cena, 3, 0), // canto noroeste
+    new Enemy(level2Spawn.x + 19, 3.0, level2Spawn.z - 19, cena, 3, 0), // canto nordeste
+    new Enemy(level2Spawn.x - 19, 3.0, level2Spawn.z + 19, cena, 3, 0), // canto sudoeste
+    new Enemy(level2Spawn.x + 19, 3.0, level2Spawn.z + 19, cena, 3, 0), // canto sudeste
+    new StoneSentinel(level2Spawn.x,      0, level2Spawn.z + 12, cena, 1, 3.8), // arena sul
+    new StoneSentinel(level2Spawn.x - 10, 0, level2Spawn.z - 12, cena, 1, 3.8), // arena norte
+    // (sala de extensão agora é parkour de lava — sem inimigos)
     new Enemy(-15, 0, -15, cena, 3, 5.0),
     new Enemy( 15, 0, -15, cena, 2, 6.0),
     new Enemy(  0, 0,  15, cena, 1, 5.5),
@@ -416,9 +706,9 @@ const inimigos = [
 
 for (let i = 0; i < inimigos.length; i++) {
     const ini = inimigos[i];
-    if (i < 4)      ini.container.userData.level = 1;
-    else if (i < 9) ini.container.userData.level = 2;
-    else            ini.container.userData.level = 3;
+    if (i < 4)        ini.container.userData.level = 1;
+    else if (i < 10)  ini.container.userData.level = 2; // 4 snipers + 2 StoneSentinels = 6 inimigos (índices 4-9)
+    else              ini.container.userData.level = 3;
 }
 
 for (const ini of inimigos) {
@@ -440,6 +730,15 @@ gltfLoader.load('./Models/mutant_grunt.glb', (gltf) => {
     console.error('[SASUTAD] Falha ao carregar mutant_grunt.glb:', err);
     showBossMessage('⚠ Erro: modelo de inimigo não carregou', 5.0);
 });
+
+// Chave do nível 2 — carregada para ser clonada quando o portador morre
+gltfLoader.load('./ObjetosExportados/rust_key_level2.glb', (gltf) => {
+    gltf.scene.traverse(child => {
+        if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; }
+    });
+    keyModelGLTF = gltf;
+    console.log('[SASUTAD] Chave GLB carregada.');
+}, undefined, err => console.warn('[SASUTAD] Falha ao carregar rust_key_level2.glb:', err));
 
 gltfLoader.load('./Models/skeleton_-_low_tier_enemy.glb', (gltf) => {
     bossModelGLTF = gltf;
@@ -579,6 +878,8 @@ function unlockPortalSala1() {
         portalInstance.visible = true;
         atualizarPortalColliderFromPortal();
         portalCollider.userData.active = true;
+        removeMinimapIcon(markerPortal);
+        markerPortal = createMinimapIcon(portalInstance.position.x, portalInstance.position.z, 'portal');
     }
 }
 
@@ -598,6 +899,8 @@ function unlockPortalSala2() {
         portalInstance.visible = true;
         atualizarPortalColliderFromPortal();
         portalCollider.userData.active = true;
+        removeMinimapIcon(markerPortal);
+        markerPortal = createMinimapIcon(portalInstance.position.x, portalInstance.position.z, 'portal');
     }
 }
 
@@ -639,14 +942,39 @@ function onBossDefeated() {
         atualizarPortalColliderFromPortal();
         portalCollider.userData.active = true;
         portalUnlocked = true;
+        removeMinimapIcon(markerPortal);
+        markerPortal = createMinimapIcon(portalInstance.position.x, portalInstance.position.z, 'portal');
         showBossMessage('USA O PORTAL PARA IR AO NÍVEL 2!', 4.0);
     }, 2500);
+}
+
+/**
+ * Escolhe aleatoriamente um inimigo melee do nível 2 como portador da chave.
+ * Reseta o estado da chave (drop, mesh, minimap, porta).
+ */
+function pickKeyCarrier() {
+    keyCarrierEnemy = null;
+    keyCollected    = false;
+    if (keyMesh) { cena.remove(keyMesh); keyMesh = null; }
+    removeMinimapIcon(keyMarker); keyMarker = null;
+    if (keyDoorRef2) { keyDoorRef2.userData.isOpen = false; keyDoorRef2.userData.locked = true; }
+
+    // Candidatos: inimigos nível 2 de combate corpo-a-corpo (aiType=1 ou StoneSentinel)
+    const candidates = inimigos.filter(e =>
+        e?.container?.userData?.level === 2 && e.aiType === 1
+    );
+    if (candidates.length > 0) {
+        keyCarrierEnemy = candidates[Math.floor(Math.random() * candidates.length)];
+        console.log('[SASUTAD] Portador da chave:', keyCarrierEnemy.constructor.name,
+            '@', keyCarrierEnemy.container.position.toArray().map(v => v.toFixed(1)));
+    }
 }
 
 function avancarSala() {
     if (salaAtual === 1) {
         salaAtual = 2;
-        const spawnL2 = layout?.level2 ? new THREE.Vector3(layout.level2.x, 3, layout.level2.z) : level2Spawn;
+        // Usar a sala de spawn dedicada se existir; caso contrário, centro da arena
+        const spawnL2 = layout?.level2PlayerSpawn ?? (layout?.level2 ? new THREE.Vector3(layout.level2.x, 3, layout.level2.z) : level2Spawn);
         camara.position.copy(spawnL2);
         velocidadeVertical = 0;
         estaNoChao = false;
@@ -659,6 +987,7 @@ function avancarSala() {
         for (const ini of inimigos) {
             if (ini?.container?.userData?.level === 2) ini.reset();
         }
+        pickKeyCarrier();
     } else if (salaAtual === 2) {
         carregarMapa('deathmatch');
         salaAtual = 4;
@@ -684,7 +1013,7 @@ function avancarSala() {
 
     atualizarHUD();
     document.getElementById('quake-hud').style.display        = 'flex';
-    document.getElementById('minimap-container').style.display = 'block';
+    setMinimapVisible(true);
     document.getElementById('crosshair').style.display         = 'block';
     document.getElementById('fps-counter').style.display       = 'block';
     jogoIniciado = true;
@@ -715,12 +1044,13 @@ window.startLevel = function (level) {
             }
         } else {
             salaAtual = 2;
-            const spawn = layout?.level2 ? new THREE.Vector3(layout.level2.x, 3, layout.level2.z) : level2Spawn;
+            const spawn = layout?.level2PlayerSpawn ?? (layout?.level2 ? new THREE.Vector3(layout.level2.x, 3, layout.level2.z) : level2Spawn);
             camara.position.copy(spawn);
             for (const ini of inimigos) {
                 if (ini?.container?.userData?.level === 2) ini.reset();
                 else { ini.container.visible = false; ini.state = 'DEAD'; }
             }
+            pickKeyCarrier();
         }
 
         if (weaponPickupModel) weaponPickupModel.visible = true;
@@ -744,7 +1074,7 @@ window.startLevel = function (level) {
     jogoIniciado   = true;
     atualizarHUD();
     document.getElementById('quake-hud').style.display        = 'flex';
-    document.getElementById('minimap-container').style.display = 'block';
+    setMinimapVisible(true);
     document.getElementById('crosshair').style.display         = 'block';
     renderer.domElement.requestPointerLock();
 };
@@ -808,7 +1138,7 @@ function resetRunAndResume() {
 
     atualizarHUD();
     document.getElementById('quake-hud').style.display        = 'flex';
-    document.getElementById('minimap-container').style.display = 'block';
+    setMinimapVisible(true);
     jogoIniciado = true;
     renderer.domElement.requestPointerLock();
 }
@@ -885,6 +1215,7 @@ function droparMedkit(enemy) {
     if (!mk) return;
     snapObjectToFloor(mk, enemy.container.position.x, enemy.container.position.z);
     mk.userData.isMedkit = true;
+    mk.userData.minimapMarker = createMinimapIcon(mk.position.x, mk.position.z, 'medkit');
     cena.add(mk);
     medkitsNoChao.push(mk);
 }
@@ -897,6 +1228,12 @@ function onEnemyKilled(enemy, weaponKilled) {
         somMorte.play();
     }
     droparMedkit(enemy);
+
+    // Marcador vermelho no minimap onde o inimigo caiu
+    // Útil para localizar drops de munição que o inimigo largou
+    if (enemy?.container?.position) {
+        addMinimapMarker(enemy.container.position.x, enemy.container.position.z, 0xff2200);
+    }
 
     if (weaponKilled) {
         let base  = null;
@@ -923,6 +1260,22 @@ function onEnemyKilled(enemy, weaponKilled) {
             objetosAnimados.push(clone);
             extraAmmoPickups.push(clone);
         }
+    }
+
+    // Drop da chave se este era o portador
+    if (enemy === keyCarrierEnemy && !keyCollected && salaAtual === 2) {
+        keyCarrierEnemy = null;
+        const dropPos = enemy.container.position;
+        if (keyModelGLTF) {
+            const keyClone = keyModelGLTF.scene.clone(true);
+            keyClone.scale.setScalar(0.10);
+            keyClone.position.set(dropPos.x, 0.6, dropPos.z);
+            keyClone.userData.isKey = true;
+            cena.add(keyClone);
+            keyMesh = keyClone;
+            keyMarker = createMinimapIcon(dropPos.x, dropPos.z, 'medkit');
+        }
+        showBossMessage('CHAVE ENCONTRADA! Encontra a porta a norte!', 4.0);
     }
 
     checkPortalUnlockSala1();
@@ -1159,6 +1512,25 @@ document.addEventListener('mousedown', (e) => {
         setTimeout(() => { weaponRecoilTarget = 0; }, armaAtual === 2 ? 180 : 120);
     }
 
+    // Detetar disparo na tocha da spawn room → teleporte para as backrooms
+    if (salaAtual === 2 && torchTriggerRef) {
+        const _torchRay = new THREE.Raycaster();
+        const _torchDir = new THREE.Vector3();
+        camara.getWorldDirection(_torchDir);
+        _torchRay.set(camara.position, _torchDir);
+        const _torchHits = _torchRay.intersectObject(torchTriggerRef, false);
+        if (_torchHits.length > 0 && _torchHits[0].distance < 15) {
+            const dest = layout?.backroomsSpawn;
+            if (dest) {
+                camara.position.copy(dest);
+                velocidadeJogador.set(0, 0, 0);
+                velocidadeVertical = 0;
+                estaNoChao = false;
+                torchTriggerRef = null; // desativar após a primeira utilização
+            }
+        }
+    }
+
     if (armaAtual === 1) {
         // SHOTGUN
         if (somTiroShotgun.buffer) {
@@ -1211,7 +1583,7 @@ function levarDano(dano) {
         document.exitPointerLock();
 
         document.getElementById('quake-hud').style.display        = 'none';
-        document.getElementById('minimap-container').style.display = 'none';
+        setMinimapVisible(false);
         document.getElementById('crosshair').style.display         = 'none';
 
         // Animação de morte: câmara inclina e cai durante 1.2 segundos
@@ -1455,7 +1827,7 @@ startBtn.addEventListener('click', () => {
     trocarArma(1);
 
     document.getElementById('quake-hud').style.display        = 'flex';
-    document.getElementById('minimap-container').style.display = 'block';
+    setMinimapVisible(true);
     document.getElementById('fps-counter').style.display       = 'block';
     atualizarHUD();
 
@@ -1591,7 +1963,7 @@ fIlum.add(guiParams, 'Luz Direcional').onChange(v => luzDirecional.visible = v);
 fIlum.add(guiParams, 'Luzes de Ponto').onChange(v => { luzPonto1.visible = v; luzPonto2.visible = v; });
 fIlum.add(guiParams, 'Tochas').onChange(v => {
     torchLights.forEach(t => {
-        t.light.visible = v;
+        if (t.light) t.light.visible = v;
         if (t.flameMesh) t.flameMesh.visible = v;
         if (t.emberMesh) t.emberMesh.visible = v;
     });
@@ -1685,7 +2057,7 @@ document.addEventListener('keydown', (e) => {
                         },
                         () => { levelCompleteAtivo = true; jogoIniciado = false; isLocked = false; document.exitPointerLock();
                             document.getElementById('quake-hud').style.display        = 'none';
-                            document.getElementById('minimap-container').style.display = 'none';
+                            setMinimapVisible(false);
                             document.getElementById('crosshair').style.display         = 'none';
                         }
                     );
@@ -1703,7 +2075,7 @@ document.addEventListener('keydown', (e) => {
                         },
                         () => { levelCompleteAtivo = true; jogoIniciado = false; isLocked = false; document.exitPointerLock();
                             document.getElementById('quake-hud').style.display        = 'none';
-                            document.getElementById('minimap-container').style.display = 'none';
+                            setMinimapVisible(false);
                             document.getElementById('crosshair').style.display         = 'none';
                         }
                     );
@@ -1721,7 +2093,7 @@ document.addEventListener('keydown', (e) => {
                         },
                         () => { levelCompleteAtivo = true; jogoIniciado = false; isLocked = false; document.exitPointerLock();
                             document.getElementById('quake-hud').style.display        = 'none';
-                            document.getElementById('minimap-container').style.display = 'none';
+                            setMinimapVisible(false);
                             document.getElementById('crosshair').style.display         = 'none';
                         }
                     );
@@ -1773,10 +2145,11 @@ document.addEventListener('keydown', (e) => {
             syncGuiLighting();
             break;
         case 'Digit0': {
-            const torchesOn = torchLights.length > 0 ? torchLights[0].light.visible : true;
+            const firstLight = torchLights.find(t => t.light);
+            const torchesOn  = firstLight ? firstLight.light.visible : true;
             const novoEstado = !torchesOn;
             torchLights.forEach(t => {
-                t.light.visible = novoEstado;
+                if (t.light) t.light.visible = novoEstado;
                 if (t.flameMesh) t.flameMesh.visible = novoEstado;
                 if (t.emberMesh) t.emberMesh.visible = novoEstado;
             });
@@ -2025,10 +2398,28 @@ function loop() {
         }
         mostrarAvisoCorredo(approachingPortal);
 
+        // ── Trigger de regresso da sala secreta subterrânea para o nível 2 ──────────
+        // A entrada é física (escadaria real), por isso não há trigger de entrada.
+        // O trigger de regresso teleporta o jogador de volta ao centro do nível 2
+        // quando toca no plano azul emissivo na parede do fundo da sala secreta.
+        if (salaAtual === 2 && returnTriggerRef) {
+            const rBox = new THREE.Box3().setFromObject(returnTriggerRef);
+            if (rBox.containsPoint(camara.position)) {
+                const dest = layout?.returnSpawn;
+                if (dest) {
+                    camara.position.copy(dest);
+                    velocidadeJogador.set(0, 0, 0);
+                    velocidadeVertical = 0;
+                    estaNoChao = false;
+                }
+            }
+        }
+
         // Pickup: weapon
         if (weaponPickupModel && weaponPickupModel.visible) {
             if (distanciaHorizontal(camara.position, weaponPickupModel.position) < 2.6) {
                 weaponPickupModel.visible = false;
+                removeMinimapIcon(markerWeapon); markerWeapon = null;
                 trocarArma(2);
             }
         }
@@ -2037,7 +2428,11 @@ function loop() {
         if (ammoRPGModel) {
             if (!ammoRPGModel.userData.active) {
                 ammoRPGRespawnTimer -= delta;
-                if (ammoRPGRespawnTimer <= 0) { ammoRPGModel.userData.active = true; ammoRPGModel.visible = true; }
+                if (ammoRPGRespawnTimer <= 0) {
+                    ammoRPGModel.userData.active = true;
+                    ammoRPGModel.visible = true;
+                    markerAmmoRPG = createMinimapIcon(ammoRPGModel.position.x, ammoRPGModel.position.z, 'ammo_rpg');
+                }
             } else if (distanciaHorizontal(camara.position, ammoRPGModel.position) < 2.6) {
                 municaoRPG += 5;
                 atualizarHUD();
@@ -2045,6 +2440,7 @@ function loop() {
                 ammoRPGModel.userData.active = false;
                 ammoRPGRespawnTimer          = AMMO_RESPAWN_TIME;
                 ammoRPGModel.visible         = false;
+                removeMinimapIcon(markerAmmoRPG); markerAmmoRPG = null;
             }
         }
 
@@ -2052,7 +2448,11 @@ function loop() {
         if (ammoShotgunModel) {
             if (!ammoShotgunModel.userData.active) {
                 ammoShotgunRespawnTimer -= delta;
-                if (ammoShotgunRespawnTimer <= 0) { ammoShotgunModel.userData.active = true; ammoShotgunModel.visible = true; }
+                if (ammoShotgunRespawnTimer <= 0) {
+                    ammoShotgunModel.userData.active = true;
+                    ammoShotgunModel.visible = true;
+                    markerAmmoSG = createMinimapIcon(ammoShotgunModel.position.x, ammoShotgunModel.position.z, 'ammo_sg');
+                }
             } else if (distanciaHorizontal(camara.position, ammoShotgunModel.position) < 2.6) {
                 municaoShotgun += 15;
                 atualizarHUD();
@@ -2060,6 +2460,7 @@ function loop() {
                 ammoShotgunModel.userData.active = false;
                 ammoShotgunRespawnTimer          = AMMO_RESPAWN_TIME;
                 ammoShotgunModel.visible         = false;
+                removeMinimapIcon(markerAmmoSG); markerAmmoSG = null;
             }
         }
 
@@ -2097,8 +2498,86 @@ function loop() {
             if (distanciaHorizontal(camara.position, mk.position) < 2.2) {
                 playerHP = Math.min(100, playerHP + MEDKIT_HEAL);
                 atualizarHUD();
+                removeMinimapIcon(mk.userData.minimapMarker);
                 cena.remove(mk);
                 medkitsNoChao.splice(i, 1);
+            }
+        }
+
+        // Pickup: chave da sala de extensão (nível 2)
+        if (keyMesh && !keyCollected) {
+            keyMesh.rotation.y += delta * 2.2; // rotação suave enquanto no chão
+            if (distanciaHorizontal(camara.position, keyMesh.position) < 2.0) {
+                keyCollected = true;
+                cena.remove(keyMesh); keyMesh = null;
+                removeMinimapIcon(keyMarker); keyMarker = null;
+                if (keyDoorRef2) keyDoorRef2.userData.isOpen = true;
+                showBossMessage('PORTA DESBLOQUEADA! A sala a norte foi aberta.', 4.0);
+            }
+        }
+
+        // ── Lava parkour (nível 2 sala de extensão) ──────────────────────────────
+        // UV scroll da textura de lava (cria ilusão de lava a fluir)
+        if (lavaTexture) {
+            lavaTexture.offset.x = (lavaTexture.offset.x + delta * 0.04) % 1;
+            lavaTexture.offset.y = (lavaTexture.offset.y + delta * 0.025) % 1;
+        }
+
+        // Animar géiseres: sin² dá pulsos suaves (0→pico→0)
+        for (const g of lavaGeysers) {
+            g.phase += delta * g.speed;
+            const t      = Math.pow(Math.max(0, Math.sin(g.phase)), 2.5);
+            g.t          = t;                                // guardar para deteção de dano
+            const altura = t * 4.0;                          // máx 4u de altura
+            g.mesh.scale.set(1 + t * 0.5, Math.max(0.02, altura), 1 + t * 0.5);
+            g.mesh.position.y = g.baseY + altura * 0.5;
+            if (g.mesh.material) {
+                g.mesh.material.emissiveIntensity = 0.4 + t * 1.2;
+                g.mesh.material.opacity           = 0.3 + t * 0.65;
+            }
+        }
+
+        // Dano da lava: 8 HP a cada 0.5 s enquanto o jogador está no nível da lava
+        if (salaAtual === 2 && lavaZone) {
+            const pz = camara.position.z;
+            const onLava = pz < lavaZone.zMax && pz > lavaZone.zMin
+                           && camara.position.y < 3.05; // olhos a y=0+3=3.0 na lava; 3.05 exclui superfícies elevadas
+            if (onLava) {
+                lavaDamTimer += delta;
+                if (lavaDamTimer >= 0.5) {
+                    lavaDamTimer = 0;
+                    levarDano(8);
+                }
+            } else {
+                lavaDamTimer = 0;
+            }
+        }
+
+        // Dano dos géiseres: verifica se o jogador está dentro do cilindro em erupção
+        if (salaAtual === 2 && lavaGeysers.length > 0) {
+            const px     = camara.position.x;
+            const pz2    = camara.position.z;
+            const pyFeet = camara.position.y - 3; // pés do jogador (olhos − altura olho)
+            let inGeyser = false;
+            for (const g of lavaGeysers) {
+                if (!g.t || g.t < 0.3) continue;            // géiser inativo — ignorar
+                const dx   = px - g.mesh.position.x;
+                const dz   = pz2 - g.mesh.position.z;
+                const dist2 = dx * dx + dz * dz;
+                // raio efetivo do cilindro (base 0.55 × escala) + margem de corpo do jogador (0.5)
+                const r    = 0.55 * (1 + g.t * 0.5) + 0.5;
+                const topY = g.t * 4.0;                      // topo do géiser em Y world
+                if (dist2 < r * r && topY > pyFeet) {
+                    inGeyser = true;
+                    break;
+                }
+            }
+            geyserDamTimer += delta;
+            if (inGeyser && geyserDamTimer >= 0.35) {
+                geyserDamTimer = 0;
+                levarDano(12); // géiser dói mais que o chão de lava (toca e sai depressa)
+            } else if (!inGeyser) {
+                geyserDamTimer = 0;
             }
         }
 
@@ -2148,19 +2627,60 @@ function loop() {
     // Mixer (animation)
     if (jogoIniciado && isLocked && mixer) mixer.update(delta);
 
-    // Torch flickering
+    // ── Dead marker timeout — desaparecem 15 s após morte do inimigo ───────────────
+    for (let i = _deadMarkers.length - 1; i >= 0; i--) {
+        _deadMarkers[i].timeLeft -= delta;
+        if (_deadMarkers[i].timeLeft <= 0) {
+            removeMinimapIcon(_deadMarkers[i].mesh);
+            _deadMarkers.splice(i, 1);
+        }
+    }
+
+    // Torch flickering (torch.light pode ser null para tochas sem PointLight)
     const t = relogio.elapsedTime;
     for (const torch of torchLights) {
-        const flicker = 0.7 + 0.3 * Math.sin(t * 7.3 + torch.light.position.x)
-            + 0.15 * Math.sin(t * 13.1 + torch.light.position.z)
+        const px = torch.light?.position.x ?? 0;
+        const pz = torch.light?.position.z ?? 0;
+        const flicker = 0.7 + 0.3 * Math.sin(t * 7.3 + px)
+            + 0.15 * Math.sin(t * 13.1 + pz)
             + 0.05 * Math.sin(t * 23.7);
-        torch.light.intensity = torch.baseIntensity * flicker;
+        if (torch.light) torch.light.intensity = torch.baseIntensity * flicker;
         if (torch.flameMesh) {
-            torch.flameMesh.scale.y = 0.85 + 0.3 * Math.sin(t * 11.0 + torch.light.position.x);
+            torch.flameMesh.scale.y = 0.85 + 0.3 * Math.sin(t * 11.0 + px);
             torch.flameMesh.scale.x = 0.9  + 0.1 * Math.sin(t * 9.0);
         }
         if (torch.emberMesh && torch.emberMesh.material) {
-            torch.emberMesh.material.emissiveIntensity = 1.5 + 0.8 * Math.sin(t * 8.5 + torch.light.position.z);
+            torch.emberMesh.material.emissiveIntensity = 1.5 + 0.8 * Math.sin(t * 8.5 + pz);
+        }
+    }
+
+    // ── PÊNDULOS — animação sinusoidal + dano letal ao toque ────────────────────────
+    // Cada pivotGroup roda em Z com Math.sin(t * freq + phase) * amplitude (PI/4 = 45°).
+    // Estrutura hierárquica: a lâmina (filho) herda a rotação do grupo pai (pivot no teto).
+    pendulumHitCooldown -= delta;
+    for (const pg of pendulums) {
+        pg.rotation.x = Math.sin(t * pg.userData.freq + pg.userData.phase) * pg.userData.amplitude;
+        if (jogoIniciado && isLocked && pendulumHitCooldown <= 0) {
+            const bladePos = new THREE.Vector3();
+            pg.userData.blade.getWorldPosition(bladePos);
+            if (bladePos.distanceTo(camara.position) < 2.3) {
+                levarDano(150); // dano letal — falhar = morrer imediatamente
+                pendulumHitCooldown = 1.5; // cooldown para não repetir a cada frame
+            }
+        }
+    }
+
+    // ── PICOS NO CHÃO — dano apenas quando o jogador está no chão ───────────────────
+    spikeDamageCooldown -= delta;
+    if (jogoIniciado && isLocked && estaNoChao && spikeDamageCooldown <= 0) {
+        const px = camara.position.x;
+        const pz = camara.position.z;
+        for (const zone of spikeTrapZones) {
+            if (px > zone.minX && px < zone.maxX && pz > zone.minZ && pz < zone.maxZ) {
+                levarDano(150);
+                spikeDamageCooldown = 1.0; // 1 segundo de imunidade após o toque
+                break;
+            }
         }
     }
 
@@ -2251,89 +2771,73 @@ function loop() {
     //    o boss torna-se visível e ativo, os arenaBounds são definidos (para o boss
     //    não sair da arena via perseguição), e a porta é definitivamente trancada.
     if (jogoIniciado && isLocked && boss && boss.state !== 'DEAD') {
-        // Fase 1: Abrir a porta quando o jogador se aproxima (só no 2º andar, y > 6)
+        // Fase 1 — Abertura automática da porta:
+        //   Só abre quando o jogador está no 2º andar (y > 6) e a menos de 7 u da porta.
+        //   Não mostra nenhuma mensagem nem inicia timers — apenas abre a porta para o jogador passar.
         if (bossDoorRef && !bossDoorRef.userData.isOpen && !bossDoorRef.userData.locked && camara.position.y > 6) {
-            bossDoorRef.getWorldPosition(_tmpVec3A); // reuse pre-alloc — no heap alloc per frame
+            bossDoorRef.getWorldPosition(_tmpVec3A);
             if (camara.position.distanceTo(_tmpVec3A) < 7) {
-                bossDoorRef.userData.isOpen   = true;
-                bossArenaClosingTimer         = 2.5; // segundos até a porta fechar automaticamente
-                if (!bossArenaMessageShown) {
-                    bossArenaMessageShown = true;
-                    showBossMessage('⚠ PREPARE-TE PARA O BOSS! ⚠', 3.5);
-                }
+                bossDoorRef.userData.isOpen = true;
+                // Sem timer de fecho automático aqui — a porta fecha apenas quando o jogador
+                // entrar na arena (Fase 3), evitando que feche com o jogador ainda no corredor.
             }
         }
 
-        // Fase 2: Fechar e trancar a porta após o timer expirar
+        // Fase 2 — Timer de fecho pós-entrada na arena (arrancado pela Fase 3):
+        //   Após o boss ser ativado, a porta fecha 2.5 s depois para não fechar de imediato
+        //   na cara do jogador assim que entra na arena.
         if (bossArenaClosingTimer > 0) {
             bossArenaClosingTimer -= delta;
             if (bossArenaClosingTimer <= 0) {
                 if (bossDoorRef) { bossDoorRef.userData.isOpen = false; bossDoorRef.userData.locked = true; }
+                bossArenaClosingTimer = -1;
             }
         }
 
-        // Fase 3: Ativar o boss quando o jogador entra na arena
-        if (!boss.isActive && bossArenaMessageShown) {
+        // Fase 3 — Ativação do boss quando o jogador entra na arena:
+        //   Só aqui se mostra a mensagem "PREPARE-TE" e se inicia o timer de fecho da porta.
+        //   A verificação de bossArenaMessageShown garante que só acontece uma vez.
+        if (!boss.isActive && !bossArenaMessageShown) {
             const arenaCenter = bossDoorRef?.userData.arenaCenter;
             if (arenaCenter && camara.position.distanceTo(arenaCenter) < 18) {
+                bossArenaMessageShown     = true;
                 boss.isActive             = true;
                 boss.container.visible    = true;
                 if (bossSpawnPos) {
-                    // Definir limites da arena — impede o boss de sair da sala (noclip exploit)
                     boss.arenaBounds = {
                         minX: bossSpawnPos.x - 16, maxX: bossSpawnPos.x + 16,
                         minZ: bossSpawnPos.z - 16, maxZ: bossSpawnPos.z + 16,
                     };
                 }
-                if (bossDoorRef) {
-                    bossDoorRef.userData.isOpen  = false;
-                    bossDoorRef.userData.locked  = true;  // trancada definitivamente até o boss morrer
-                    bossArenaClosingTimer        = -1;     // cancelar qualquer timer pendente
-                }
-                showBossMessage('⚠ NÃO HÁ SAÍDA — MATA O BOSS! ⚠', 3.0);
+                // Fechar a porta 2.5 s após o jogador entrar (não de imediato)
+                bossArenaClosingTimer = 2.5;
+                showBossMessage('⚠ PREPARE-TE — NÃO HÁ SAÍDA! ⚠', 3.5);
             }
         }
 
         const bossResult = boss.update(delta, camara.position, colliderBoxes);
         if (bossResult) {
             if (bossResult.type === 'melee') {
-                // Shockwave melee do boss — arco frontal de 130° (PI*0.72 rad) e raio 5.5 u.
-                // O dano só é aplicado se o jogador estiver dentro do arco:
-                //   1. Calcular ângulo entre o vetor boss→jogador e o vetor forward do boss.
-                //   2. Se o ângulo for menor que metade do arco, o jogador está na zona de impacto.
-                // Este é um "sector check" puro sem raycasting (sem verificação de paredes).
-                const swRaio   = 5.5;
-                const swArcRad = Math.PI * 0.72; // ~130° de arco frontal
-                const bossYaw  = boss.container.rotation.y;
+                // Shockwave melee do boss — onda circular completa (360°), raio 6.5 u.
+                // O boss faz um swing da espada em roda, logo qualquer jogador dentro
+                // do raio é atingido independentemente da direção — sem sector check.
+                const swRaio = 6.5;
 
-                // VFX: círculo laranja no chão que anima com o sistema de explosões
-                const swGeom = new THREE.CircleGeometry(swRaio, 20, -swArcRad / 2, swArcRad);
+                // VFX: anel no chão que expande com o sistema de explosões
+                const swGeom = new THREE.RingGeometry(0.2, swRaio, 40);
                 const swMat  = new THREE.MeshBasicMaterial({ color: 0xff4400, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
                 const sw     = new THREE.Mesh(swGeom, swMat);
-                sw.position.set(boss.container.position.x, boss.floorY + 0.12, boss.container.position.z);
                 sw.rotation.x = -Math.PI / 2;
-                sw.rotation.z = -bossYaw; // alinhar o arco com a direção do boss
+                sw.position.set(boss.container.position.x, boss.floorY + 0.12, boss.container.position.z);
                 cena.add(sw);
-                combat.explosioes.push({ mesh: sw, scale: 0.15, maxScale: 1.0, lifetime: 0.45, totalLifetime: 0.45 });
+                combat.explosioes.push({ mesh: sw, scale: 0.1, maxScale: 1.0, lifetime: 0.5, totalLifetime: 0.5 });
 
+                // Dano: distância XZ ao boss ≤ swRaio — sem verificação de ângulo
                 const distPlayerBoss = Math.hypot(
                     camara.position.x - boss.container.position.x,
                     camara.position.z - boss.container.position.z
                 );
-                if (distPlayerBoss <= swRaio) {
-                    // Sector check: produto escalar entre forward do boss e vetor boss→jogador
-                    // Reuse pre-allocated vectors for sector check — no heap alloc per frame
-                    const toPlayer = _tmpVec3A.set(
-                        camara.position.x - boss.container.position.x,
-                        0,
-                        camara.position.z - boss.container.position.z
-                    ).normalize();
-                    _tmpEuler.set(0, boss.container.rotation.y, 0);
-                    const bossForward = _tmpVec3B.set(0, 0, 1).applyEuler(_tmpEuler);
-                    const dot   = bossForward.dot(toPlayer);
-                    const angle = Math.acos(THREE.MathUtils.clamp(dot, -1, 1));
-                    if (angle <= swArcRad / 2) levarDano(bossResult.damage);
-                }
+                if (distPlayerBoss <= swRaio) levarDano(bossResult.damage);
             } else if (bossResult.type === 'projectile') {
                 const origin = new THREE.Vector3(
                     boss.container.position.x,

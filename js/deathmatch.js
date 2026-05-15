@@ -125,8 +125,9 @@ export class DeathmatchManager {
     stop() {
         this._active = false;
         this._clearEnemies();
-        this._hudDiv.style.display       = 'none';
-        this._countdownDiv.style.display = 'none';
+        // Remove do DOM completamente para evitar leaks ao trocar de mapa
+        if (this._hudDiv)       { this._hudDiv.remove();       this._hudDiv       = null; }
+        if (this._countdownDiv) { this._countdownDiv.remove(); this._countdownDiv = null; }
         this._inBetween  = false;
         this._wave       = 0;
         this._score      = 0;
@@ -199,20 +200,26 @@ export class DeathmatchManager {
             font-family: 'Courier New', monospace;
             font-size: 16px;
             font-weight: bold;
-            color: #ff8800;
-            text-shadow: 0 0 8px #ff8800, 0 0 16px #aa4400;
+            color: #3399ff;
+            text-shadow: 0 0 8px #3399ff, 0 0 16px #0044aa;
             text-align: right;
             line-height: 1.6;
             letter-spacing: 2px;
-            background: rgba(0,0,0,0.45);
+            background: rgba(0,0,0,0.55);
             padding: 8px 14px;
-            border: 1px solid #ff880055;
+            border: 1px solid #3399ff55;
             border-radius: 4px;
         `;
+        // Título fixo que identifica o modo
+        this._modeLabel    = document.createElement('div');
+        this._modeLabel.style.cssText = 'font-size: 11px; letter-spacing: 3px; opacity: 0.75; margin-bottom: 2px;';
+        this._modeLabel.textContent   = '— DEATHMATCH —';
+
         this._waveLabel    = document.createElement('div');
         this._scoreLabel   = document.createElement('div');
         this._enemiesLabel = document.createElement('div');
 
+        this._hudDiv.appendChild(this._modeLabel);
         this._hudDiv.appendChild(this._waveLabel);
         this._hudDiv.appendChild(this._scoreLabel);
         this._hudDiv.appendChild(this._enemiesLabel);

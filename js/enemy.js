@@ -49,9 +49,9 @@ export class Enemy {
         // O Atirador (tipo 3) move-se devagar para manter distância e atirar de longe
         this.speed = aiType === 3 ? speed * 0.4 : speed;
         // Alcance de ataque maior para o atirador (projétil); melee curto para os outros
-        this.attackRange = aiType === 3 ? 20.0 : 2.0;
+        this.attackRange = aiType === 3 ? 42.0 : 2.0;
         // Alcance de aggro maior para o atirador (vê mais longe); emboscada tem alcance médio
-        this.aggroRange = aiType === 1 ? 15.0 : (aiType === 3 ? 30.0 : 25.0);
+        this.aggroRange = aiType === 1 ? 15.0 : (aiType === 3 ? 45.0 : 25.0);
         // Atirador faz mais dano por projétil (compensa o cooldown maior)
         this.damage = aiType === 3 ? 20 : 15;
         this.attackCooldown = 0;

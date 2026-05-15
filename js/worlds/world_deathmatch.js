@@ -94,6 +94,12 @@ export function buildDeathmatch(scene) {
     createWallTorch(dmX - 10, 5, dmZ + dmD / 2 - 0.2, Math.PI, 0x3333ff);
     createWallTorch(dmX + 10, 5, dmZ + dmD / 2 - 0.2, Math.PI, 0x3333ff);
 
+    // Luz ambiente azul central — reforça identidade visual do deathmatch vs boss arena (vermelha)
+    const dmAmbientLight = new THREE.PointLight(0x001166, 2.0, 80);
+    dmAmbientLight.position.set(dmX, dmH / 2, dmZ);
+    scene.add(dmAmbientLight);
+    torchLights.push({ light: dmAmbientLight, baseIntensity: 2.0, flameMesh: null, emberMesh: null });
+
     scene.add(worldGroup);
 
     return {

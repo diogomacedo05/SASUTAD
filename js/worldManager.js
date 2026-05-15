@@ -30,19 +30,24 @@ export class WorldManager {
         this.unload();
 
         let result;
-        switch (mapId) {
-            case 'hub':
-                result = buildHub(this.scene);
-                break;
-            case 'story':
-                result = buildStoryMap(this.scene);
-                break;
-            case 'deathmatch':
-                result = buildDeathmatch(this.scene);
-                break;
-            default:
-                console.error(`WorldManager: mapa desconhecido "${mapId}"`);
-                return null;
+        try {
+            switch (mapId) {
+                case 'hub':
+                    result = buildHub(this.scene);
+                    break;
+                case 'story':
+                    result = buildStoryMap(this.scene);
+                    break;
+                case 'deathmatch':
+                    result = buildDeathmatch(this.scene);
+                    break;
+                default:
+                    console.error(`WorldManager: mapa desconhecido "${mapId}"`);
+                    return null;
+            }
+        } catch (err) {
+            console.error(`[WorldManager] ERRO ao carregar mapa "${mapId}":`, err);
+            return null;
         }
 
         this.currentMapId  = mapId;
@@ -74,10 +79,10 @@ export class WorldManager {
             this.scene.remove(worldGroup);
         }
 
-        // 2. Remover luzes das tochas da cena
+        // 2. Remover luzes das tochas da cena (null-safe: tochas sem PointLight têm light=null)
         if (torchLights) {
             for (const { light } of torchLights) {
-                this.scene.remove(light);
+                if (light) this.scene.remove(light);
             }
         }
 
