@@ -55,10 +55,10 @@ cena.add(camara);
 // --- PLAYER PHYSICS BODY ---
 // A cápsula representa o corpo físico do jogador visível no minimap e noclip.
 // Não tem lógica própria — é movida manualmente no loop para seguir a câmara.
-const playerGeo  = new THREE.CapsuleGeometry(0.7, 1.4, 4, 12);
-const playerMat  = new THREE.MeshStandardMaterial({ color: 0x5a5a5a, roughness: 0.8 });
+const playerGeo = new THREE.CapsuleGeometry(0.7, 1.4, 4, 12);
+const playerMat = new THREE.MeshStandardMaterial({ color: 0x5a5a5a, roughness: 0.8 });
 const playerMesh = new THREE.Mesh(playerGeo, playerMat);
-playerMesh.castShadow    = true;
+playerMesh.castShadow = true;
 playerMesh.receiveShadow = true;
 cena.add(playerMesh);
 
@@ -66,10 +66,10 @@ cena.add(playerMesh);
 // Câmara ortográfica fixada no eixo Y, voltada para baixo, para renderizar o minimap.
 // O up vector aponta para -Z para que "norte" (Z negativo) fique na parte de cima do mapa.
 const tamanhoMapa = 60;
-const aspeto      = window.innerWidth / window.innerHeight;
+const aspeto = window.innerWidth / window.innerHeight;
 const camaraOrtografica = new THREE.OrthographicCamera(
-    -tamanhoMapa * aspeto / 2,  tamanhoMapa * aspeto / 2,
-     tamanhoMapa / 2,           -tamanhoMapa / 2,
+    -tamanhoMapa * aspeto / 2, tamanhoMapa * aspeto / 2,
+    tamanhoMapa / 2, -tamanhoMapa / 2,
     1, 1000
 );
 camaraOrtografica.position.set(0, 50, 20);
@@ -83,10 +83,10 @@ let camaraAtiva = camara;
 // O canvas começa completamente preto; a cada frame, usamos 'destination-out' (apaga pixels)
 // com um gradiente radial centrado na posição do jogador para "revelar" a área visitada.
 // Este plano fica apenas na layer 1, por isso a câmara principal (layer 0) nunca o renderiza.
-const fogSize   = 400;  // dimensão em unidades do mundo que o plano cobre
-const fogRes    = 1024; // resolução do canvas em píxeis
+const fogSize = 400;  // dimensão em unidades do mundo que o plano cobre
+const fogRes = 1024; // resolução do canvas em píxeis
 const fogCanvas = document.createElement('canvas');
-fogCanvas.width  = fogRes;
+fogCanvas.width = fogRes;
 fogCanvas.height = fogRes;
 const fogCtx = fogCanvas.getContext('2d');
 fogCtx.fillStyle = 'black';
@@ -94,11 +94,11 @@ fogCtx.fillRect(0, 0, fogRes, fogRes);
 
 const fogTexture = new THREE.Texture(fogCanvas);
 fogTexture.needsUpdate = true;
-fogTexture.magFilter   = THREE.LinearFilter;
-fogTexture.minFilter   = THREE.LinearFilter;
+fogTexture.magFilter = THREE.LinearFilter;
+fogTexture.minFilter = THREE.LinearFilter;
 
 // depthWrite:false evita que o plano corte objetos 3D abaixo dele no minimap.
-const fogMat   = new THREE.MeshBasicMaterial({ map: fogTexture, transparent: true, opacity: 0.98, depthWrite: false });
+const fogMat = new THREE.MeshBasicMaterial({ map: fogTexture, transparent: true, opacity: 0.98, depthWrite: false });
 const fogPlane = new THREE.Mesh(new THREE.PlaneGeometry(fogSize, fogSize), fogMat);
 fogPlane.rotation.x = -Math.PI / 2;
 fogPlane.position.y = 8; // ligeiramente acima do chão para ser o último a renderizar
@@ -131,7 +131,7 @@ function resetFogOfWar() {
 // ---------------------------------------------------------------
 
 let _minimapMarkerMeshes = [];
-let _deadMarkers         = []; // { mesh, timeLeft } — marcadores de inimigos mortos com timeout
+let _deadMarkers = []; // { mesh, timeLeft } — marcadores de inimigos mortos com timeout
 
 /**
  * Gera uma CanvasTexture com o ícone do tipo pedido.
@@ -145,14 +145,14 @@ function _makeIconTexture(type) {
     const ctx = canvas.getContext('2d');
 
     const palette = {
-        weapon:        '#e8e8ff',
-        ammo_rpg:      '#00ff88',
-        ammo_sg:       '#ff8800',
+        weapon: '#e8e8ff',
+        ammo_rpg: '#00ff88',
+        ammo_sg: '#ff8800',
         trap_pendulum: '#ffee00',
-        trap_spike:    '#ffcc00',
-        portal:        '#bb66ff',
-        medkit:        '#ff3355',
-        enemy_dead:    '#ff3300',
+        trap_spike: '#ffcc00',
+        portal: '#bb66ff',
+        medkit: '#ff3355',
+        enemy_dead: '#ff3300',
     };
     const col = palette[type] || '#ffffff';
 
@@ -258,8 +258,8 @@ function _makeIconTexture(type) {
  * Devolve o mesh — guardar a referência para poder removê-lo depois.
  */
 function createMinimapIcon(wx, wz, type) {
-    const tex  = _makeIconTexture(type);
-    const mat  = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const tex = _makeIconTexture(type);
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 4.5), mat);
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(wx, 9.5, wz);
@@ -301,20 +301,20 @@ function clearMinimapMarkers() {
         m.material.dispose();
     }
     _minimapMarkerMeshes = [];
-    _deadMarkers.length  = 0;
+    _deadMarkers.length = 0;
 }
 
 // ---------------------------------------------------------------
 // MINIMAP VISIBILITY HELPER + LEGEND (tecla Ç)
 // ---------------------------------------------------------------
-const _elMinimap     = document.getElementById('minimap-container');
-const _elLegendHint  = document.getElementById('minimap-legend-hint');
+const _elMinimap = document.getElementById('minimap-container');
+const _elLegendHint = document.getElementById('minimap-legend-hint');
 const _elLegendPanel = document.getElementById('minimap-legend');
 
 /** Mostra/esconde o minimap, o hint de tecla e fecha a legenda ao esconder. */
 function setMinimapVisible(v) {
     const d = v ? 'block' : 'none';
-    _elMinimap.style.display    = d;
+    _elMinimap.style.display = d;
     _elLegendHint.style.display = d;
     if (!v) _elLegendPanel.style.display = 'none';
 }
@@ -333,13 +333,13 @@ document.addEventListener('keydown', (e) => {
 // ---------------------------------------------------------------
 // salaAtual codifica em que secção do jogo o jogador está:
 //   0 = hub, 1 = sala 1 (nível 1), 2 = sala 2 (nível 2), 3/4 = deathmatch
-let salaAtual        = 0;
-let portalInstance   = null;   // referência ao modelo GLB do portal de saída
-let portalUnlocked   = false;  // true quando todos os inimigos do nível atual estão mortos
+let salaAtual = 0;
+let portalInstance = null;   // referência ao modelo GLB do portal de saída
+let portalUnlocked = false;  // true quando todos os inimigos do nível atual estão mortos
 
 // Posições de spawn padrão; atualizadas depois do mapa ser carregado via layout.
-let sala1Spawn    = new THREE.Vector3(0, 3, 0);
-let level2Spawn   = new THREE.Vector3(140, 3, 0);
+let sala1Spawn = new THREE.Vector3(0, 3, 0);
+let level2Spawn = new THREE.Vector3(140, 3, 0);
 let portalPosSala1 = new THREE.Vector3(0, 0, 50);
 
 // Mixer principal para animações de objetos (portas, objetos animados em geral)
@@ -351,15 +351,15 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 document.body.appendChild(renderer.domElement);
-renderer.domElement.style.position    = 'absolute';
-renderer.domElement.style.top         = '0';
-renderer.domElement.style.left        = '0';
+renderer.domElement.style.position = 'absolute';
+renderer.domElement.style.top = '0';
+renderer.domElement.style.left = '0';
 renderer.domElement.style.pointerEvents = 'none';
 
 // -------------------------------------------------------------------
 // 1.1 AUDIO
 // -------------------------------------------------------------------
-const listener   = new THREE.AudioListener();
+const listener = new THREE.AudioListener();
 camara.add(listener);
 const audioLoader = new THREE.AudioLoader();
 
@@ -373,12 +373,12 @@ function carregarSom(caminho, loop = false, volume = 1.0) {
     return som;
 }
 
-const musicaMenu    = carregarSom('./Sounds/musicamenuinicial.mp3', true, 0.5);
-const somTiroRPG    = carregarSom('./Sounds/firerpg2.wav',          false, 0.7);
-const somAmmo       = carregarSom('./Sounds/pickammo.wav',          false, 0.9);
-const somMorte      = carregarSom('./Sounds/deathenmies.wav',       false, 0.8);
-const somTiroShotgun = carregarSom('./Sounds/shotgunsound.wav',     false, 0.7);
-const somReload     = carregarSom('./Sounds/reloadshotgun.wav',     false, 0.6);
+const musicaMenu = carregarSom('./Sounds/musicamenuinicial.mp3', true, 0.5);
+const somTiroRPG = carregarSom('./Sounds/firerpg2.wav', false, 0.7);
+const somAmmo = carregarSom('./Sounds/pickammo.wav', false, 0.9);
+const somMorte = carregarSom('./Sounds/deathenmies.wav', false, 0.8);
+const somTiroShotgun = carregarSom('./Sounds/shotgunsound.wav', false, 0.7);
+const somReload = carregarSom('./Sounds/reloadshotgun.wav', false, 0.6);
 
 // -------------------------------------------------------------------
 // 2. WORLD / MAP MANAGEMENT
@@ -386,47 +386,48 @@ const somReload     = carregarSom('./Sounds/reloadshotgun.wav',     false, 0.6);
 // Estas listas são populadas por carregarMapa() e consumidas pelo loop de jogo.
 // São limpas/reconstruídas a cada transição de mapa.
 let objetosAnimados = [];  // pickups e objetos que rodam/animam no loop
-let colliders       = [];  // meshes sólidos usados em deteção de colisão (Box3)
-let portas          = [];  // objetos com userData.isOpen + animação de Y
-let elevadores      = [];  // plataformas móveis com userData.isUp
-let tetos           = [];  // malhas de teto — excluídas do raio descendente (_rayDown) para o jogador não aterrar no teto
-let boss            = null;       // instância única de Boss; null quando não há boss no mapa
-let bossDoorRef     = null;       // referência à porta da arena do boss (para abrir/fechar)
-let keyDoorRef2     = null;       // referência à porta-chave do nível 2
+let colliders = [];  // meshes sólidos usados em deteção de colisão (Box3)
+let portas = [];  // objetos com userData.isOpen + animação de Y
+let elevadores = [];  // plataformas móveis com userData.isUp
+let tetos = [];  // malhas de teto — excluídas do raio descendente (_rayDown) para o jogador não aterrar no teto
+let boss = null;       // instância única de Boss; null quando não há boss no mapa
+let bossDoorRef = null;       // referência à porta da arena do boss (para abrir/fechar)
+let keyDoorRef2 = null;       // referência à porta-chave do nível 2
 let keyCarrierEnemy = null;       // inimigo que carrega a chave (escolhido aleatoriamente)
-let keyMesh         = null;       // mesh GLB da chave visível na cena
-let keyCollected    = false;      // true depois do jogador apanhar a chave
-let keyModelGLTF    = null;       // GLB carregado da chave (template para clone)
-let keyMarker       = null;       // ícone do minimap para a chave
+let keyMesh = null;       // mesh GLB da chave visível na cena
+let keyCollected = false;      // true depois do jogador apanhar a chave
+let keyModelGLTF = null;       // GLB carregado da chave (template para clone)
+let keyMarker = null;       // ícone do minimap para a chave
 // Lava parkour (nível 2 — sala de extensão)
-let lavaTexture     = null;       // THREE.Texture para UV scroll (chão de lava animado)
-let lavaGeysers     = [];         // array de { mesh, phase, speed, baseY } — géiseres animados
-let lavaZone        = null;       // { zMin, zMax } — zona onde a lava causa dano
-let lavaDamTimer    = 0;          // acumulador de tempo entre pulsos de dano da lava
-let geyserDamTimer  = 0;          // acumulador de tempo entre pulsos de dano dos géiseres
-let bossSpawnPos    = null;       // Vector3 com o ponto de spawn do boss
-let bossModelGLTF   = null;       // GLTF pré-carregado do modelo do boss (partilhado entre mapas)
-let gruntModelGLTF  = null;       // GLTF pré-carregado do mutant_grunt (partilhado com deathmatch)
+let lavaTexture = null;       // THREE.Texture para UV scroll (chão de lava animado)
+let lavaGeysers = [];         // array de { mesh, phase, speed, baseY } — géiseres animados
+let lavaZone = null;       // { zMin, zMax } — zona onde a lava causa dano
+let lavaDamTimer = 0;          // acumulador de tempo entre pulsos de dano da lava
+let geyserDamTimer = 0;          // acumulador de tempo entre pulsos de dano dos géiseres
+let lavaHealthPickups = [];       // { mesh, active, respawnTimer } — pacotes de vida nas plataformas de lava
+let bossSpawnPos = null;       // Vector3 com o ponto de spawn do boss
+let bossModelGLTF = null;       // GLTF pré-carregado do modelo do boss (partilhado entre mapas)
+let gruntModelGLTF = null;       // GLTF pré-carregado do mutant_grunt (partilhado com deathmatch)
 let deathmatchManager = null;     // instância do DeathmatchManager (ativo só no modo deathmatch)
-let bossArenaMessageShown  = false; // garante que a mensagem de aviso só aparece uma vez
-let bossArenaClosingTimer  = -1;    // segundos até a porta da arena fechar após abrir
-let returnTriggerRef     = null;  // trigger de regresso à superfície (sala secreta subterrânea)
-let torchTriggerRef      = null;  // hitbox da tocha da spawn room → teleporte backrooms
-let torchLights     = [];  // { light, flameMesh, emberMesh, baseIntensity } — para flickering
+let bossArenaMessageShown = false; // garante que a mensagem de aviso só aparece uma vez
+let bossArenaClosingTimer = -1;    // segundos até a porta da arena fechar após abrir
+let returnTriggerRef = null;  // trigger de regresso à superfície (sala secreta subterrânea)
+let torchTriggerRef = null;  // hitbox da tocha da spawn room → teleporte backrooms
+let torchLights = [];  // { light, flameMesh, emberMesh, baseIntensity } — para flickering
 // Referências a ícones individuais do minimap — permitem removê-los ao apanhar o item
-let markerWeapon    = null;
-let markerAmmoRPG   = null;
-let markerAmmoSG    = null;
-let markerPortal    = null;
+let markerWeapon = null;
+let markerAmmoRPG = null;
+let markerAmmoSG = null;
+let markerPortal = null;
 
-let pendulums           = [];  // pivotGroups dos pêndulos — animados com Math.sin no loop
+let pendulums = [];  // pivotGroups dos pêndulos — animados com Math.sin no loop
 let pendulumHitCooldown = 0;  // evita dano repetido a cada frame (segundos)
-let spikeTrapZones      = [];  // zonas XZ de picos no chão — dano se estaNoChao
+let spikeTrapZones = [];  // zonas XZ de picos no chão — dano se estaNoChao
 let spikeDamageCooldown = 0;  // cooldown anti-spam picos
-let layout          = null;         // objeto de layout do mapa atual (posições de salas, spawn, etc.)
+let layout = null;         // objeto de layout do mapa atual (posições de salas, spawn, etc.)
 const groundColliders = [];   // coliders do chão usados em snapObjectToFloor
-const colliderBoxes   = [];   // cache de Box3 correspondentes a colliders[] (para evitar recalcular)
-let hubPortals        = [];   // clones do portal para o hub (Modo História, Seleção, Deathmatch)
+const colliderBoxes = [];   // cache de Box3 correspondentes a colliders[] (para evitar recalcular)
+let hubPortals = [];   // clones do portal para o hub (Modo História, Seleção, Deathmatch)
 
 const worldManager = new WorldManager(cena);
 
@@ -453,32 +454,33 @@ function carregarMapa(mapId) {
 
     // Limpar todas as referências do mapa anterior (length = 0 reutiliza o mesmo array)
     objetosAnimados.length = 0;
-    colliders.length       = 0;
-    portas.length          = 0;
-    elevadores.length      = 0;
-    tetos.length           = 0;
-    bossDoorRef            = null;
-    bossSpawnPos           = null;
-    bossArenaMessageShown  = false;
-    bossArenaClosingTimer  = -1;
-    returnTriggerRef     = null;
-    torchTriggerRef      = null;
+    colliders.length = 0;
+    portas.length = 0;
+    elevadores.length = 0;
+    tetos.length = 0;
+    bossDoorRef = null;
+    bossSpawnPos = null;
+    bossArenaMessageShown = false;
+    bossArenaClosingTimer = -1;
+    returnTriggerRef = null;
+    torchTriggerRef = null;
     if (boss) { cena.remove(boss.container); boss = null; }
-    torchLights.length   = 0;
-    pendulums.length     = 0;
-    pendulumHitCooldown  = 0;
+    torchLights.length = 0;
+    pendulums.length = 0;
+    pendulumHitCooldown = 0;
     spikeTrapZones.length = 0;
-    spikeDamageCooldown   = 0;
-    markerWeapon  = null;
+    spikeDamageCooldown = 0;
+    markerWeapon = null;
     markerAmmoRPG = null;
-    markerAmmoSG  = null;
-    markerPortal  = null;
+    markerAmmoSG = null;
+    markerPortal = null;
     colliderBoxes.length = 0;
-    lavaGeysers   = [];
-    lavaTexture   = null;
-    lavaZone      = null;
-    lavaDamTimer  = 0;
+    lavaGeysers = [];
+    lavaTexture = null;
+    lavaZone = null;
+    lavaDamTimer = 0;
     geyserDamTimer = 0;
+    lavaHealthPickups = [];
 
     const data = worldManager.load(mapId);
     if (!data) return;
@@ -491,38 +493,39 @@ function carregarMapa(mapId) {
         // Ordem de objetosAnimados: [0]=weapon(RPG), [1]=ammoRPG, [2]=ammoShotgun
         if (mapId === 'story') {
             const picks = data.objetosAnimados;
-            if (picks[0]?.position) markerWeapon  = createMinimapIcon(picks[0].position.x, picks[0].position.z, 'weapon');
+            if (picks[0]?.position) markerWeapon = createMinimapIcon(picks[0].position.x, picks[0].position.z, 'weapon');
             if (picks[1]?.position) markerAmmoRPG = createMinimapIcon(picks[1].position.x, picks[1].position.z, 'ammo_rpg');
-            if (picks[2]?.position) markerAmmoSG  = createMinimapIcon(picks[2].position.x, picks[2].position.z, 'ammo_sg');
+            if (picks[2]?.position) markerAmmoSG = createMinimapIcon(picks[2].position.x, picks[2].position.z, 'ammo_sg');
         }
     }
-    if (data.colliders)       colliders.push(...data.colliders);
-    if (data.portas)          portas.push(...data.portas);
-    if (data.elevadores)      elevadores.push(...data.elevadores);
-    if (data.tetos)           tetos.push(...data.tetos);
-    if (data.bossDoor)        bossDoorRef  = data.bossDoor;
-    if (data.layout?.keyDoor)     keyDoorRef2  = data.layout.keyDoor;
-    if (data.layout?.lavaTexture) lavaTexture  = data.layout.lavaTexture;
-    if (data.layout?.lavaGeysers) lavaGeysers  = data.layout.lavaGeysers;
-    if (data.layout?.lavaZone)    lavaZone     = data.layout.lavaZone;
-    if (data.bossSpawn)       bossSpawnPos = data.bossSpawn;
+    if (data.colliders) colliders.push(...data.colliders);
+    if (data.portas) portas.push(...data.portas);
+    if (data.elevadores) elevadores.push(...data.elevadores);
+    if (data.tetos) tetos.push(...data.tetos);
+    if (data.bossDoor) bossDoorRef = data.bossDoor;
+    if (data.layout?.keyDoor) keyDoorRef2 = data.layout.keyDoor;
+    if (data.layout?.lavaTexture) lavaTexture = data.layout.lavaTexture;
+    if (data.layout?.lavaGeysers) lavaGeysers = data.layout.lavaGeysers;
+    if (data.layout?.lavaZone) lavaZone = data.layout.lavaZone;
+    if (data.layout?.lavaHealthPickups) lavaHealthPickups = data.layout.lavaHealthPickups;
+    if (data.bossSpawn) bossSpawnPos = data.bossSpawn;
 
     if (data.bossSpawn) {
         const sp = data.bossSpawn;
-        boss         = new Boss(sp.x, sp.y, sp.z, cena);
-        boss.floorY  = sp.y;
+        boss = new Boss(sp.x, sp.y, sp.z, cena);
+        boss.floorY = sp.y;
         boss.container.visible = false; // permanece invisível até o jogador entrar na arena
         // Se o modelo GLTF já terminou de carregar, aplica imediatamente
         if (bossModelGLTF) boss.setModel(bossModelGLTF);
     }
     if (data.torchLights) torchLights.push(...data.torchLights);
-    if (data.layout)      layout = data.layout;
+    if (data.layout) layout = data.layout;
 
     // Trigger de regresso da sala secreta — guardado para deteção no loop
     if (layout?.returnTrigger) returnTriggerRef = layout.returnTrigger;
     // Hitbox da tocha da spawn room → teleporte backrooms
-    if (layout?.torchTrigger)  torchTriggerRef  = layout.torchTrigger;
-    if (layout?.pendulums)      pendulums.push(...layout.pendulums);
+    if (layout?.torchTrigger) torchTriggerRef = layout.torchTrigger;
+    if (layout?.pendulums) pendulums.push(...layout.pendulums);
     if (layout?.spikeTrapZones) spikeTrapZones.push(...layout.spikeTrapZones);
 
     // Ícones fixos de armadilhas no minimap (não desaparecem — as armadilhas são permanentes)
@@ -581,11 +584,11 @@ carregarMapa('hub');
 function atualizarPortalColliderFromPortal() {
     if (!portalInstance) return;
     portalInstance.updateMatrixWorld(true);
-    const box    = new THREE.Box3().setFromObject(portalInstance);
-    const size   = box.getSize(new THREE.Vector3());
+    const box = new THREE.Box3().setFromObject(portalInstance);
+    const size = box.getSize(new THREE.Vector3());
     const center = box.getCenter(new THREE.Vector3());
     // Profundidade reduzida (35% do Z real) para evitar bloqueio do jogador ao passar pelo portal
-    const depth  = Math.max(0.4, Math.min(1.0, size.z * 0.35));
+    const depth = Math.max(0.4, Math.min(1.0, size.z * 0.35));
 
     if (portalCollider.geometry) portalCollider.geometry.dispose();
     portalCollider.geometry = new THREE.BoxGeometry(size.x, size.y, depth);
@@ -596,8 +599,8 @@ function atualizarPortalColliderFromPortal() {
 
 // Sync spawn/portal positions with actual world layout
 if (layout) {
-    if (layout.room1)  sala1Spawn.set(layout.room1.x,   3, layout.room1.z);
-    if (layout.room2)  portalPosSala1.set(layout.room2.x, 0, layout.room2.z + layout.room2.d / 2 - 2.5);
+    if (layout.room1) sala1Spawn.set(layout.room1.x, 3, layout.room1.z);
+    if (layout.room2) portalPosSala1.set(layout.room2.x, 0, layout.room2.z + layout.room2.d / 2 - 2.5);
     if (layout.level2) level2Spawn.set(layout.level2.x, 3, layout.level2.z);
 }
 
@@ -609,10 +612,10 @@ gltfLoader.load('./ObjetosExportados/portal.glb', (gltf) => {
     });
 
     portalInstance.updateMatrixWorld(true);
-    const box      = new THREE.Box3().setFromObject(portalInstance);
-    const size     = box.getSize(new THREE.Vector3());
-    const targetH  = (layout?.roomHeight ?? 7) * 0.9;
-    const s        = (size.y > 0.0001) ? (targetH / size.y) : 1.0;
+    const box = new THREE.Box3().setFromObject(portalInstance);
+    const size = box.getSize(new THREE.Vector3());
+    const targetH = (layout?.roomHeight ?? 7) * 0.9;
+    const s = (size.y > 0.0001) ? (targetH / size.y) : 1.0;
     portalInstance.scale.setScalar(THREE.MathUtils.clamp(s, 0.05, 6.0));
 
     portalInstance.position.copy(portalPosSala1);
@@ -624,31 +627,31 @@ gltfLoader.load('./ObjetosExportados/portal.glb', (gltf) => {
     portalCollider.userData.active = false;
 
     portalInstance.userData = { isPortal: true, interactDistance: 3.0 };
-    portalInstance.visible  = false;
+    portalInstance.visible = false;
     cena.add(portalInstance);
 
     // Create HUB portals
     if (layout && layout.hub) {
-        const hx      = layout.hub.x;
+        const hx = layout.hub.x;
         const portalZ = 40;
 
         const p1 = portalInstance.clone();
         p1.position.set(hx - 23, portalInstance.position.y, portalZ);
-        p1.visible  = true;
+        p1.visible = true;
         p1.userData = { isHubPortal: true, mode: 'levelSelect' };
         cena.add(p1);
         hubPortals.push(p1);
 
         const p2 = portalInstance.clone();
         p2.position.set(hx, portalInstance.position.y, portalZ);
-        p2.visible  = true;
+        p2.visible = true;
         p2.userData = { isHubPortal: true, mode: 'story' };
         cena.add(p2);
         hubPortals.push(p2);
 
         const p3 = portalInstance.clone();
         p3.position.set(hx + 23, portalInstance.position.y, portalZ);
-        p3.visible  = true;
+        p3.visible = true;
         p3.userData = { isHubPortal: true, mode: 'deathmatch' };
         cena.add(p3);
         hubPortals.push(p3);
@@ -661,32 +664,32 @@ gltfLoader.load('./ObjetosExportados/portal.glb', (gltf) => {
 
 // Esfera de colisão do jogador usada em colideComMundo().
 // Raio pequeno (0.3 u) para que o jogador passe em corredores estreitos.
-const jogadorRaio  = 0.3;
-const eixoY        = new THREE.Vector3(0, 1, 0); // vetor constante reutilizado para cross products
+const jogadorRaio = 0.3;
+const eixoY = new THREE.Vector3(0, 1, 0); // vetor constante reutilizado para cross products
 const jogadorSphere = new THREE.Sphere(new THREE.Vector3(), jogadorRaio);
 
 // ── Objectos Three.js pré-alocados para evitar alocações por frame ──────────
 // Reutilizados com .set() / .copy() / .crossVectors() dentro do loop de animação
 // e em funções chamadas a cada frame (colideComMundo, sector check do boss, etc.).
 // Nunca guardar referências externas a estes objectos — são partilhados e sobrescritos.
-const _tmpVec3A  = new THREE.Vector3();
-const _tmpVec3B  = new THREE.Vector3();
-const _tmpVec3C  = new THREE.Vector3();
-const _tmpVec3D  = new THREE.Vector3();
-const _tmpEuler  = new THREE.Euler();
+const _tmpVec3A = new THREE.Vector3();
+const _tmpVec3B = new THREE.Vector3();
+const _tmpVec3C = new THREE.Vector3();
+const _tmpVec3D = new THREE.Vector3();
+const _tmpEuler = new THREE.Euler();
 
 // Raycaster descendente para deteção de chão.
 // Aponta para baixo (0,-1,0) e ignora objetos com skipGroundRay=true (portais, tetos)
 // para que o jogador não "aterrasse" no tecto ao passar por baixo de uma plataforma.
-const _rayDown  = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0), 0, 100);
-const _vecDown  = new THREE.Vector3(0, -1, 0);
+const _rayDown = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0), 0, 100);
+const _vecDown = new THREE.Vector3(0, -1, 0);
 
 // --- ENEMIES ---
 const inimigos = [
-    new Enemy(0,  0, 45,  cena, 1, 4.0),
-    new Enemy(4,  0, 45,  cena, 2, 7.0),
+    new Enemy(0, 0, 45, cena, 1, 4.0),
+    new Enemy(4, 0, 45, cena, 2, 7.0),
     new Enemy(-4, 0, 129, cena, 1, 4.5),
-    new Enemy(4,  0, 133, cena, 3, 0),
+    new Enemy(4, 0, 133, cena, 3, 0),
     // Nível 2 — arena 48×48 centrada em (140,0,0)
     // 4 atiradores estáticos (aiType=3, speed=0) nos cantos das plataformas
     // ±19 do centro → posição intermédia nas plataformas 12×12 (que estão em ±18)
@@ -694,23 +697,22 @@ const inimigos = [
     new Enemy(level2Spawn.x + 19, 3.0, level2Spawn.z - 19, cena, 3, 0), // canto nordeste
     new Enemy(level2Spawn.x - 19, 3.0, level2Spawn.z + 19, cena, 3, 0), // canto sudoeste
     new Enemy(level2Spawn.x + 19, 3.0, level2Spawn.z + 19, cena, 3, 0), // canto sudeste
-    new StoneSentinel(level2Spawn.x,      0, level2Spawn.z + 12, cena, 1, 3.8), // arena sul
+    new StoneSentinel(level2Spawn.x, 0, level2Spawn.z + 12, cena, 1, 3.8), // arena sul
     new StoneSentinel(level2Spawn.x - 10, 0, level2Spawn.z - 12, cena, 1, 3.8), // arena norte
-    // Guarda da cela de prisão na salinha (canto nordeste, srX+14, srN+4.5 = z≈-68.5)
-    new StoneSentinel(154, 0, -68, cena, 1, 3.2), // guarda da prisão — nível 2
+    new StoneSentinel(154, 0, -104, cena, 1, 3.2), // guarda da prisão — cela nordeste da salinha
     // Nível 3 — deathmatch
     new Enemy(-15, 0, -15, cena, 3, 5.0),
-    new Enemy( 15, 0, -15, cena, 2, 6.0),
-    new Enemy(  0, 0,  15, cena, 1, 5.5),
-    new Enemy(-10, 0,  10, cena, 3, 7.0),
-    new Enemy( 10, 0,  10, cena, 1, 5.2),
+    new Enemy(15, 0, -15, cena, 2, 6.0),
+    new Enemy(0, 0, 15, cena, 1, 5.5),
+    new Enemy(-10, 0, 10, cena, 3, 7.0),
+    new Enemy(10, 0, 10, cena, 1, 5.2),
 ];
 
 for (let i = 0; i < inimigos.length; i++) {
     const ini = inimigos[i];
-    if (i < 4)        ini.container.userData.level = 1;
-    else if (i < 11)  ini.container.userData.level = 2; // 4 snipers + 2 StoneSentinels + 1 guarda prisão (índices 4-10)
-    else              ini.container.userData.level = 3;
+    if (i < 4) ini.container.userData.level = 1;
+    else if (i < 11) ini.container.userData.level = 2; // 4 snipers + 2 StoneSentinels + 1 guarda prisão (índices 4-10)
+    else ini.container.userData.level = 3;
 }
 
 for (const ini of inimigos) {
@@ -785,12 +787,12 @@ gltfLoader.load('./ObjetosExportados/low_poly_skeleton_in_cage.glb', (gltf) => {
     });
 
     const scale = 1.0;
-    const yPos  = 5;
+    const yPos = 5;
 
-    const cage1 = cageL.clone(); cage1.position.set(-15, yPos, -15); cage1.scale.setScalar(scale); cage1.rotation.y =  Math.PI / 4;       cena.add(cage1);
-    const cage2 = cageL.clone(); cage2.position.set( 15, yPos, -15); cage2.scale.setScalar(scale); cage2.rotation.y = -Math.PI / 4;       cena.add(cage2);
-    const cage3 = cageL.clone(); cage3.position.set(-15, yPos,  15); cage3.scale.setScalar(scale); cage3.rotation.y =  Math.PI * 0.75;    cena.add(cage3);
-    const cage4 = cageL.clone(); cage4.position.set( 15, yPos,  15); cage4.scale.setScalar(scale); cage4.rotation.y = -Math.PI * 0.75;    cena.add(cage4);
+    const cage1 = cageL.clone(); cage1.position.set(-15, yPos, -15); cage1.scale.setScalar(scale); cage1.rotation.y = Math.PI / 4; cena.add(cage1);
+    const cage2 = cageL.clone(); cage2.position.set(15, yPos, -15); cage2.scale.setScalar(scale); cage2.rotation.y = -Math.PI / 4; cena.add(cage2);
+    const cage3 = cageL.clone(); cage3.position.set(-15, yPos, 15); cage3.scale.setScalar(scale); cage3.rotation.y = Math.PI * 0.75; cena.add(cage3);
+    const cage4 = cageL.clone(); cage4.position.set(15, yPos, 15); cage4.scale.setScalar(scale); cage4.rotation.y = -Math.PI * 0.75; cena.add(cage4);
 
     console.log('Modelos das Gaiolas carregados e pendurados na Sala 1!');
 }, undefined, (error) => {
@@ -808,11 +810,11 @@ document.body.appendChild(dmgFlash);
 // -------------------------------------------------------------------
 // GAME STATE
 // -------------------------------------------------------------------
-let kills            = 0;
-let gameOverAtivo    = false;
+let kills = 0;
+let gameOverAtivo = false;
 let levelCompleteAtivo = false;
-let levelSelectAtivo   = false;
-let levelStartTime     = 0;
+let levelSelectAtivo = false;
+let levelStartTime = 0;
 
 // -------------------------------------------------------------------
 // UTILITY FUNCTIONS
@@ -828,7 +830,7 @@ function colocarNoChaoPorBBox(obj, chaoY = 0) {
     if (!obj) return;
     obj.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(obj);
-    const dy  = chaoY - box.min.y;
+    const dy = chaoY - box.min.y;
     if (Number.isFinite(dy)) obj.position.y += dy;
 }
 
@@ -865,9 +867,9 @@ function getPortalPerto() {
     if (!portalInstance || !portalUnlocked) return null;
     if (!portalInstance.visible) return null;
     if (salaAtual !== 1 && salaAtual !== 2) return null;
-    const box      = new THREE.Box3().setFromObject(portalCollider);
+    const box = new THREE.Box3().setFromObject(portalCollider);
     const distancia = distanciaHorizontalAABB(camara.position, box);
-    const alcance   = portalInstance.userData?.interactDistance ?? 3.0;
+    const alcance = portalInstance.userData?.interactDistance ?? 3.0;
     return (distancia < alcance) ? portalInstance : null;
 }
 
@@ -951,12 +953,12 @@ function onBossDefeated() {
 }
 
 /**
- * Escolhe aleatoriamente um inimigo melee do nível 2 como portador da chave.
+ * Define um inimigo melee do nível 2 como portador da chave (sempre o primeiro StoneSentinel).
  * Reseta o estado da chave (drop, mesh, minimap, porta).
  */
 function pickKeyCarrier() {
     keyCarrierEnemy = null;
-    keyCollected    = false;
+    keyCollected = false;
     if (keyMesh) { cena.remove(keyMesh); keyMesh = null; }
     removeMinimapIcon(keyMarker); keyMarker = null;
     if (keyDoorRef2) { keyDoorRef2.userData.isOpen = false; keyDoorRef2.userData.locked = true; }
@@ -966,7 +968,8 @@ function pickKeyCarrier() {
         e?.container?.userData?.level === 2 && e.aiType === 1
     );
     if (candidates.length > 0) {
-        keyCarrierEnemy = candidates[Math.floor(Math.random() * candidates.length)];
+        // Sempre escolher o primeiro candidato (robô fixo da primeira sala)
+        keyCarrierEnemy = candidates[0];
         console.log('[SASUTAD] Portador da chave:', keyCarrierEnemy.constructor.name,
             '@', keyCarrierEnemy.container.position.toArray().map(v => v.toFixed(1)));
     }
@@ -986,6 +989,12 @@ function avancarSala() {
         portalCollider.userData.active = false;
         portalUnlocked = false;
 
+        // Dar ambas as armas ao entrar no nível 2 (transição normal)
+        municaoRPG = Math.max(municaoRPG, 15); // garantir munição mínima de RPG
+        // Esconder pickup do RPG para desbloquear arma 2
+        if (weaponPickupModel) weaponPickupModel.visible = false;
+        removeMinimapIcon(markerWeapon); markerWeapon = null;
+
         for (const ini of inimigos) {
             if (ini?.container?.userData?.level === 2) ini.reset();
         }
@@ -996,7 +1005,7 @@ function avancarSala() {
         const spawn = layout?.spawn ? layout.spawn.clone() : new THREE.Vector3(0, 3, -25);
         camara.position.copy(spawn);
         camara.rotation.set(0, Math.PI, 0);
-        mouseLook.yaw   = Math.PI;
+        mouseLook.yaw = Math.PI;
         mouseLook.pitch = 0;
         velocidadeJogador.set(0, 0, 0);
         velocidadeVertical = 0;
@@ -1014,10 +1023,10 @@ function avancarSala() {
     }
 
     atualizarHUD();
-    document.getElementById('quake-hud').style.display        = 'flex';
+    document.getElementById('quake-hud').style.display = 'flex';
     setMinimapVisible(true);
-    document.getElementById('crosshair').style.display         = 'block';
-    document.getElementById('fps-counter').style.display       = 'block';
+    document.getElementById('crosshair').style.display = 'block';
+    document.getElementById('fps-counter').style.display = 'block';
     jogoIniciado = true;
     renderer.domElement.requestPointerLock();
 }
@@ -1026,10 +1035,10 @@ window.startLevel = function (level) {
     levelSelectAtivo = false;
     document.getElementById('level-select-overlay').style.display = 'none';
 
-    playerHP       = 100;
-    kills          = 0;
+    playerHP = 100;
+    kills = 0;
     municaoShotgun = 30;
-    municaoRPG     = 0;
+    municaoRPG = 0;
     trocarArma(1);
 
     if (level === 1 || level === 2) {
@@ -1052,10 +1061,21 @@ window.startLevel = function (level) {
                 if (ini?.container?.userData?.level === 2) ini.reset();
                 else { ini.container.visible = false; ini.state = 'DEAD'; }
             }
+            // Dar ambas as armas ao entrar no nível 2 via seleção de níveis
+            municaoShotgun = 30;
+            municaoRPG = 15;
+            // Esconder o pickup do RPG (simula que já foi apanhado) para desbloquear arma 2
+            if (weaponPickupModel) weaponPickupModel.visible = false;
+            removeMinimapIcon(markerWeapon); markerWeapon = null;
+            // Equipar shotgun por padrão; jogador pode trocar para RPG com scroll
+            trocarArma(1);
             pickKeyCarrier();
         }
 
-        if (weaponPickupModel) weaponPickupModel.visible = true;
+        // Nível 2 via seleção: pickup já escondido acima; nível 1: tornar visível normalmente
+        if (salaAtual !== 2) {
+            if (weaponPickupModel) weaponPickupModel.visible = true;
+        }
 
     } else if (level === 3) {
         carregarMapa('placeholder');
@@ -1077,15 +1097,15 @@ window.startLevel = function (level) {
     }
 
     camara.rotation.set(0, Math.PI, 0);
-    mouseLook.yaw   = Math.PI;
+    mouseLook.yaw = Math.PI;
     mouseLook.pitch = 0;
     velocidadeJogador.set(0, 0, 0);
     levelStartTime = relogio.elapsedTime;
-    jogoIniciado   = true;
+    jogoIniciado = true;
     atualizarHUD();
-    document.getElementById('quake-hud').style.display        = 'flex';
+    document.getElementById('quake-hud').style.display = 'flex';
     setMinimapVisible(true);
-    document.getElementById('crosshair').style.display         = 'block';
+    document.getElementById('crosshair').style.display = 'block';
     renderer.domElement.requestPointerLock();
 };
 
@@ -1101,24 +1121,24 @@ function resetRunAndResume() {
     if (goOverlay) goOverlay.style.display = 'none';
     if (lcOverlay) lcOverlay.style.display = 'none';
 
-    gameOverAtivo      = false;
+    gameOverAtivo = false;
     levelCompleteAtivo = false;
-    playerHP           = 100;
-    kills              = 0;
-    levelStartTime     = relogio.elapsedTime;
+    playerHP = 100;
+    kills = 0;
+    levelStartTime = relogio.elapsedTime;
 
-    salaAtual      = 0;
+    salaAtual = 0;
     portalUnlocked = false;
 
     carregarMapa('hub');
     const spawn = layout?.hub ? new THREE.Vector3(layout.hub.x, layout.hub.y || 3, layout.hub.z) : new THREE.Vector3(-150, 3, 0);
     camara.position.copy(spawn);
     camara.rotation.set(0, Math.PI, 0);
-    mouseLook.yaw   = Math.PI;
+    mouseLook.yaw = Math.PI;
     mouseLook.pitch = 0;
 
     municaoShotgun = 30;
-    municaoRPG     = 0;
+    municaoRPG = 0;
     trocarArma(1);
 
     if (modeloArmaCamera) { camara.remove(modeloArmaCamera); modeloArmaCamera = null; }
@@ -1136,18 +1156,18 @@ function resetRunAndResume() {
 
     portas.forEach(porta => {
         porta.userData.isOpen = false;
-        porta.position.y      = porta.userData.closedY;
+        porta.position.y = porta.userData.closedY;
     });
 
     for (const p of extraAmmoPickups) {
         if (!p) continue;
-        p.userData.active       = true;
+        p.userData.active = true;
         p.userData.respawnTimer = 0;
-        p.visible               = true;
+        p.visible = true;
     }
 
     atualizarHUD();
-    document.getElementById('quake-hud').style.display        = 'flex';
+    document.getElementById('quake-hud').style.display = 'flex';
     setMinimapVisible(true);
     jogoIniciado = true;
     renderer.domElement.requestPointerLock();
@@ -1156,9 +1176,9 @@ function resetRunAndResume() {
 // -------------------------------------------------------------------
 // DROPS (Medkit)
 // -------------------------------------------------------------------
-let modeloMedkit  = null;
+let modeloMedkit = null;
 const medkitsNoChao = [];
-const MEDKIT_HEAL   = 25;
+const MEDKIT_HEAL = 25;
 
 /**
  * Coloca um objeto no chão em (x, z) usando raycasting.
@@ -1170,16 +1190,16 @@ const MEDKIT_HEAL   = 25;
  * @param {number} z
  */
 function snapObjectToFloor(obj, x, z) {
-    const ray  = new THREE.Raycaster(new THREE.Vector3(x, 60, z), new THREE.Vector3(0, -1, 0), 0, 200);
+    const ray = new THREE.Raycaster(new THREE.Vector3(x, 60, z), new THREE.Vector3(0, -1, 0), 0, 200);
     // Excluir portais e outros objetos com skipGroundRay para não aterrar em colisores fantasma
     const hits = ray.intersectObjects([...colliders.filter(o => o?.userData?.skipGroundRay !== true), ...groundColliders], true);
-    const y    = hits.length > 0 ? hits[0].point.y : 0;
+    const y = hits.length > 0 ? hits[0].point.y : 0;
 
     obj.position.set(x, y, z);
     obj.updateMatrixWorld(true);
-    const box         = new THREE.Box3().setFromObject(obj);
+    const box = new THREE.Box3().setFromObject(obj);
     const extraOffset = 0.12; // margem para evitar z-fighting com a superfície do chão
-    obj.position.y   += (y - box.min.y) + extraOffset;
+    obj.position.y += (y - box.min.y) + extraOffset;
 }
 
 function criarInstanciaMedkit() {
@@ -1187,7 +1207,7 @@ function criarInstanciaMedkit() {
         const mk = modeloMedkit.clone(true);
         mk.traverse((child) => {
             if (child.isMesh) {
-                child.castShadow    = true;
+                child.castShadow = true;
                 child.receiveShadow = true;
                 child.frustumCulled = false;
                 if (child.material) {
@@ -1200,10 +1220,10 @@ function criarInstanciaMedkit() {
             }
         });
         mk.updateMatrixWorld(true);
-        const box     = new THREE.Box3().setFromObject(mk);
-        const size    = box.getSize(new THREE.Vector3());
+        const box = new THREE.Box3().setFromObject(mk);
+        const size = box.getSize(new THREE.Vector3());
         const targetH = 0.6;
-        const s       = (size.y > 0.0001) ? (targetH / size.y) : 1.0;
+        const s = (size.y > 0.0001) ? (targetH / size.y) : 1.0;
         mk.scale.setScalar(s);
         mk.updateMatrixWorld(true);
         const box2 = new THREE.Box3().setFromObject(mk);
@@ -1212,9 +1232,9 @@ function criarInstanciaMedkit() {
     }
     // Fallback
     const geom = new THREE.BoxGeometry(0.5, 0.25, 0.35);
-    const mat  = new THREE.MeshStandardMaterial({ color: 0xffffff });
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff });
     const mesh = new THREE.Mesh(geom, mat);
-    mesh.castShadow    = true;
+    mesh.castShadow = true;
     mesh.receiveShadow = true;
     return mesh;
 }
@@ -1246,25 +1266,25 @@ function onEnemyKilled(enemy, weaponKilled) {
     }
 
     if (weaponKilled) {
-        let base  = null;
+        let base = null;
         let pType = null;
         if (weaponKilled === 1 && ammoShotgunModel) { base = ammoShotgunModel; pType = 'shotgun'; }
-        else if (weaponKilled === 2 && ammoRPGModel) { base = ammoRPGModel;   pType = 'rpg'; }
+        else if (weaponKilled === 2 && ammoRPGModel) { base = ammoRPGModel; pType = 'rpg'; }
 
         if (base) {
             const clone = base.clone(true);
-            const x     = enemy.container.position.x + 1.2;
-            const z     = enemy.container.position.z + 1.2;
+            const x = enemy.container.position.x + 1.2;
+            const z = enemy.container.position.z + 1.2;
             clone.position.set(x, base.position.y, z);
             colocarNoChaoPorBBox(clone);
-            clone.visible  = true;
+            clone.visible = true;
             clone.userData = {
-                active:        true,
-                pickupType:    pType,
-                respawnTimer:  0,
+                active: true,
+                pickupType: pType,
+                respawnTimer: 0,
                 isExtraPickup: true,
-                level:         enemy.container.userData.level || 1,
-                isDrop:        true,
+                level: enemy.container.userData.level || 1,
+                isDrop: true,
             };
             cena.add(clone);
             objetosAnimados.push(clone);
@@ -1293,7 +1313,7 @@ function onEnemyKilled(enemy, weaponKilled) {
 }
 
 function atualizarHUD() {
-    const hudHp   = document.getElementById('hud-hp');
+    const hudHp = document.getElementById('hud-hp');
     const hudAmmo = document.getElementById('hud-ammo');
     const hudKill = document.getElementById('hud-kills');
     if (hudHp) {
@@ -1301,9 +1321,9 @@ function atualizarHUD() {
         hudHp.classList.toggle('low', playerHP <= 30);
     }
     if (hudAmmo) {
-        if (armaAtual === 1)      hudAmmo.textContent = municaoShotgun;
+        if (armaAtual === 1) hudAmmo.textContent = municaoShotgun;
         else if (armaAtual === 2) hudAmmo.textContent = municaoRPG;
-        else                      hudAmmo.textContent = '0';
+        else hudAmmo.textContent = '0';
     }
     if (hudKill) hudKill.textContent = kills;
 }
@@ -1311,25 +1331,25 @@ function atualizarHUD() {
 // -------------------------------------------------------------------
 // WEAPON / AMMO STATE
 // -------------------------------------------------------------------
-let temArma        = false;
+let temArma = false;
 let municaoShotgun = 30;
-let municaoRPG     = 0;
+let municaoRPG = 0;
 const AMMO_RESPAWN_TIME = 10.0;
-const extraAmmoPickups  = [];
+const extraAmmoPickups = [];
 let extraPickupsCriados = false;
 
 let modeloArmaCamera = null;
 
-let weaponPickupModel  = null;
-let ammoRPGModel       = null;
-let ammoShotgunModel   = null;
-let shellsModel        = null;
+let weaponPickupModel = null;
+let ammoRPGModel = null;
+let ammoShotgunModel = null;
+let shellsModel = null;
 
 function atualizarReferenciasPickups() {
     weaponPickupModel = objetosAnimados.length > 0 ? objetosAnimados[0] : null;
-    ammoRPGModel      = objetosAnimados.length > 1 ? objetosAnimados[1] : null;
-    ammoShotgunModel  = objetosAnimados.length > 2 ? objetosAnimados[2] : null;
-    if (ammoRPGModel)     ammoRPGModel.userData     = { active: true };
+    ammoRPGModel = objetosAnimados.length > 1 ? objetosAnimados[1] : null;
+    ammoShotgunModel = objetosAnimados.length > 2 ? objetosAnimados[2] : null;
+    if (ammoRPGModel) ammoRPGModel.userData = { active: true };
     if (ammoShotgunModel) {
         ammoShotgunModel.userData = { active: true };
         if (shellsModel) {
@@ -1342,8 +1362,8 @@ function atualizarReferenciasPickups() {
 
 criarExtraAmmoPickupsSala2();
 
-let ammoRPGRespawnTimer      = 0;
-let ammoShotgunRespawnTimer  = 0;
+let ammoRPGRespawnTimer = 0;
+let ammoShotgunRespawnTimer = 0;
 
 function criarExtraAmmoPickupsSala2() {
     if (extraPickupsCriados) return;
@@ -1352,17 +1372,17 @@ function criarExtraAmmoPickupsSala2() {
     const spawns = [
         { type: 'shotgun', x: level2Spawn.x - 18, z: level2Spawn.z + 18 },
         { type: 'shotgun', x: level2Spawn.x + 18, z: level2Spawn.z + 18 },
-        { type: 'shotgun', x: level2Spawn.x,      z: level2Spawn.z - 20 },
-        { type: 'rpg',     x: level2Spawn.x - 22, z: level2Spawn.z - 6  },
-        { type: 'rpg',     x: level2Spawn.x + 22, z: level2Spawn.z - 6  },
+        { type: 'shotgun', x: level2Spawn.x, z: level2Spawn.z - 20 },
+        { type: 'rpg', x: level2Spawn.x - 22, z: level2Spawn.z - 6 },
+        { type: 'rpg', x: level2Spawn.x + 22, z: level2Spawn.z - 6 },
     ];
 
     for (const s of spawns) {
-        const base  = (s.type === 'shotgun') ? ammoShotgunModel : ammoRPGModel;
+        const base = (s.type === 'shotgun') ? ammoShotgunModel : ammoRPGModel;
         const clone = base.clone(true);
         clone.position.set(s.x, base.position.y, s.z);
         colocarNoChaoPorBBox(clone);
-        clone.visible  = true;
+        clone.visible = true;
         clone.userData = { active: true, pickupType: s.type, respawnTimer: 0, isExtraPickup: true, level: 2 };
         cena.add(clone);
         objetosAnimados.push(clone);
@@ -1385,10 +1405,10 @@ function criarArmaPrimeiraPessoa(sourceModel) {
         const originalMat = Array.isArray(child.material) ? child.material[0] : child.material;
         if (originalMat && originalMat.clone) child.material = originalMat.clone();
         else child.material = new THREE.MeshBasicMaterial({ color: 0xffffff });
-        child.material.depthTest  = true;
+        child.material.depthTest = true;
         child.material.depthWrite = true;
         child.frustumCulled = false;
-        child.castShadow    = false;
+        child.castShadow = false;
         child.receiveShadow = false;
     });
 
@@ -1413,7 +1433,7 @@ function criarArmaPrimeiraPessoa(sourceModel) {
     camara.add(modeloArmaCamera);
 }
 
-let armaAtual    = 0;
+let armaAtual = 0;
 let modeloShotgun = null;
 
 gltfLoader.load('./ObjetosExportados/shotgun.glb', (gltf) => {
@@ -1425,7 +1445,7 @@ gltfLoader.load('./ObjetosExportados/shotgun.glb', (gltf) => {
 });
 
 gltfLoader.load('./ObjetosExportados/shotgunshells.glb', (gltf) => {
-    const shells     = gltf.scene;
+    const shells = gltf.scene;
     shells.scale.set(1, 1, 1);
     shells.position.y = 0.1;
     shellsModel = shells;
@@ -1454,15 +1474,15 @@ gltfLoader.load('./ObjetosExportados/medical_container.glb', (gltf) => {
 function trocarArma(id) {
     if (id === 1 && modeloShotgun) {
         armaAtual = 1;
-        temArma   = true;
+        temArma = true;
         criarArmaPrimeiraPessoa(modeloShotgun);
     } else if (id === 2 && weaponPickupModel && !weaponPickupModel.visible) {
         armaAtual = 2;
-        temArma   = true;
+        temArma = true;
         criarArmaPrimeiraPessoa(weaponPickupModel);
     } else if (id === 3) {
         armaAtual = 0;
-        temArma   = false;
+        temArma = false;
         if (modeloArmaCamera) { camara.remove(modeloArmaCamera); modeloArmaCamera = null; }
     }
     atualizarHUD();
@@ -1481,7 +1501,7 @@ const combat = new Combat({
     colliders,
     colliderBoxes,
     getInimigos: () => salaAtual === 3 && deathmatchManager ? deathmatchManager.enemies : inimigos,
-    getBoss:     () => boss,
+    getBoss: () => boss,
     onEnemyKilled,
     onBossDefeated,
     levarDano,
@@ -1489,9 +1509,9 @@ const combat = new Combat({
 
 // Estado de recuo da arma — lerped no loop para criar animação suave de kick-back
 let weaponRecoilCurrent = 0;
-let weaponRecoilTarget  = 0;
-let weaponBaseZ         = -0.8; // posição Z "em repouso" da arma em espaço de câmara
-let canShoot            = true; // falso durante o cooldown de disparo (evita auto-fire)
+let weaponRecoilTarget = 0;
+let weaponBaseZ = -0.8; // posição Z "em repouso" da arma em espaço de câmara
+let canShoot = true; // falso durante o cooldown de disparo (evita auto-fire)
 
 // Weapon scroll — troca entre shotgun (1) e RPG (2) com a roda do rato
 // Só troca se o RPG já foi apanhado (weaponPickupModel não visível = apanhado)
@@ -1499,7 +1519,7 @@ document.addEventListener('wheel', (e) => {
     if (!jogoIniciado || !isLocked || !temArma) return;
     const temRPG = weaponPickupModel && !weaponPickupModel.visible;
     if (temRPG && e.deltaY !== 0) {
-        if (armaAtual === 1)      trocarArma(2);
+        if (armaAtual === 1) trocarArma(2);
         else if (armaAtual === 2) trocarArma(1);
     }
 });
@@ -1510,7 +1530,7 @@ document.addEventListener('mousedown', (e) => {
 
     let temBalasParaAtirar = false;
     if (armaAtual === 1 && municaoShotgun > 0) { municaoShotgun--; temBalasParaAtirar = true; }
-    else if (armaAtual === 2 && municaoRPG > 0) { municaoRPG--;    temBalasParaAtirar = true; }
+    else if (armaAtual === 2 && municaoRPG > 0) { municaoRPG--; temBalasParaAtirar = true; }
     if (!temBalasParaAtirar) return;
 
     atualizarHUD();
@@ -1558,7 +1578,7 @@ document.addEventListener('mousedown', (e) => {
         camara.getWorldDirection(direction);
 
         const { hitPoint, worldImpact, worldDir } = combat.dispararShotgun();
-        if (hitPoint)     combat.spawnShotgunShards(hitPoint, direction);
+        if (hitPoint) combat.spawnShotgunShards(hitPoint, direction);
         else if (worldImpact) combat.spawnShotgunShards(worldImpact, worldDir);
 
         setTimeout(() => { canShoot = true; }, 800);
@@ -1577,9 +1597,9 @@ document.addEventListener('mousedown', (e) => {
 atualizarHUD();
 
 function levarDano(dano) {
-    if (gameOverAtivo)    return;
-    if (godMode)          return;
-    if (modoViagemAtivo)  return;
+    if (gameOverAtivo) return;
+    if (godMode) return;
+    if (modoViagemAtivo) return;
     playerHP -= dano;
     atualizarHUD();
 
@@ -1588,29 +1608,29 @@ function levarDano(dano) {
 
     if (playerHP <= 0) {
         gameOverAtivo = true;
-        jogoIniciado  = false;
-        isLocked      = false;
+        jogoIniciado = false;
+        isLocked = false;
         document.exitPointerLock();
 
-        document.getElementById('quake-hud').style.display        = 'none';
+        document.getElementById('quake-hud').style.display = 'none';
         setMinimapVisible(false);
-        document.getElementById('crosshair').style.display         = 'none';
+        document.getElementById('crosshair').style.display = 'none';
 
         // Animação de morte: câmara inclina e cai durante 1.2 segundos
         // antes de mostrar o game-over — dá sensação de corpo a cair
-        const _deathStartY    = camara.position.y;
-        const _deathTargetY   = _deathStartY - 1.4;
-        const _deathDuration  = 1.2;
-        let   _deathElapsed   = 0;
-        let   _lastDeathTime  = performance.now();
+        const _deathStartY = camara.position.y;
+        const _deathTargetY = _deathStartY - 1.4;
+        const _deathDuration = 1.2;
+        let _deathElapsed = 0;
+        let _lastDeathTime = performance.now();
 
         function _animateDeath() {
-            const now   = performance.now();
+            const now = performance.now();
             _deathElapsed += (now - _lastDeathTime) / 1000;
             _lastDeathTime = now;
 
-            const t      = Math.min(_deathElapsed / _deathDuration, 1.0);
-            const eased  = t * t;   // ease-in: começa devagar, acelera na queda
+            const t = Math.min(_deathElapsed / _deathDuration, 1.0);
+            const eased = t * t;   // ease-in: começa devagar, acelera na queda
 
             camara.position.y = _deathStartY + (_deathTargetY - _deathStartY) * eased;
             camara.rotation.z = (Math.PI / 5) * t;  // inclina até ~36° para a direita
@@ -1672,7 +1692,7 @@ function colideComMundo(x, z) {
                 // Só bloqueia se o jogador está a aproximar-se (distNova < distVelha)
                 _tmpVec3A.set(camara.position.x, camara.position.y - 0.8, camara.position.z);
                 const distVelha = _tmpVec3A.distanceTo(inimigo.colliderSphere.center);
-                const distNova  = jogadorSphere.center.distanceTo(inimigo.colliderSphere.center);
+                const distNova = jogadorSphere.center.distanceTo(inimigo.colliderSphere.center);
                 if (distNova < distVelha) return true;
             }
         }
@@ -1688,9 +1708,9 @@ function colideComMundo(x, z) {
                     inimigo.container.position.z
                 );
                 if (jogadorSphere.intersectsSphere(inimigo.colliderSphere)) {
-                    const posVelha  = new THREE.Vector3(camara.position.x, camara.position.y - 0.8, camara.position.z);
+                    const posVelha = new THREE.Vector3(camara.position.x, camara.position.y - 0.8, camara.position.z);
                     const distVelha = posVelha.distanceTo(inimigo.colliderSphere.center);
-                    const distNova  = jogadorSphere.center.distanceTo(inimigo.colliderSphere.center);
+                    const distNova = jogadorSphere.center.distanceTo(inimigo.colliderSphere.center);
                     if (distNova < distVelha) return true;
                 }
             }
@@ -1700,11 +1720,11 @@ function colideComMundo(x, z) {
     return false;
 }
 
-let alturaChao      = 3;   // Y do chão detetado pelo raio descendente (atualizado cada frame)
-const gravidade     = 24;  // aceleração gravitacional em u/s² (≈ 2.5× a terrestre — sensação arcade)
-const impulsoSalto  = 9;   // velocidade vertical inicial do salto em u/s
+let alturaChao = 3;   // Y do chão detetado pelo raio descendente (atualizado cada frame)
+const gravidade = 24;  // aceleração gravitacional em u/s² (≈ 2.5× a terrestre — sensação arcade)
+const impulsoSalto = 9;   // velocidade vertical inicial do salto em u/s
 let velocidadeVertical = 0; // aceleração vertical acumulada (positivo = subir, negativo = cair)
-let estaNoChao      = true; // falso durante o ar; impede salto duplo
+let estaNoChao = true; // falso durante o ar; impede salto duplo
 
 // -------------------------------------------------------------------
 // 3. LIGHTS
@@ -1732,32 +1752,32 @@ let isGuiOpen = false;
 // -------------------------------------------------------------------
 // 4. PLAYER CONTROLS
 // -------------------------------------------------------------------
-let isLocked                = false;
+let isLocked = false;
 let ignorarProximoMouseMove = false;
-let jogoIniciado            = false;
+let jogoIniciado = false;
 
 const mouseLook = {
     sensitivity: 0.0015,
-    maxDelta:    320,
-    pitchLimit:  Math.PI / 2 - 0.05,
-    yaw:         0,
-    pitch:       0,
+    maxDelta: 320,
+    pitchLimit: Math.PI / 2 - 0.05,
+    yaw: 0,
+    pitch: 0,
 };
 
 camara.rotation.order = 'YXZ';
-camara.rotation.y     = Math.PI;
-mouseLook.yaw         = camara.rotation.y;
-mouseLook.pitch       = camara.rotation.x;
+camara.rotation.y = Math.PI;
+mouseLook.yaw = camara.rotation.y;
+mouseLook.pitch = camara.rotation.x;
 
 function getPortaPerto() {
     let candidata = null;
     let menorDist = Infinity;
     for (const porta of portas) {
         if (porta.userData.locked) continue;
-        const dx       = camara.position.x - porta.position.x;
-        const dz       = camara.position.z - porta.position.z;
+        const dx = camara.position.x - porta.position.x;
+        const dz = camara.position.z - porta.position.z;
         const distancia = Math.hypot(dx, dz);
-        const alcance  = porta.userData.interactDistance ?? 3;
+        const alcance = porta.userData.interactDistance ?? 3;
         if (distancia < alcance && distancia < menorDist) { candidata = porta; menorDist = distancia; }
     }
     return candidata;
@@ -1767,9 +1787,9 @@ function getElevadorPerto() {
     let candidato = null;
     let menorDist = Infinity;
     for (const elev of elevadores) {
-        const dx    = camara.position.x - elev.position.x;
-        const dz    = camara.position.z - elev.position.z;
-        const dist  = Math.hypot(dx, dz);
+        const dx = camara.position.x - elev.position.x;
+        const dz = camara.position.z - elev.position.z;
+        const dist = Math.hypot(dx, dz);
         const alcance = elev.userData.interactDistance ?? 3.5;
         if (dist < alcance && dist < menorDist) { candidato = elev; menorDist = dist; }
     }
@@ -1783,7 +1803,7 @@ function alternarPortaProxima() {
     if (porta.userData.doorType === 'story') {
         camara.position.copy(sala1Spawn);
         camara.rotation.set(0, Math.PI, 0);
-        mouseLook.yaw   = Math.PI;
+        mouseLook.yaw = Math.PI;
         mouseLook.pitch = 0;
         return;
     }
@@ -1818,27 +1838,27 @@ document.addEventListener('click', () => {
     }
 }, { once: true });
 
-const startBtn       = document.getElementById('start-btn');
-const menuContainer  = document.getElementById('menu-container');
-const pauseMenu      = document.getElementById('pause-menu');
+const startBtn = document.getElementById('start-btn');
+const menuContainer = document.getElementById('menu-container');
+const pauseMenu = document.getElementById('pause-menu');
 
 startBtn.addEventListener('click', () => {
     menuContainer.classList.add('hidden');
     controlsModal.style.display = 'none';
-    pauseMenu.style.display     = 'none';
+    pauseMenu.style.display = 'none';
 
     renderer.domElement.style.pointerEvents = 'auto';
 
-    jogoIniciado   = true;
+    jogoIniciado = true;
     levelStartTime = relogio.elapsedTime;
 
     municaoShotgun = 30;
-    municaoRPG     = 0;
+    municaoRPG = 0;
     trocarArma(1);
 
-    document.getElementById('quake-hud').style.display        = 'flex';
+    document.getElementById('quake-hud').style.display = 'flex';
     setMinimapVisible(true);
-    document.getElementById('fps-counter').style.display       = 'block';
+    document.getElementById('fps-counter').style.display = 'block';
     atualizarHUD();
 
     renderer.domElement.requestPointerLock();
@@ -1846,20 +1866,20 @@ startBtn.addEventListener('click', () => {
     if (musicaMenu.isPlaying) musicaMenu.stop();
 });
 
-const controlsBtn      = document.getElementById('controls-btn');
+const controlsBtn = document.getElementById('controls-btn');
 const pauseControlsBtn = document.getElementById('pause-controls-btn');
-const settingsBtn      = document.getElementById('settings-btn');
+const settingsBtn = document.getElementById('settings-btn');
 const pauseSettingsBtn = document.getElementById('pause-settings-btn');
-const controlsModal    = document.getElementById('controls-modal');
-const settingsModal    = document.getElementById('settings-modal');
-const backBtn          = document.getElementById('back-btn');
+const controlsModal = document.getElementById('controls-modal');
+const settingsModal = document.getElementById('settings-modal');
+const backBtn = document.getElementById('back-btn');
 const closeSettingsBtn = document.getElementById('close-settings-btn');
 
-controlsBtn.addEventListener('click',      () => controlsModal.style.display = 'flex');
+controlsBtn.addEventListener('click', () => controlsModal.style.display = 'flex');
 pauseControlsBtn.addEventListener('click', () => controlsModal.style.display = 'flex');
-backBtn.addEventListener('click',          () => controlsModal.style.display = 'none');
+backBtn.addEventListener('click', () => controlsModal.style.display = 'none');
 
-settingsBtn.addEventListener('click',      () => settingsModal.style.display = 'flex');
+settingsBtn.addEventListener('click', () => settingsModal.style.display = 'flex');
 pauseSettingsBtn.addEventListener('click', () => settingsModal.style.display = 'flex');
 closeSettingsBtn.addEventListener('click', () => {
     settingsModal.style.display = 'none';
@@ -1871,12 +1891,12 @@ closeSettingsBtn.addEventListener('click', () => {
 
 // Settings sliders
 const volMaster = document.getElementById('vol-master');
-const volMusic  = document.getElementById('vol-music');
-const volSfx    = document.getElementById('vol-sfx');
+const volMusic = document.getElementById('vol-music');
+const volSfx = document.getElementById('vol-sfx');
 const sensMouse = document.getElementById('sens-mouse');
 
 volMaster.addEventListener('input', (e) => listener.setMasterVolume(parseFloat(e.target.value)));
-volMusic.addEventListener('input',  (e) => musicaMenu.setVolume(parseFloat(e.target.value)));
+volMusic.addEventListener('input', (e) => musicaMenu.setVolume(parseFloat(e.target.value)));
 volSfx.addEventListener('input', (e) => {
     const scale = parseFloat(e.target.value);
     somTiroRPG.setVolume(0.7 * scale);
@@ -1905,7 +1925,7 @@ mouseLook.sensitivity = parseFloat(sensMouse.value);
 // Ao fechar (segundo 'I'), o pointer lock é retomado automaticamente.
 // Cada parâmetro em guiParams é uma variável de estado ou um botão de ação imediata.
 // -------------------------------------------------------------------
-let godMode      = false;
+let godMode = false;
 let hitboxHelpers = [];
 
 function rebuildHitboxHelpers(show) {
@@ -1913,8 +1933,8 @@ function rebuildHitboxHelpers(show) {
     hitboxHelpers = [];
     if (!show) return;
     const addSphere = (parent, radius, offsetY, color) => {
-        const geo  = new THREE.SphereGeometry(radius, 10, 10);
-        const mat  = new THREE.MeshBasicMaterial({ color, wireframe: true, opacity: 0.75, transparent: true });
+        const geo = new THREE.SphereGeometry(radius, 10, 10);
+        const mat = new THREE.MeshBasicMaterial({ color, wireframe: true, opacity: 0.75, transparent: true });
         const mesh = new THREE.Mesh(geo, mat);
         mesh.position.y = offsetY;
         parent.add(mesh);
@@ -1928,15 +1948,15 @@ function rebuildHitboxHelpers(show) {
 }
 
 const guiParams = {
-    'Luz Ambiente':   true,
+    'Luz Ambiente': true,
     'Luz Direcional': true,
     'Luzes de Ponto': true,
-    'Tochas':         true,
-    'FOV':            75,
-    'Neblina':        0.02,
-    'Hitboxes':       false,
-    'Modo Deus':      false,
-    'Noclip':         false,
+    'Tochas': true,
+    'FOV': 75,
+    'Neblina': 0.02,
+    'Hitboxes': false,
+    'Modo Deus': false,
+    'Noclip': false,
     'Matar Todos': () => {
         for (const ini of inimigos) {
             if (!ini || ini.state === 'DEAD') continue;
@@ -1954,14 +1974,14 @@ const guiParams = {
         if (!bossSpawnPos) return;
         const bossFloorY = bossSpawnPos.y - 1;
         camara.position.set(bossSpawnPos.x, bossFloorY + 3, bossSpawnPos.z - 6);
-        mouseLook.yaw   = 0;
+        mouseLook.yaw = 0;
         mouseLook.pitch = 0;
         velocidadeJogador.set(0, 0, 0);
         velocidadeVertical = 0;
         estaNoChao = false;
     },
     'Munição Máxima': () => { municaoShotgun = 999; municaoRPG = 99; atualizarHUD(); },
-    'HP Máximo':      () => { playerHP = 100; atualizarHUD(); },
+    'HP Máximo': () => { playerHP = 100; atualizarHUD(); },
 };
 
 const gui = new GUI({ title: 'SASUTAD Config' });
@@ -1998,7 +2018,7 @@ fAdmin.add(guiParams, 'Munição Máxima');
 fAdmin.add(guiParams, 'HP Máximo');
 
 function syncGuiLighting() {
-    guiParams['Luz Ambiente']   = luzAmbiente.visible;
+    guiParams['Luz Ambiente'] = luzAmbiente.visible;
     guiParams['Luz Direcional'] = luzDirecional.visible;
     guiParams['Luzes de Ponto'] = luzPonto1.visible;
     gui.controllersRecursive().forEach(c => c.updateDisplay());
@@ -2006,7 +2026,7 @@ function syncGuiLighting() {
 
 const resumeBtn = document.getElementById('resume-btn');
 resumeBtn.addEventListener('click', () => {
-    pauseMenu.style.display     = 'none';
+    pauseMenu.style.display = 'none';
     controlsModal.style.display = 'none';
     renderer.domElement.requestPointerLock();
 });
@@ -2017,9 +2037,9 @@ document.addEventListener('mousemove', (e) => {
 
     const dx = THREE.MathUtils.clamp(e.movementX, -mouseLook.maxDelta, mouseLook.maxDelta);
     const dy = THREE.MathUtils.clamp(e.movementY, -mouseLook.maxDelta, mouseLook.maxDelta);
-    mouseLook.yaw   -= dx * mouseLook.sensitivity;
+    mouseLook.yaw -= dx * mouseLook.sensitivity;
     mouseLook.pitch -= dy * mouseLook.sensitivity;
-    mouseLook.pitch  = THREE.MathUtils.clamp(mouseLook.pitch, -mouseLook.pitchLimit, mouseLook.pitchLimit);
+    mouseLook.pitch = THREE.MathUtils.clamp(mouseLook.pitch, -mouseLook.pitchLimit, mouseLook.pitchLimit);
 }, false);
 
 const estadoTeclas = { w: false, a: false, s: false, d: false };
@@ -2030,8 +2050,8 @@ const estadoTeclas = { w: false, a: false, s: false, d: false };
 // Em modo viagem: sem gravidade, sem colisões, movimento livre em 6 graus.
 // Ativado com 'V' ou pelo painel debug. Mantido sincronizado com guiParams['Noclip'].
 // -------------------------------------------------------------------
-let modoViagemAtivo              = false;
-const velocidadeModoViagem       = 22.0;  // velocidade horizontal em noclip (u/s)
+let modoViagemAtivo = false;
+const velocidadeModoViagem = 22.0;  // velocidade horizontal em noclip (u/s)
 const velocidadeVerticalModoViagem = 14.0; // velocidade vertical em noclip (Space/Ctrl)
 
 document.addEventListener('keydown', (e) => {
@@ -2057,54 +2077,57 @@ document.addEventListener('keydown', (e) => {
                 if (salaAtual === 1 && camara.position.y > 6) {
                     mostrarLevelComplete(
                         {
-                            title:      'BOSS DERROTADO!',
-                            killsText:  `${kills} inimigos eliminados`,
-                            mode:       'nextLevel',
+                            title: 'BOSS DERROTADO!',
+                            killsText: `${kills} inimigos eliminados`,
+                            mode: 'nextLevel',
                             buttonText: 'IR PARA O NÍVEL 2',
                             onNextLevel: avancarSala,
-                            elapsedTime:    relogio.elapsedTime,
+                            elapsedTime: relogio.elapsedTime,
                             levelStartTime: levelStartTime,
                         },
-                        () => { levelCompleteAtivo = true; jogoIniciado = false; isLocked = false; document.exitPointerLock();
-                            document.getElementById('quake-hud').style.display        = 'none';
+                        () => {
+                            levelCompleteAtivo = true; jogoIniciado = false; isLocked = false; document.exitPointerLock();
+                            document.getElementById('quake-hud').style.display = 'none';
                             setMinimapVisible(false);
-                            document.getElementById('crosshair').style.display         = 'none';
+                            document.getElementById('crosshair').style.display = 'none';
                         }
                     );
                 } else if (salaAtual === 1) {
                     const inimigosNivel1 = inimigos.filter(en => en?.container?.userData?.level === 1);
                     mostrarLevelComplete(
                         {
-                            title:      'FINAL DO NÍVEL 1',
-                            killsText:  `${inimigosNivel1.filter(en => en && en.state === 'DEAD').length}/${inimigosNivel1.length}`,
-                            mode:       'nextLevel',
+                            title: 'FINAL DO NÍVEL 1',
+                            killsText: `${inimigosNivel1.filter(en => en && en.state === 'DEAD').length}/${inimigosNivel1.length}`,
+                            mode: 'nextLevel',
                             buttonText: 'IR PARA O NÍVEL 2',
                             onNextLevel: avancarSala,
-                            elapsedTime:    relogio.elapsedTime,
+                            elapsedTime: relogio.elapsedTime,
                             levelStartTime: levelStartTime,
                         },
-                        () => { levelCompleteAtivo = true; jogoIniciado = false; isLocked = false; document.exitPointerLock();
-                            document.getElementById('quake-hud').style.display        = 'none';
+                        () => {
+                            levelCompleteAtivo = true; jogoIniciado = false; isLocked = false; document.exitPointerLock();
+                            document.getElementById('quake-hud').style.display = 'none';
                             setMinimapVisible(false);
-                            document.getElementById('crosshair').style.display         = 'none';
+                            document.getElementById('crosshair').style.display = 'none';
                         }
                     );
                 } else if (salaAtual === 2) {
                     const inimigosNivel2 = inimigos.filter(en => en?.container?.userData?.level === 2);
                     mostrarLevelComplete(
                         {
-                            title:      'FINAL DO NÍVEL 2',
-                            killsText:  `${inimigosNivel2.filter(en => en && en.state === 'DEAD').length}/${inimigosNivel2.length}`,
-                            mode:       'nextLevel',
+                            title: 'FINAL DO NÍVEL 2',
+                            killsText: `${inimigosNivel2.filter(en => en && en.state === 'DEAD').length}/${inimigosNivel2.length}`,
+                            mode: 'nextLevel',
                             buttonText: 'IR PARA O FOSSO (NÍVEL 3)',
                             onNextLevel: avancarSala,
-                            elapsedTime:    relogio.elapsedTime,
+                            elapsedTime: relogio.elapsedTime,
                             levelStartTime: levelStartTime,
                         },
-                        () => { levelCompleteAtivo = true; jogoIniciado = false; isLocked = false; document.exitPointerLock();
-                            document.getElementById('quake-hud').style.display        = 'none';
+                        () => {
+                            levelCompleteAtivo = true; jogoIniciado = false; isLocked = false; document.exitPointerLock();
+                            document.getElementById('quake-hud').style.display = 'none';
                             setMinimapVisible(false);
-                            document.getElementById('crosshair').style.display         = 'none';
+                            document.getElementById('crosshair').style.display = 'none';
                         }
                     );
                 }
@@ -2118,11 +2141,11 @@ document.addEventListener('keydown', (e) => {
     }
 
     switch (e.code) {
-        case 'KeyW':       estadoTeclas.w     = true; break;
-        case 'KeyS':       estadoTeclas.s     = true; break;
-        case 'KeyA':       estadoTeclas.a     = true; break;
-        case 'KeyD':       estadoTeclas.d     = true; break;
-        case 'ShiftLeft':  estadoTeclas.shift = true; break;
+        case 'KeyW': estadoTeclas.w = true; break;
+        case 'KeyS': estadoTeclas.s = true; break;
+        case 'KeyA': estadoTeclas.a = true; break;
+        case 'KeyD': estadoTeclas.d = true; break;
+        case 'ShiftLeft': estadoTeclas.shift = true; break;
         case 'ControlLeft':
         case 'ControlRight': estadoTeclas.down = true; break;
         case 'KeyV':
@@ -2147,7 +2170,7 @@ document.addEventListener('keydown', (e) => {
         case 'Digit1': if (jogoIniciado && isLocked) trocarArma(1); break;
         case 'Digit2': if (jogoIniciado && isLocked) trocarArma(2); break;
         case 'Digit3': if (jogoIniciado && isLocked) trocarArma(3); break;
-        case 'Digit7': luzAmbiente.visible   = !luzAmbiente.visible;   syncGuiLighting(); break;
+        case 'Digit7': luzAmbiente.visible = !luzAmbiente.visible; syncGuiLighting(); break;
         case 'Digit8': luzDirecional.visible = !luzDirecional.visible; syncGuiLighting(); break;
         case 'Digit9':
             luzPonto1.visible = !luzPonto1.visible;
@@ -2156,7 +2179,7 @@ document.addEventListener('keydown', (e) => {
             break;
         case 'Digit0': {
             const firstLight = torchLights.find(t => t.light);
-            const torchesOn  = firstLight ? firstLight.light.visible : true;
+            const torchesOn = firstLight ? firstLight.light.visible : true;
             const novoEstado = !torchesOn;
             torchLights.forEach(t => {
                 if (t.light) t.light.visible = novoEstado;
@@ -2186,21 +2209,21 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('keyup', (e) => {
     if (e.code === 'Space') e.preventDefault();
     switch (e.code) {
-        case 'KeyW':         estadoTeclas.w     = false; break;
-        case 'KeyS':         estadoTeclas.s     = false; break;
-        case 'KeyA':         estadoTeclas.a     = false; break;
-        case 'KeyD':         estadoTeclas.d     = false; break;
-        case 'ShiftLeft':    estadoTeclas.shift = false; break;
+        case 'KeyW': estadoTeclas.w = false; break;
+        case 'KeyS': estadoTeclas.s = false; break;
+        case 'KeyA': estadoTeclas.a = false; break;
+        case 'KeyD': estadoTeclas.d = false; break;
+        case 'ShiftLeft': estadoTeclas.shift = false; break;
         case 'ControlLeft':
-        case 'ControlRight': estadoTeclas.down  = false; break;
-        case 'Space':        estadoTeclas.up    = false; break;
+        case 'ControlRight': estadoTeclas.down = false; break;
+        case 'Space': estadoTeclas.up = false; break;
     }
 });
 
 const relogio = new THREE.Clock();
 
-const velocidadeBase    = 12.0;
-const aceleracao        = 80.0;
+const velocidadeBase = 12.0;
+const aceleracao = 80.0;
 const velocidadeJogador = new THREE.Vector3();
 
 // -------------------------------------------------------------------
@@ -2211,16 +2234,16 @@ window.addEventListener('resize', () => {
     camara.updateProjectionMatrix();
 
     const aspetoNovo = window.innerWidth / window.innerHeight;
-    camaraOrtografica.left   = -tamanhoMapa * aspetoNovo / 2;
-    camaraOrtografica.right  =  tamanhoMapa * aspetoNovo / 2;
-    camaraOrtografica.top    =  tamanhoMapa / 2;
+    camaraOrtografica.left = -tamanhoMapa * aspetoNovo / 2;
+    camaraOrtografica.right = tamanhoMapa * aspetoNovo / 2;
+    camaraOrtografica.top = tamanhoMapa / 2;
     camaraOrtografica.bottom = -tamanhoMapa / 2;
     camaraOrtografica.updateProjectionMatrix();
 
     renderer.setSize(window.innerWidth, window.innerHeight);
 }, false);
 
-let _fpsFrames   = 0;
+let _fpsFrames = 0;
 let _fpsLastTime = performance.now();
 
 function loop() {
@@ -2232,14 +2255,14 @@ function loop() {
     _fpsFrames++;
     const _now = performance.now();
     if (_now - _fpsLastTime >= 500) {
-        const fps    = Math.round(_fpsFrames * 1000 / (_now - _fpsLastTime));
+        const fps = Math.round(_fpsFrames * 1000 / (_now - _fpsLastTime));
         const fpsDiv = document.getElementById('fps-counter');
         if (fpsDiv && fpsDiv.style.display !== 'none') {
             fpsDiv.textContent = `FPS: ${fps}`;
-            fpsDiv.style.color      = fps >= 50 ? '#33ff33' : fps >= 30 ? '#ffaa00' : '#ff3333';
+            fpsDiv.style.color = fps >= 50 ? '#33ff33' : fps >= 30 ? '#ffaa00' : '#ff3333';
             fpsDiv.style.textShadow = fps >= 50 ? '0 0 6px rgba(0,255,0,0.5)' : fps >= 30 ? '0 0 6px rgba(255,170,0,0.5)' : '0 0 6px rgba(255,0,0,0.5)';
         }
-        _fpsFrames   = 0;
+        _fpsFrames = 0;
         _fpsLastTime = _now;
     }
 
@@ -2259,7 +2282,7 @@ function loop() {
     if (isLocked === true) {
         // Reuse pre-allocated vectors — _tmpVec3A=inputDir, _tmpVec3B=frente, _tmpVec3C=direita
         const inputDir = _tmpVec3A.set(0, 0, 0);
-        const frente   = _tmpVec3B;
+        const frente = _tmpVec3B;
         camara.getWorldDirection(frente);
         frente.y = 0; // ignorar componente vertical da câmara (evita "voar" ao olhar para cima)
         frente.normalize();
@@ -2281,7 +2304,7 @@ function loop() {
 
             // reuse _tmpVec3D for movimento (targetVel is no longer needed after the lerp)
             const movimento = _tmpVec3D.copy(velocidadeJogador).multiplyScalar(delta);
-            const novoX     = camara.position.x + movimento.x;
+            const novoX = camara.position.x + movimento.x;
             // Resolver colisão eixo X separado de Z → permite deslizar ao longo das paredes
             if (!colideComMundo(novoX, camara.position.z)) camara.position.x = novoX;
             else velocidadeJogador.x = 0;
@@ -2293,16 +2316,16 @@ function loop() {
             // Head bobbing: sinusoide no Y da câmara sincronizada com a velocidade de andar
             if (inputDir.lengthSq() > 0 && estaNoChao) {
                 const freq = estadoTeclas.shift ? 12 : 8;  // mais rápido a correr
-                const amp  = estadoTeclas.shift ? 0.15 : 0.08;
+                const amp = estadoTeclas.shift ? 0.15 : 0.08;
                 camara.position.y += Math.sin(relogio.elapsedTime * freq) * amp * delta * 10;
             }
         } else {
             // Noclip: movimento direto sem aceleração nem colisões
             const multiAcel = estadoTeclas.shift ? 1.8 : 1.0;
-            const v         = velocidadeModoViagem * multiAcel;
+            const v = velocidadeModoViagem * multiAcel;
             camara.position.x += inputDir.x * v * delta;
             camara.position.z += inputDir.z * v * delta;
-            if (estadoTeclas.up)   camara.position.y += velocidadeVerticalModoViagem * delta;
+            if (estadoTeclas.up) camara.position.y += velocidadeVerticalModoViagem * delta;
             if (estadoTeclas.down) camara.position.y -= velocidadeVerticalModoViagem * delta;
             velocidadeJogador.set(0, 0, 0);
         }
@@ -2317,19 +2340,19 @@ function loop() {
         // "aterrasse" no tecto ao passar por baixo de uma plataforma.
         _rayDown.set(camara.position, _vecDown);
         const objectsToCheck = colliders.filter(o => o?.userData?.skipGroundRay !== true);
-        const intersects     = _rayDown.intersectObjects(objectsToCheck, false);
+        const intersects = _rayDown.intersectObjects(objectsToCheck, false);
         // alturaChao = Y do ponto de interseção + 3 u (altura dos olhos acima do chão)
         alturaChao = intersects.length > 0 ? intersects[0].point.y + 3 : 3;
 
         // Gravidade: integração Euler explícita simples (suficiente para um FPS arcade)
-        velocidadeVertical    -= gravidade * delta;
-        camara.position.y     += velocidadeVertical * delta;
+        velocidadeVertical -= gravidade * delta;
+        camara.position.y += velocidadeVertical * delta;
 
         // Ao tocar no chão, parar a velocidade vertical e marcar estaNoChao=true
         if (camara.position.y <= alturaChao) {
-            camara.position.y  = alturaChao;
+            camara.position.y = alturaChao;
             velocidadeVertical = 0;
-            estaNoChao         = true;
+            estaNoChao = true;
         }
     }
 
@@ -2372,7 +2395,7 @@ function loop() {
                     const spawn = layout?.room1 ? new THREE.Vector3(layout.room1.x, 3, layout.room1.z) : new THREE.Vector3(0, 3, 0);
                     camara.position.copy(spawn);
                     camara.rotation.set(0, Math.PI, 0);
-                    mouseLook.yaw   = Math.PI;
+                    mouseLook.yaw = Math.PI;
                     mouseLook.pitch = 0;
                     velocidadeJogador.set(0, 0, 0);
                     salaAtual = 1;
@@ -2393,7 +2416,7 @@ function loop() {
                     const spawn = layout?.spawn ? layout.spawn.clone() : new THREE.Vector3(0, 3, -25);
                     camara.position.copy(spawn);
                     camara.rotation.set(0, Math.PI, 0);
-                    mouseLook.yaw   = Math.PI;
+                    mouseLook.yaw = Math.PI;
                     mouseLook.pitch = 0;
                     velocidadeJogador.set(0, 0, 0);
                     salaAtual = 3;
@@ -2448,8 +2471,8 @@ function loop() {
                 atualizarHUD();
                 if (somAmmo.buffer) somAmmo.play();
                 ammoRPGModel.userData.active = false;
-                ammoRPGRespawnTimer          = AMMO_RESPAWN_TIME;
-                ammoRPGModel.visible         = false;
+                ammoRPGRespawnTimer = AMMO_RESPAWN_TIME;
+                ammoRPGModel.visible = false;
                 removeMinimapIcon(markerAmmoRPG); markerAmmoRPG = null;
             }
         }
@@ -2468,8 +2491,8 @@ function loop() {
                 atualizarHUD();
                 if (somAmmo.buffer) somAmmo.play();
                 ammoShotgunModel.userData.active = false;
-                ammoShotgunRespawnTimer          = AMMO_RESPAWN_TIME;
-                ammoShotgunModel.visible         = false;
+                ammoShotgunRespawnTimer = AMMO_RESPAWN_TIME;
+                ammoShotgunModel.visible = false;
                 removeMinimapIcon(markerAmmoSG); markerAmmoSG = null;
             }
         }
@@ -2490,14 +2513,14 @@ function loop() {
             }
             if (distanciaHorizontal(camara.position, p.position) < 2.6) {
                 if (p.userData.pickupType === 'shotgun') municaoShotgun += 15;
-                else                                      municaoRPG     += 5;
+                else municaoRPG += 5;
                 atualizarHUD();
                 if (somAmmo.buffer) somAmmo.play();
                 p.userData.active = false;
-                p.visible         = false;
+                p.visible = false;
                 // Drops eliminados permanentemente; pickups fixos reiniciam timer de respawn
                 if (p.userData.isDrop) { p.userData.isExtraPickup = false; cena.remove(p); }
-                else                    p.userData.respawnTimer = AMMO_RESPAWN_TIME;
+                else p.userData.respawnTimer = AMMO_RESPAWN_TIME;
             }
         }
 
@@ -2511,6 +2534,30 @@ function loop() {
                 removeMinimapIcon(mk.userData.minimapMarker);
                 cena.remove(mk);
                 medkitsNoChao.splice(i, 1);
+            }
+        }
+
+        // Pickup: pacotes de vida nas plataformas de parede da lava (nível 2)
+        for (const hp of lavaHealthPickups) {
+            if (!hp || !hp.mesh) continue;
+            if (!hp.active) {
+                hp.respawnTimer -= delta;
+                if (hp.respawnTimer <= 0) {
+                    hp.active = true;
+                    hp.mesh.visible = true;
+                    createMinimapIcon(hp.mesh.position.x, hp.mesh.position.z, 'medkit');
+                }
+                continue;
+            }
+            if (distanciaHorizontal(camara.position, hp.mesh.position) < 2.5) {
+                if (playerHP < 100) {
+                    playerHP = Math.min(100, playerHP + 30);
+                    atualizarHUD();
+                    if (somAmmo.buffer) { if (somAmmo.isPlaying) somAmmo.stop(); somAmmo.play(); }
+                    hp.active = false;
+                    hp.respawnTimer = 20;
+                    hp.mesh.visible = false;
+                }
             }
         }
 
@@ -2536,14 +2583,14 @@ function loop() {
         // Animar géiseres: sin² dá pulsos suaves (0→pico→0)
         for (const g of lavaGeysers) {
             g.phase += delta * g.speed;
-            const t      = Math.pow(Math.max(0, Math.sin(g.phase)), 2.5);
-            g.t          = t;                                // guardar para deteção de dano
+            const t = Math.pow(Math.max(0, Math.sin(g.phase)), 2.5);
+            g.t = t;                                // guardar para deteção de dano
             const altura = t * 4.0;                          // máx 4u de altura
             g.mesh.scale.set(1 + t * 0.5, Math.max(0.02, altura), 1 + t * 0.5);
             g.mesh.position.y = g.baseY + altura * 0.5;
             if (g.mesh.material) {
                 g.mesh.material.emissiveIntensity = 0.4 + t * 1.2;
-                g.mesh.material.opacity           = 0.3 + t * 0.65;
+                g.mesh.material.opacity = 0.3 + t * 0.65;
             }
         }
 
@@ -2551,7 +2598,7 @@ function loop() {
         if (salaAtual === 2 && lavaZone) {
             const pz = camara.position.z;
             const onLava = pz < lavaZone.zMax && pz > lavaZone.zMin
-                           && camara.position.y < 3.05; // olhos a y=0+3=3.0 na lava; 3.05 exclui superfícies elevadas
+                && camara.position.y < 3.05; // olhos a y=0+3=3.0 na lava; 3.05 exclui superfícies elevadas
             if (onLava) {
                 lavaDamTimer += delta;
                 if (lavaDamTimer >= 0.5) {
@@ -2565,17 +2612,17 @@ function loop() {
 
         // Dano dos géiseres: verifica se o jogador está dentro do cilindro em erupção
         if (salaAtual === 2 && lavaGeysers.length > 0) {
-            const px     = camara.position.x;
-            const pz2    = camara.position.z;
+            const px = camara.position.x;
+            const pz2 = camara.position.z;
             const pyFeet = camara.position.y - 3; // pés do jogador (olhos − altura olho)
             let inGeyser = false;
             for (const g of lavaGeysers) {
                 if (!g.t || g.t < 0.3) continue;            // géiser inativo — ignorar
-                const dx   = px - g.mesh.position.x;
-                const dz   = pz2 - g.mesh.position.z;
+                const dx = px - g.mesh.position.x;
+                const dz = pz2 - g.mesh.position.z;
                 const dist2 = dx * dx + dz * dz;
                 // raio efetivo do cilindro (base 0.55 × escala) + margem de corpo do jogador (0.5)
-                const r    = 0.55 * (1 + g.t * 0.5) + 0.5;
+                const r = 0.55 * (1 + g.t * 0.5) + 0.5;
                 const topY = g.t * 4.0;                      // topo do géiser em Y world
                 if (dist2 < r * r && topY > pyFeet) {
                     inGeyser = true;
@@ -2611,9 +2658,9 @@ function loop() {
 
     // Interaction hints
     const portalPerto = isLocked ? getPortalPerto() : null;
-    const portaPerto  = (!portalPerto && isLocked) ? getPortaPerto() : null;
-    const elevPerto   = (!portalPerto && !portaPerto && isLocked) ? getElevadorPerto() : null;
-    const alvo        = portalPerto || portaPerto || elevPerto;
+    const portaPerto = (!portalPerto && isLocked) ? getPortaPerto() : null;
+    const elevPerto = (!portalPerto && !portaPerto && isLocked) ? getElevadorPerto() : null;
+    const alvo = portalPerto || portaPerto || elevPerto;
 
     dicaInteracao.style.display = alvo ? 'block' : 'none';
     if (alvo) {
@@ -2657,7 +2704,7 @@ function loop() {
         if (torch.light) torch.light.intensity = torch.baseIntensity * flicker;
         if (torch.flameMesh) {
             torch.flameMesh.scale.y = 0.85 + 0.3 * Math.sin(t * 11.0 + px);
-            torch.flameMesh.scale.x = 0.9  + 0.1 * Math.sin(t * 9.0);
+            torch.flameMesh.scale.x = 0.9 + 0.1 * Math.sin(t * 9.0);
         }
         if (torch.emberMesh && torch.emberMesh.material) {
             torch.emberMesh.material.emissiveIntensity = 1.5 + 0.8 * Math.sin(t * 8.5 + pz);
@@ -2714,20 +2761,20 @@ function loop() {
                         inimigo.container.position.z
                     );
                     const target = new THREE.Vector3(camara.position.x, camara.position.y - 0.5, camara.position.z);
-                    const dir    = new THREE.Vector3().subVectors(target, origin).normalize();
+                    const dir = new THREE.Vector3().subVectors(target, origin).normalize();
 
-                    const geom     = new THREE.DodecahedronGeometry(0.35, 0);
-                    const mat      = new THREE.MeshBasicMaterial({ color: 0x44aa44 });
+                    const geom = new THREE.DodecahedronGeometry(0.35, 0);
+                    const mat = new THREE.MeshBasicMaterial({ color: 0x44aa44 });
                     const fireball = new THREE.Mesh(geom, mat);
                     fireball.position.copy(origin);
                     cena.add(fireball);
 
                     combat.projeteis.push({
-                        mesh:     fireball,
+                        mesh: fireball,
                         velocity: dir.multiplyScalar(12),
                         lifetime: 5.0,
-                        type:     'enemy_fireball',
-                        damage:   result.damage,
+                        type: 'enemy_fireball',
+                        damage: result.damage,
                     });
                 }
             }
@@ -2745,20 +2792,20 @@ function loop() {
                     inimigo.container.position.z
                 );
                 const target = new THREE.Vector3(camara.position.x, camara.position.y - 0.5, camara.position.z);
-                const dir    = new THREE.Vector3().subVectors(target, origin).normalize();
+                const dir = new THREE.Vector3().subVectors(target, origin).normalize();
 
-                const geom     = new THREE.DodecahedronGeometry(0.35, 0);
-                const mat      = new THREE.MeshBasicMaterial({ color: 0x44aa44 });
+                const geom = new THREE.DodecahedronGeometry(0.35, 0);
+                const mat = new THREE.MeshBasicMaterial({ color: 0x44aa44 });
                 const fireball = new THREE.Mesh(geom, mat);
                 fireball.position.copy(origin);
                 cena.add(fireball);
 
                 combat.projeteis.push({
-                    mesh:     fireball,
+                    mesh: fireball,
                     velocity: dir.multiplyScalar(12),
                     lifetime: 5.0,
-                    type:     'enemy_fireball',
-                    damage:   result.damage,
+                    type: 'enemy_fireball',
+                    damage: result.damage,
                 });
             }
         }
@@ -2810,9 +2857,9 @@ function loop() {
         if (!boss.isActive && !bossArenaMessageShown) {
             const arenaCenter = bossDoorRef?.userData.arenaCenter;
             if (arenaCenter && camara.position.distanceTo(arenaCenter) < 18) {
-                bossArenaMessageShown     = true;
-                boss.isActive             = true;
-                boss.container.visible    = true;
+                bossArenaMessageShown = true;
+                boss.isActive = true;
+                boss.container.visible = true;
                 if (bossSpawnPos) {
                     boss.arenaBounds = {
                         minX: bossSpawnPos.x - 16, maxX: bossSpawnPos.x + 16,
@@ -2835,8 +2882,8 @@ function loop() {
 
                 // VFX: anel no chão que expande com o sistema de explosões
                 const swGeom = new THREE.RingGeometry(0.2, swRaio, 40);
-                const swMat  = new THREE.MeshBasicMaterial({ color: 0xff4400, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
-                const sw     = new THREE.Mesh(swGeom, swMat);
+                const swMat = new THREE.MeshBasicMaterial({ color: 0xff4400, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
+                const sw = new THREE.Mesh(swGeom, swMat);
                 sw.rotation.x = -Math.PI / 2;
                 sw.position.set(boss.container.position.x, boss.floorY + 0.12, boss.container.position.z);
                 cena.add(sw);
@@ -2855,10 +2902,10 @@ function loop() {
                     boss.container.position.z
                 );
                 const target = new THREE.Vector3(camara.position.x, camara.position.y - 0.5, camara.position.z);
-                const dir    = new THREE.Vector3().subVectors(target, origin).normalize();
-                const geom   = new THREE.DodecahedronGeometry(0.5, 0);
-                const mat    = new THREE.MeshBasicMaterial({ color: 0x44aa44 });
-                const fb     = new THREE.Mesh(geom, mat);
+                const dir = new THREE.Vector3().subVectors(target, origin).normalize();
+                const geom = new THREE.DodecahedronGeometry(0.5, 0);
+                const mat = new THREE.MeshBasicMaterial({ color: 0x44aa44 });
+                const fb = new THREE.Mesh(geom, mat);
                 fb.position.copy(origin);
                 cena.add(fb);
                 combat.projeteis.push({ mesh: fb, velocity: dir.multiplyScalar(14), lifetime: 4.0, type: 'enemy_fireball', damage: bossResult.damage });
@@ -2894,9 +2941,9 @@ function loop() {
             fogCtx.globalCompositeOperation = 'destination-out';
             const raioFog = 35; // raio de visão revelada em píxeis do canvas
             const gradient = fogCtx.createRadialGradient(px, py, 0, px, py, raioFog);
-            gradient.addColorStop(0,   'rgba(0, 0, 0, 1)');   // centro: totalmente revelado
+            gradient.addColorStop(0, 'rgba(0, 0, 0, 1)');   // centro: totalmente revelado
             gradient.addColorStop(0.6, 'rgba(0, 0, 0, 0.5)'); // zona intermédia: semitransparente
-            gradient.addColorStop(1,   'rgba(0, 0, 0, 0)');   // borda: não apaga nada
+            gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');   // borda: não apaga nada
             fogCtx.fillStyle = gradient;
             fogCtx.beginPath();
             fogCtx.arc(px, py, raioFog, 0, Math.PI * 2);
@@ -2918,13 +2965,13 @@ function loop() {
     // Após o render, restauramos os valores para a câmara principal.
     if (jogoIniciado) {
         const mmSize = 180;
-        const mmX    = window.innerWidth - mmSize - 16;
-        const mmY    = 16;
+        const mmX = window.innerWidth - mmSize - 16;
+        const mmY = 16;
 
         // Guardar estado de iluminação/neblina da cena principal
         const fogAntes = cena.fog;
         const ambAntes = luzAmbiente.intensity;
-        cena.fog              = null;  // sem neblina no minimap — toda a área visível
+        cena.fog = null;  // sem neblina no minimap — toda a área visível
         luzAmbiente.intensity = 1.5;   // iluminação plena para boa leitura
 
         // Render do minimap em sub-janela (scissor = área de clip, viewport = área de desenho)
@@ -2935,7 +2982,7 @@ function loop() {
         renderer.setScissorTest(false);
 
         // Restaurar estado para o próximo frame da câmara principal
-        cena.fog              = fogAntes;
+        cena.fog = fogAntes;
         luzAmbiente.intensity = ambAntes;
         renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
     }

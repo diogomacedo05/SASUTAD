@@ -114,14 +114,14 @@ export function buildStoryMap(scene) {
         pivotGroup.position.set(cx, roomHeight, cz); // pivot no teto
 
         // Textura de ferrugem dedicada ao pêndulo
-        const texRust  = loadRetroTexture('./Images/pendulum_metal_rust.png', 1, 1);
+        const texRust = loadRetroTexture('./Images/pendulum_metal_rust.png', 1, 1);
         // Material 1 — haste, anel, nó e flancos da lâmina (ferrugem + metalness)
         const matMetal = new THREE.MeshStandardMaterial({ map: texRust, color: 0xaaaaaa, metalness: 0.75, roughness: 0.55 });
         // Material 2 — gumes da lâmina (nativo, alta reflexão, toque emissivo vermelho)
-        const matEdge  = new THREE.MeshStandardMaterial({ color: 0xc8c8c8, metalness: 1.0,  roughness: 0.03, emissive: new THREE.Color(0x330000), emissiveIntensity: 0.5 });
+        const matEdge = new THREE.MeshStandardMaterial({ color: 0xc8c8c8, metalness: 1.0, roughness: 0.03, emissive: new THREE.Color(0x330000), emissiveIntensity: 0.5 });
         // Material 3 — faces planas da lâmina (mesma ferrugem, repeat ajustado ao tamanho)
         const texRustBlade = loadRetroTexture('./Images/pendulum_metal_rust.png', 2, 1);
-        const matFlat  = new THREE.MeshStandardMaterial({ map: texRustBlade, color: 0xaaaaaa, metalness: 0.75, roughness: 0.55 });
+        const matFlat = new THREE.MeshStandardMaterial({ map: texRustBlade, color: 0xaaaaaa, metalness: 0.75, roughness: 0.55 });
 
         // Peça 1 — Anel de fixação ao teto (TorusGeometry)
         const ring = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.048, 8, 14), matMetal);
@@ -184,11 +184,11 @@ export function buildStoryMap(scene) {
 
         // Material da base — textura dedicada spike_trap.png
         const texSpikeTrap = loadRetroTexture('./Images/spike_trap.png', 1, 1);
-        const matBase  = new THREE.MeshStandardMaterial({ map: texSpikeTrap, color: 0xffffff, roughness: 0.85, metalness: 0.3 });
+        const matBase = new THREE.MeshStandardMaterial({ map: texSpikeTrap, color: 0xffffff, roughness: 0.85, metalness: 0.3 });
         // Material dos picos — metal nativo ultra-polido
         const matSpike = new THREE.MeshStandardMaterial({ color: 0xc0c0c0, metalness: 0.97, roughness: 0.03 });
         // Material do anel decorativo — metal escuro nativo
-        const matRing  = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.5, roughness: 0.5 });
+        const matRing = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.5, roughness: 0.5 });
 
         // Base metálica que cobre a célula (BoxGeometry — textura importada)
         const base = new THREE.Mesh(new THREE.BoxGeometry(cell - 0.1, 0.12, cell - 0.1), matBase);
@@ -219,8 +219,10 @@ export function buildStoryMap(scene) {
         worldGroup.add(group);
 
         // Zona de dano em XZ — usada em app.js com `estaNoChao` para detetar colisão
-        return { minX: cx - cell / 2 + 0.2, maxX: cx + cell / 2 - 0.2,
-                 minZ: cz - cell / 2 + 0.2, maxZ: cz + cell / 2 - 0.2 };
+        return {
+            minX: cx - cell / 2 + 0.2, maxX: cx + cell / 2 - 0.2,
+            minZ: cz - cell / 2 + 0.2, maxZ: cz + cell / 2 - 0.2
+        };
     }
 
     // ---- Layout ----
@@ -481,10 +483,10 @@ export function buildStoryMap(scene) {
     createWallTorch(room3X + room3W / 2 - 0.2, roomHeight + 3.5, room3Z, -Math.PI / 2, 0xff8833, false);
 
     // --- CORREDOR DO 2º ANDAR → ARENA DO BOSS ---
-    const bcD    = 10;
-    const bcX    = room3X;
-    const bcZn   = room3Z + room3D / 2;       // z onde começa o corredor (=141)
-    const bcCZ   = bcZn + bcD / 2;            // centro do corredor (=146)
+    const bcD = 10;
+    const bcX = room3X;
+    const bcZn = room3Z + room3D / 2;       // z onde começa o corredor (=141)
+    const bcCZ = bcZn + bcD / 2;            // centro do corredor (=146)
     const bcEndZ = bcZn + bcD;                // fim do corredor (=151)
 
     // Piso do corredor do boss — usa matFloor (textura de chão) para não parecer uma slab de teto
@@ -505,8 +507,8 @@ export function buildStoryMap(scene) {
     createWallTorch(bcX - bcW / 2 + 0.2, roomHeight + 3.0, bcCZ, Math.PI / 2, 0xff8833, true);
 
     // --- ARENA DO BOSS ---
-    const baW  = 36, baD = 36;
-    const baX  = bcX;
+    const baW = 36, baD = 36;
+    const baX = bcX;
     const baCZ = bcEndZ + baD / 2;            // centro da arena (=163)
 
     // Piso da arena do boss — usa matFloor para consistência visual com os outros pisos
@@ -530,8 +532,8 @@ export function buildStoryMap(scene) {
     addWall(1, floor2H, baD, baX + baW / 2, f2wallCY, baCZ, matWall); // este
 
     // Tochas na arena do boss — cor VERMELHA para diferenciar visualmente do deathmatch (azul)
-    createWallTorch(baX - baW / 2 + 0.2, roomHeight + 3.5, baCZ - baD / 4, Math.PI / 2,  0xdd1100);        // oeste-norte — vermelho com luz
-    createWallTorch(baX - baW / 2 + 0.2, roomHeight + 3.5, baCZ + baD / 4, Math.PI / 2,  0xdd1100, false); // oeste-sul   — vermelho sem luz
+    createWallTorch(baX - baW / 2 + 0.2, roomHeight + 3.5, baCZ - baD / 4, Math.PI / 2, 0xdd1100);        // oeste-norte — vermelho com luz
+    createWallTorch(baX - baW / 2 + 0.2, roomHeight + 3.5, baCZ + baD / 4, Math.PI / 2, 0xdd1100, false); // oeste-sul   — vermelho sem luz
     createWallTorch(baX + baW / 2 - 0.2, roomHeight + 3.5, baCZ - baD / 4, -Math.PI / 2, 0xdd1100, false); // este-norte  — vermelho sem luz
     createWallTorch(baX + baW / 2 - 0.2, roomHeight + 3.5, baCZ + baD / 4, -Math.PI / 2, 0xdd1100);        // este-sul    — vermelho com luz
 
@@ -554,7 +556,7 @@ export function buildStoryMap(scene) {
         isBossDoor: true,
         isOpen: false,
         closedY: roomHeight + bossDoorH / 2,
-        openY:   roomHeight + bossDoorH + bossDoorH / 2 + 0.2,
+        openY: roomHeight + bossDoorH + bossDoorH / 2 + 0.2,
         animSpeed: 3.0,
         interactDistance: 4.0,
         // Coordenadas para deteção da arena (usadas em app.js para ativar boss)
@@ -571,22 +573,22 @@ export function buildStoryMap(scene) {
     const l2X = 140, l2Z = 0;
 
     // Constantes da escadaria (declaradas aqui para reutilizar nos cálculos das paredes)
-    const stairW    = 6;   // largura da entrada/escadaria secreta
-    const stairX    = l2X; // centro X da escadaria (centrada no nível 2)
-    const numSteps  = 4;
-    const stepD     = 3;   // profundidade de cada degrau (horizontal)
-    const stepH     = 2;   // altura de cada degrau (vertical)
-    const stairHW   = stairW / 2;
+    const stairW = 6;   // largura da entrada/escadaria secreta
+    const stairX = l2X; // centro X da escadaria (centrada no nível 2)
+    const numSteps = 4;
+    const stepD = 3;   // profundidade de cada degrau (horizontal)
+    const stepH = 2;   // altura de cada degrau (vertical)
+    const stairHW = stairW / 2;
     const stairTotalD = stepD * numSteps;  // 12u total
     const secFloorY = -(stepH * numSteps); // y=-8 (chão da sala subterrânea)
 
     // Sala de spawn inicial: câmara pequena a sul da arena
     // O jogador começa aqui, separado dos inimigos, e avança para a arena
-    const spawnGapW  = 4;   // largura da abertura sul (liga spawn room → arena)
-    const spRoomW    = 10;  // largura da sala de spawn
-    const spRoomD    = 10;  // profundidade da sala de spawn
-    const spRoomX    = l2X;
-    const spRoomZ    = l2Z + l2D / 2 + spRoomD / 2; // centro: sul da arena
+    const spawnGapW = 4;   // largura da abertura sul (liga spawn room → arena)
+    const spRoomW = 10;  // largura da sala de spawn
+    const spRoomD = 10;  // profundidade da sala de spawn
+    const spRoomX = l2X;
+    const spRoomZ = l2Z + l2D / 2 + spRoomD / 2; // centro: sul da arena
 
     // Chão e teto da arena
     worldGroup.add(createFloor(l2W, l2D, l2X, 0, l2Z, matFloor));
@@ -595,7 +597,7 @@ export function buildStoryMap(scene) {
     // ── Porta-chave do nível 2 ────────────────────────────────────────────────────
     // A parede norte tem um gap de 4u ao centro para a porta-chave.
     // A porta desliza para cima quando o jogador usa a chave (rust_key_level2.glb).
-    const keyDoorW  = 4;
+    const keyDoorW = 4;
     const northWallZ = l2Z - l2D / 2; // z = -24
 
     // Paredes da arena:
@@ -618,12 +620,12 @@ export function buildStoryMap(scene) {
     keyDoor.position.set(l2X, l2H / 2, northWallZ);
     keyDoor.castShadow = keyDoor.receiveShadow = true;
     keyDoor.userData = {
-        isOpen:    false,
-        openY:     l2H * 1.8,   // desliza para acima da parede
-        closedY:   l2H / 2,
+        isOpen: false,
+        openY: l2H * 1.8,   // desliza para acima da parede
+        closedY: l2H / 2,
         animSpeed: 3,
-        locked:    true,        // só abre com a chave — não responde ao E
-        doorType:  'key',
+        locked: true,        // só abre com a chave — não responde ao E
+        doorType: 'key',
     };
     worldGroup.add(keyDoor);
     colliders.push(keyDoor);
@@ -680,14 +682,14 @@ export function buildStoryMap(scene) {
     // ── SALA DE EXTENSÃO — PARKOUR DE LAVA ────────────────────────────────────────
     // Acedida após apanhar a chave e abrir a porta norte da arena.
     // Sem inimigos — chão de lava animado com plataformas de pedra para atravessar.
-    const extD  = 24;
-    const extZ  = northWallZ - extD / 2;   // centro z = -36
-    const extN  = northWallZ - extD;       // parede norte z = -48
+    const extD = 60;  // Expandido de 40 para 60 — corredor muito mais longo
+    const extZ = northWallZ - extD / 2;   // centro z = -54
+    const extN = northWallZ - extD;       // parede norte z = -84
 
     // Textura de lava (UV scrolled in app.js game loop)
     const texLava = textureLoader.load('./Images/floor_lava.png');
     texLava.wrapS = texLava.wrapT = THREE.RepeatWrapping;
-    texLava.repeat.set(6, 6);
+    texLava.repeat.set(8, 8);
     texLava.magFilter = THREE.NearestFilter;
     const matLava = new THREE.MeshStandardMaterial({
         map: texLava,
@@ -704,7 +706,7 @@ export function buildStoryMap(scene) {
 
     // Parede norte da extensão — dividida com passagem central para a salinha
     const extPassW = 5;
-    const extSegW  = (l2W - extPassW) / 2; // ≈21.5u cada segmento
+    const extSegW = (l2W - extPassW) / 2; // ≈21.5u cada segmento
     addWall(extSegW, l2H, 1, l2X - extPassW / 2 - extSegW / 2, l2H / 2, extN, matWall); // esq
     addWall(extSegW, l2H, 1, l2X + extPassW / 2 + extSegW / 2, l2H / 2, extN, matWall); // dir
 
@@ -738,11 +740,20 @@ export function buildStoryMap(scene) {
     });
     const pW = 4, pD = 3, pH = 1.2; // dimensões de cada plataforma
     for (const [px, pz] of [
-        [l2X - 9,  northWallZ -  6.0],   // P1 esquerda
-        [l2X + 9,  northWallZ - 10.5],   // P2 direita
-        [l2X - 2,  northWallZ - 15.0],   // P3 centro
-        [l2X + 13, northWallZ - 18.5],   // P4 direita
-        [l2X - 12, northWallZ - 22.0],   // P5 esquerda
+        [l2X - 9, northWallZ - 5.0],   // P1 esquerda
+        [l2X + 9, northWallZ - 9.5],   // P2 direita
+        [l2X - 2, northWallZ - 14.0],   // P3 centro
+        [l2X + 13, northWallZ - 17.5],   // P4 direita
+        [l2X - 12, northWallZ - 21.0],   // P5 esquerda
+        [l2X + 7, northWallZ - 25.0],   // P6 direita
+        [l2X - 10, northWallZ - 29.5],   // P7 esquerda
+        [l2X + 3, northWallZ - 33.5],   // P8 centro
+        [l2X + 14, northWallZ - 37.5],   // P9 direita
+        [l2X - 8, northWallZ - 41.5],   // P10 esquerda
+        [l2X + 6, northWallZ - 45.5],   // P11 direita (nova)
+        [l2X - 11, northWallZ - 49.5],   // P12 esquerda (nova)
+        [l2X + 2, northWallZ - 53.5],   // P13 centro (nova)
+        [l2X + 13, northWallZ - 57.5],   // P14 direita (nova)
     ]) {
         const pb = new THREE.Mesh(new THREE.BoxGeometry(pW, pH, pD), matStonePlat);
         pb.position.set(px, pH / 2, pz);
@@ -751,6 +762,77 @@ export function buildStoryMap(scene) {
         // Plano de topo — o raycast de chão intersecta este plano para o jogador parar
         const pt = createFloor(pW, pD, px, pH + 0.01, pz, matFloor);
         worldGroup.add(pt); colliders.push(pt);
+    }
+
+    // ── Plataformas nas paredes laterais com pacote de vida ──────────────────────
+    // 2 plataformas: uma na parede oeste, outra na parede este — elevadas e visíveis.
+    // O jogador tem de saltar para lá para apanhar o kit de vida.
+    const wallPlatW = 5, wallPlatD = 4, wallPlatH = 2.5; // mais elevadas que as normais
+    const matWallPlat = new THREE.MeshStandardMaterial({
+        map: texFloor, color: 0x777777, roughness: 0.9, metalness: 0.0
+    });
+
+    // Posições das plataformas de parede: a ~1/3 e ~2/3 do corredor
+    const lavaHealthPickups = [];
+    for (const [wpX, wpZ] of [
+        [l2X - l2W / 2 + wallPlatW / 2 + 0.6, northWallZ - 22.0],  // parede oeste — 1/3
+        [l2X + l2W / 2 - wallPlatW / 2 - 0.6, northWallZ - 46.0],  // parede este — 2/3
+    ]) {
+        // Bloco da plataforma (encostado à parede)
+        const wpb = new THREE.Mesh(new THREE.BoxGeometry(wallPlatW, wallPlatH, wallPlatD), matWallPlat);
+        wpb.position.set(wpX, wallPlatH / 2, wpZ);
+        wpb.castShadow = wpb.receiveShadow = true;
+        worldGroup.add(wpb); colliders.push(wpb);
+        // Topo da plataforma (collider de chão para o jogador aterrar)
+        const wpt = createFloor(wallPlatW, wallPlatD, wpX, wallPlatH + 0.01, wpZ, matFloor);
+        worldGroup.add(wpt); colliders.push(wpt);
+
+        // Brilho verde na borda da plataforma — indica item de cura
+        const edgeMat = new THREE.MeshStandardMaterial({
+            color: 0x00cc44, emissive: new THREE.Color(0x00aa22), emissiveIntensity: 1.2
+        });
+        const edgeGlow = new THREE.Mesh(new THREE.BoxGeometry(wallPlatW + 0.1, 0.08, wallPlatD + 0.1), edgeMat);
+        edgeGlow.position.set(wpX, wallPlatH + 0.04, wpZ);
+        worldGroup.add(edgeGlow);
+
+        // Placeholder visível imediato (substituído pelo GLB assim que carregar)
+        const placeholder = new THREE.Group();
+        placeholder.position.set(wpX, wallPlatH + 0.05, wpZ);
+        worldGroup.add(placeholder);
+        const pickupEntry = { mesh: placeholder, active: true, respawnTimer: 0 };
+        lavaHealthPickups.push(pickupEntry);
+
+        // Carregar o medical_container.glb (mesmo modelo que os medkits do jogo)
+        const _wpX = wpX, _wpZ = wpZ;
+        _propLoader.load('./ObjetosExportados/medical_container.glb', (gltf) => {
+            const mk = gltf.scene;
+            mk.updateMatrixWorld(true);
+            const mkBox  = new THREE.Box3().setFromObject(mk);
+            const mkSize = mkBox.getSize(new THREE.Vector3());
+            // Escalar para ~0.6u de altura (igual ao medkit do jogo)
+            const mkScale = (mkSize.y > 0.001) ? (0.6 / mkSize.y) : 1.0;
+            mk.scale.setScalar(mkScale);
+            mk.updateMatrixWorld(true);
+            const mkBox2 = new THREE.Box3().setFromObject(mk);
+            // Assentar no topo da plataforma
+            mk.position.set(_wpX, wallPlatH - mkBox2.min.y + 0.05, _wpZ);
+            mk.traverse(child => {
+                if (child.isMesh) {
+                    child.castShadow = true;
+                    child.receiveShadow = true;
+                    child.frustumCulled = false;
+                }
+            });
+            worldGroup.add(mk);
+            worldGroup.remove(placeholder); // remover placeholder
+            pickupEntry.mesh = mk;          // actualizar referência
+        }, undefined, err => console.warn('[world_story] medical_container.glb (lava platform):', err));
+
+        // Luz verde suave sobre o kit de vida
+        const hpLight = new THREE.PointLight(0x00ff44, 1.2, 7);
+        hpLight.position.set(wpX, wallPlatH + 2, wpZ);
+        scene.add(hpLight);
+        torchLights.push({ light: hpLight, baseIntensity: 1.2, flameMesh: null, emberMesh: null });
     }
 
     // Plataforma de saída — mesmo padrão da entrada, junto à parede norte
@@ -769,11 +851,20 @@ export function buildStoryMap(scene) {
     });
     const lavaGeysers = [];
     for (const [gx, gz, gPhase, gSpeed] of [
-        [l2X +  6, northWallZ -  4.5, 0.0, 0.65],
-        [l2X - 16, northWallZ -  8.5, 2.1, 0.55],
+        [l2X + 6, northWallZ - 4.5, 0.0, 0.65],
+        [l2X - 16, northWallZ - 8.5, 2.1, 0.55],
         [l2X + 17, northWallZ - 13.5, 4.2, 0.70],
-        [l2X -  4, northWallZ - 17.5, 1.0, 0.60],
-        [l2X +  5, northWallZ - 22.0, 3.3, 0.75],
+        [l2X - 4, northWallZ - 17.5, 1.0, 0.60],
+        [l2X + 5, northWallZ - 22.0, 3.3, 0.75],
+        [l2X - 12, northWallZ - 26.0, 1.4, 0.68],
+        [l2X + 10, northWallZ - 30.5, 5.0, 0.62],
+        [l2X - 8, northWallZ - 35.0, 2.8, 0.70],
+        [l2X + 15, northWallZ - 39.0, 4.1, 0.58],
+        [l2X - 1, northWallZ - 43.0, 0.9, 0.72],
+        [l2X + 7, northWallZ - 47.0, 3.6, 0.64],  // Geyser novo
+        [l2X - 14, northWallZ - 51.0, 1.7, 0.69],  // Geyser novo
+        [l2X + 3, northWallZ - 55.0, 5.2, 0.61],  // Geyser novo
+        [l2X - 19, northWallZ - 58.5, 2.3, 0.73],  // Geyser novo (perto da parede)
     ]) {
         const gm = new THREE.Mesh(
             new THREE.CylinderGeometry(0.28, 0.50, 1, 8),
@@ -785,16 +876,24 @@ export function buildStoryMap(scene) {
         lavaGeysers.push({ mesh: gm, phase: gPhase, speed: gSpeed, baseY: 0.0 });
     }
 
-    // Tochas nas paredes oeste/este (atmosfera de lava)
-    createWallTorch(l2X - l2W / 2 + 0.2, 5.0, northWallZ - 8,  Math.PI / 2,  0xff4400, true);  // W
-    createWallTorch(l2X + l2W / 2 - 0.2, 5.0, northWallZ - 18, -Math.PI / 2, 0xff4400, false); // E
+    // Tochas nas paredes oeste/este (atmosfera de lava — mais tochas para o corredor mais longo)
+    createWallTorch(l2X - l2W / 2 + 0.2, 5.0, northWallZ - 10, Math.PI / 2, 0xff4400, true);
+    createWallTorch(l2X + l2W / 2 - 0.2, 5.0, northWallZ - 20, -Math.PI / 2, 0xff4400, true);
+    createWallTorch(l2X - l2W / 2 + 0.2, 5.0, northWallZ - 32, Math.PI / 2, 0xff4400, false);
+    createWallTorch(l2X + l2W / 2 - 0.2, 5.0, northWallZ - 44, -Math.PI / 2, 0xff4400, false);
+    createWallTorch(l2X - l2W / 2 + 0.2, 5.0, northWallZ - 56, Math.PI / 2, 0xff4400, true);
+    createWallTorch(l2X + l2W / 2 - 0.2, 5.0, northWallZ - 68, -Math.PI / 2, 0xff4400, false);
 
-    // Luz de lava — uma única PointLight centrada na sala (distance=30 cobre as 24u de profundidade)
-    // Usar apenas 1 luz em vez de 2 reduz o overhead de iluminação e melhora os FPS.
-    const lavaLight1 = new THREE.PointLight(0xff3300, 3.5, 30);
-    lavaLight1.position.set(l2X, 2.5, northWallZ - 12);
+    // Luzes de lava — 2 PointLights para cobrir as 60u de profundidade
+    const lavaLight1 = new THREE.PointLight(0xff3300, 3.5, 40);
+    lavaLight1.position.set(l2X, 2.5, northWallZ - 18);
     scene.add(lavaLight1);
     torchLights.push({ light: lavaLight1, baseIntensity: 3.5, flameMesh: null, emberMesh: null });
+
+    const lavaLight2 = new THREE.PointLight(0xff3300, 3.0, 38);
+    lavaLight2.position.set(l2X, 2.5, northWallZ - 48);
+    scene.add(lavaLight2);
+    torchLights.push({ light: lavaLight2, baseIntensity: 3.0, flameMesh: null, emberMesh: null });
 
     // ── SALINHA DE RECOMPENSA (EXPANDIDA) ────────────────────────────────────────
     // Sala mais larga a norte da lava, com cela de prisão no canto nordeste
@@ -806,14 +905,14 @@ export function buildStoryMap(scene) {
 
     // Abertura central na parede norte para a escadaria
     const stairOpenW = 8;
-    const srSideW    = (srW - stairOpenW) / 2;  // 14u cada segmento
+    const srSideW = (srW - stairOpenW) / 2;  // 14u cada segmento
 
     // Paredes oeste e este (comprimento total da salinha)
-    addWall(1,       l2H, srD, srX - srW / 2,                              l2H / 2, srZ, matWall);
-    addWall(1,       l2H, srD, srX + srW / 2,                              l2H / 2, srZ, matWall);
+    addWall(1, l2H, srD, srX - srW / 2, l2H / 2, srZ, matWall);
+    addWall(1, l2H, srD, srX + srW / 2, l2H / 2, srZ, matWall);
     // Parede norte: dois segmentos com gap central para a escadaria
-    addWall(srSideW, l2H, 1,   srX - stairOpenW / 2 - srSideW / 2,        l2H / 2, srN, matWall);
-    addWall(srSideW, l2H, 1,   srX + stairOpenW / 2 + srSideW / 2,        l2H / 2, srN, matWall);
+    addWall(srSideW, l2H, 1, srX - stairOpenW / 2 - srSideW / 2, l2H / 2, srN, matWall);
+    addWall(srSideW, l2H, 1, srX + stairOpenW / 2 + srSideW / 2, l2H / 2, srN, matWall);
 
     // Chão e teto da salinha
     worldGroup.add(createFloor(srW, srD, srX, 0, srZ, matFloor));
@@ -829,7 +928,7 @@ export function buildStoryMap(scene) {
 
     // ── CELA DE PRISÃO (canto nordeste da salinha) ────────────────────────────
     // Separada por uma parede de bloco a oeste e com grades (GLB) na face sul.
-    const cellX  = srX + srW / 2 - 1;       // parede este = parede da salinha (x=158)
+    const cellX = srX + srW / 2 - 1;       // parede este = parede da salinha (x=158)
     const cellWallX = srX + srW / 2 - 7;    // parede de separação oeste da cela (x=151)
     const cellZS = srN + 9;                  // face sul da cela (z=-64), visível da sala
     const cellZN = srN;                      // face norte = parede norte da salinha (z=-73)
@@ -842,7 +941,7 @@ export function buildStoryMap(scene) {
     // rotation.y = Math.PI/2 corrige a orientação "de lado" (modelo exportado com eixo Z como largura).
     {
         const barsTargetX = cellWallX + (cellX - cellWallX) / 2; // ≈ 154 (centro da cela)
-        const barsTargetZ = cellZS;   // ≈ -64 (face sul da cela)
+        const barsTargetZ = cellZS;
         const barsScale   = 2.0;
 
         // Colisão invisível síncrona — garante que o inimigo não sai da cela
@@ -871,7 +970,7 @@ export function buildStoryMap(scene) {
             );
             bars.traverse(child => {
                 if (child.isMesh) {
-                    child.castShadow    = true;
+                    child.castShadow = true;
                     child.receiveShadow = true;
                     child.frustumCulled = false;
                 }
@@ -883,12 +982,12 @@ export function buildStoryMap(scene) {
 
     // ── ESCADARIA (salinha y=0 → sala do boss y=6) ────────────────────────────
     // 6 degraus: cada um 2u fundo, 1u altura → 12u total horizontal, 6u vertical.
-    const stairStepH   = 1;
-    const stairStepD   = 2;
+    const stairStepH = 1;
+    const stairStepD = 2;
     const numStairSteps = 6;
-    const totalStairD  = numStairSteps * stairStepD;  // 12u
-    const totalStairH  = numStairSteps * stairStepH;  // 6u (chão do boss room em y=6)
-    const stairStartZ  = srN;                          // z=-73
+    const totalStairD = numStairSteps * stairStepD;  // 12u
+    const totalStairH = numStairSteps * stairStepH;  // 6u (chão do boss room em y=6)
+    const stairStartZ = srN;                          // z=-73
 
     const matStair = new THREE.MeshStandardMaterial({ map: texFloor, color: 0x777777, roughness: 0.95 });
     for (let si = 0; si < numStairSteps; si++) {
@@ -915,15 +1014,15 @@ export function buildStoryMap(scene) {
     // ── SALA DO BOSS ──────────────────────────────────────────────────────────
     // Grande sala elevada (y=6) acessível pelo topo da escadaria.
     // Preparada para receber boss + inimigos de suporte.
-    const bossRoomW     = 60;
-    const bossRoomD     = 60;
-    const bossRoomH     = 14;               // teto alto (14u)
-    const bossFloorY    = totalStairH;      // y = 6
-    const bossCeilY     = bossFloorY + bossRoomH; // y = 20
-    const bossRoomZS    = stairStartZ - totalStairD;        // z=-85 (lado sul / entrada)
-    const bossRoomZc    = bossRoomZS - bossRoomD / 2;       // z=-115 (centro)
-    const bossRoomZN    = bossRoomZS - bossRoomD;           // z=-145 (parede norte)
-    const bossWallCY    = bossFloorY + bossRoomH / 2;       // y=13 (centro Y das paredes)
+    const bossRoomW = 60;
+    const bossRoomD = 60;
+    const bossRoomH = 14;               // teto alto (14u)
+    const bossFloorY = totalStairH;      // y = 6
+    const bossCeilY = bossFloorY + bossRoomH; // y = 20
+    const bossRoomZS = stairStartZ - totalStairD;        // z=-85 (lado sul / entrada)
+    const bossRoomZc = bossRoomZS - bossRoomD / 2;       // z=-115 (centro)
+    const bossRoomZN = bossRoomZS - bossRoomD;           // z=-145 (parede norte)
+    const bossWallCY = bossFloorY + bossRoomH / 2;       // y=13 (centro Y das paredes)
 
     // Chão (PlaneGeometry — collider de chão)
     worldGroup.add(createFloor(bossRoomW, bossRoomD, srX, bossFloorY, bossRoomZc, matFloor));
@@ -932,9 +1031,9 @@ export function buildStoryMap(scene) {
     worldGroup.add(createCeiling(bossRoomW, bossRoomD, srX, bossCeilY, bossRoomZc, matCeiling));
 
     // Paredes norte, oeste e este (sólidas)
-    addWall(bossRoomW, bossRoomH, 1,   srX,                        bossWallCY, bossRoomZN, matWall);
-    addWall(1,         bossRoomH, bossRoomD, srX - bossRoomW / 2,  bossWallCY, bossRoomZc, matWall);
-    addWall(1,         bossRoomH, bossRoomD, srX + bossRoomW / 2,  bossWallCY, bossRoomZc, matWall);
+    addWall(bossRoomW, bossRoomH, 1, srX, bossWallCY, bossRoomZN, matWall);
+    addWall(1, bossRoomH, bossRoomD, srX - bossRoomW / 2, bossWallCY, bossRoomZc, matWall);
+    addWall(1, bossRoomH, bossRoomD, srX + bossRoomW / 2, bossWallCY, bossRoomZc, matWall);
 
     // Parede sul: dois segmentos com abertura de stairOpenW para a escadaria
     const bsSideW = (bossRoomW - stairOpenW) / 2; // 26u
@@ -965,9 +1064,9 @@ export function buildStoryMap(scene) {
     torchLights.push({ light: bossLight2, baseIntensity: 2.5, flameMesh: null, emberMesh: null });
 
     // Tochas nas paredes do boss room
-    createWallTorch(srX - bossRoomW / 2 + 0.2, bossFloorY + 5.0, bossRoomZc - 15, Math.PI / 2,  0xff3300, true);
+    createWallTorch(srX - bossRoomW / 2 + 0.2, bossFloorY + 5.0, bossRoomZc - 15, Math.PI / 2, 0xff3300, true);
     createWallTorch(srX + bossRoomW / 2 - 0.2, bossFloorY + 5.0, bossRoomZc - 15, -Math.PI / 2, 0xff3300, false);
-    createWallTorch(srX - bossRoomW / 2 + 0.2, bossFloorY + 5.0, bossRoomZc + 15, Math.PI / 2,  0xff3300, false);
+    createWallTorch(srX - bossRoomW / 2 + 0.2, bossFloorY + 5.0, bossRoomZc + 15, Math.PI / 2, 0xff3300, false);
     createWallTorch(srX + bossRoomW / 2 - 0.2, bossFloorY + 5.0, bossRoomZc + 15, -Math.PI / 2, 0xff3300, true);
 
     // Luz central neutra da arena
@@ -977,8 +1076,8 @@ export function buildStoryMap(scene) {
     torchLights.push({ light: arenaLight, baseIntensity: 2.0, flameMesh: null, emberMesh: null });
 
     // 4 tochas nas 4 paredes da arena (só 2 com PointLight para manter FPS)
-    createWallTorch(l2X - l2W / 2 + 0.2, 5.0, l2Z,           Math.PI / 2,  0xff6600, true);  // oeste — com luz
-    createWallTorch(l2X + l2W / 2 - 0.2, 5.0, l2Z,           -Math.PI / 2, 0xff6600, false); // este — sem luz
+    createWallTorch(l2X - l2W / 2 + 0.2, 5.0, l2Z, Math.PI / 2, 0xff6600, true);  // oeste — com luz
+    createWallTorch(l2X + l2W / 2 - 0.2, 5.0, l2Z, -Math.PI / 2, 0xff6600, false); // este — sem luz
     // (tocha norte removida — zona da porta de chave)
     createWallTorch(l2X - l2W / 4, 5.0, l2Z + l2D / 2 - 0.2, Math.PI, 0xff6600, true);   // sul-oeste — parede sólida, com luz
     createWallTorch(l2X + l2W / 4, 5.0, l2Z + l2D / 2 - 0.2, Math.PI, 0xff6600, false);  // sul-este  — parede sólida, sem luz
@@ -1000,14 +1099,14 @@ export function buildStoryMap(scene) {
     // A escadaria física foi removida — a entrada nas backrooms é exclusivamente
     // via disparo na tocha da sala de spawn (torch trigger).
     // Variáveis mantidas para o capWall e posicionamento do GLB:
-    const pitH  = Math.abs(secFloorY);   // 8u
+    const pitH = Math.abs(secFloorY);   // 8u
     const pitCY = secFloorY + pitH / 2;  // y=-4
 
     // ── SALA SECRETA — backrooms_vr_room_baked.glb ────────────────────────────────────
-    const secH    = 5;
+    const secH = 5;
     const secHalf = secH / 2;
 
-    const mainZ0  = stairZ0 - stairTotalD; // z=-30: ponto de referência (fundo onde estava a escadaria)
+    const mainZ0 = stairZ0 - stairTotalD; // z=-30: ponto de referência (fundo onde estava a escadaria)
 
     // Parede invisível de fecho — impede acesso visual ao void abaixo da arena norte
     {
@@ -1020,9 +1119,9 @@ export function buildStoryMap(scene) {
     }
 
     // GLB posicionado 100u a norte do fecho do poço → longe da sala de extensão e boss room
-    const glbZ    = mainZ0 - 100;  // z=-130
+    const glbZ = mainZ0 - 100;  // z=-130
     // Portal de regresso: fica a 10u a sul do centro do GLB (dentro dos corredores)
-    const mainZ1  = glbZ + 10;    // z=-120: portal suficientemente dentro do GLB
+    const mainZ1 = glbZ + 10;    // z=-120: portal suficientemente dentro do GLB
 
     // Colider invisível de chão — cobre TODA a área das backrooms (muito largo para evitar quedas)
     const secFloorBox = new THREE.Mesh(
@@ -1037,21 +1136,21 @@ export function buildStoryMap(scene) {
     // para NÃO bloquear o jogador à superfície (y=3) — nomeadamente na salinha e boss room.
     // A parede Sul é colocada a z = glbZ + 50 = -80, entre a boss room (z=-85) e as backrooms,
     // longe da salinha (z=-48 a z=-73) para evitar bloqueio ao nível da superfície.
-    const brWallH   = Math.abs(secFloorY) + 1;   // 9u: y=-8 até y=1 (só underground)
-    const brWallCY  = secFloorY + brWallH / 2;   // centro y = -3.5
+    const brWallH = Math.abs(secFloorY) + 1;   // 9u: y=-8 até y=1 (só underground)
+    const brWallCY = secFloorY + brWallH / 2;   // centro y = -3.5
     const brWallMat = new THREE.MeshBasicMaterial({ visible: false });
     // Limites explícitos (não derivados de brBound + offset que causava z=-50):
-    const brWestX  = stairX - 130;      // x=10
-    const brEastX  = stairX + 130;      // x=270
+    const brWestX = stairX - 130;      // x=10
+    const brEastX = stairX + 130;      // x=270
     const brNorthZ = glbZ - 120;        // z=-250 (longe a norte)
     const brSouthZ = glbZ + 50;         // z=-80 (entre boss room z=-85 e backrooms z=-130)
-    const brLenX   = brEastX - brWestX; // 260u
-    const brLenZ   = Math.abs(brNorthZ - brSouthZ); // 170u
+    const brLenX = brEastX - brWestX; // 260u
+    const brLenZ = Math.abs(brNorthZ - brSouthZ); // 170u
     for (const [wx, wz, ww, wd] of [
-        [brWestX,               (brNorthZ + brSouthZ) / 2, 1,     brLenZ],  // oeste
-        [brEastX,               (brNorthZ + brSouthZ) / 2, 1,     brLenZ],  // este
-        [(brWestX + brEastX) / 2, brNorthZ,                brLenX, 1],       // norte
-        [(brWestX + brEastX) / 2, brSouthZ,                brLenX, 1],       // sul (z=-80)
+        [brWestX, (brNorthZ + brSouthZ) / 2, 1, brLenZ],  // oeste
+        [brEastX, (brNorthZ + brSouthZ) / 2, 1, brLenZ],  // este
+        [(brWestX + brEastX) / 2, brNorthZ, brLenX, 1],       // norte
+        [(brWestX + brEastX) / 2, brSouthZ, brLenX, 1],       // sul (z=-80)
     ]) {
         const bw = new THREE.Mesh(new THREE.BoxGeometry(ww, brWallH, wd), brWallMat);
         bw.position.set(wx, brWallCY, wz);
@@ -1069,7 +1168,7 @@ export function buildStoryMap(scene) {
         room.traverse(child => {
             if (child.isMesh) {
                 child.frustumCulled = false;
-                child.castShadow    = false;
+                child.castShadow = false;
                 child.receiveShadow = false;
             }
         });
@@ -1079,8 +1178,8 @@ export function buildStoryMap(scene) {
 
     // Portal de regresso — visível dos dois lados, com luz azul para se destacar
     // Altura reduzida (3u) e fundo alinhado ao chão (secFloorY) para caber nos corredores
-    const portalH   = 3.2;   // altura do portal (menor que secH=5 para caber no corredor)
-    const portalCY  = secFloorY + portalH / 2 + 0.05; // centro y: fundo no chão
+    const portalH = 3.2;   // altura do portal (menor que secH=5 para caber no corredor)
+    const portalCY = secFloorY + portalH / 2 + 0.05; // centro y: fundo no chão
     const matReturn = new THREE.MeshStandardMaterial({
         color: 0x0088ff,
         emissive: new THREE.Color(0x0044ff),
@@ -1210,7 +1309,7 @@ export function buildStoryMap(scene) {
                 clone.rotation.y = rotY;
                 clone.traverse(child => {
                     if (child.isMesh) {
-                        child.castShadow    = true;
+                        child.castShadow = true;
                         child.receiveShadow = true;
                         child.frustumCulled = false;
                     }
@@ -1218,7 +1317,7 @@ export function buildStoryMap(scene) {
                 worldGroup.add(clone);
             }
         }, undefined,
-        (err) => console.warn(`[world_story] Não foi possível carregar ${path}:`, err));
+            (err) => console.warn(`[world_story] Não foi possível carregar ${path}:`, err));
     }
 
     // Caveira (skull.glb) — na salinha do elevador, encostada à parede,
@@ -1246,24 +1345,25 @@ export function buildStoryMap(scene) {
             room2: { x: room2X, z: room2Z, w: room2W, d: room2D },
             level2: { x: l2X, z: l2Z, w: l2W, d: l2D },
             sala1Spawn: new THREE.Vector3(room1X, 3, room1Z),
-            level2Spawn:       new THREE.Vector3(l2X, 3, l2Z),
+            level2Spawn: new THREE.Vector3(l2X, 3, l2Z),
             // Jogador começa aqui (sala de spawn), não no centro da arena
             level2PlayerSpawn: new THREE.Vector3(spRoomX, 3, spRoomZ),
-            returnTrigger:    returnTriggerMesh,
-            returnSpawn:      new THREE.Vector3(l2X, 3, l2Z + 5),
-            torchTrigger:     torchTriggerMesh,
-            backroomsSpawn:   new THREE.Vector3(stairX, secFloorY + 1.5, glbZ),  // centro do GLB
-            bossRoomSpawn:    new THREE.Vector3(srX, bossFloorY + 3, bossRoomZc), // centro da sala do boss
+            returnTrigger: returnTriggerMesh,
+            returnSpawn: new THREE.Vector3(l2X, 3, l2Z + 5),
+            torchTrigger: torchTriggerMesh,
+            backroomsSpawn: new THREE.Vector3(stairX, secFloorY + 1.5, glbZ),  // centro do GLB
+            bossRoomSpawn: new THREE.Vector3(srX, bossFloorY + 3, bossRoomZc), // centro da sala do boss
             pendulums,
             spikeTrapZones,
             keyDoor,   // referência à porta-chave — app.js abre quando chave é apanhada
             // Lava parkour — dados para animação e dano em app.js
             lavaTexture: texLava,   // textura para UV scroll (cria efeito de lava a fluir)
             lavaGeysers,   // array de { mesh, phase, speed, baseY } para animar em app.js
+            lavaHealthPickups,  // array de { mesh, active, respawnTimer } — kits de vida nas plataformas de parede
             lavaZone: {    // zona de dano: zMin..zMax excluindo entrada e saída do parkour
-                // extN=-48, exitPad centra em -46.75 e vai até -45.5
-                // zMin = extN+3.5 = -44.5 → exclui o exitPad e a última plataforma da zona de dano
-                zMin: extN  + 3.5,
+                // extN=-84, exitPad centra em -82.75
+                // zMin = extN+3.5 → exclui o exitPad e última plataforma da zona de dano
+                zMin: extN + 3.5,
                 zMax: northWallZ - 2.0,
             },
         }

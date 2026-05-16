@@ -38,7 +38,7 @@
  */
 
 import * as THREE from 'three';
-import { Enemy }  from './enemy.js';
+import { Enemy } from './enemy.js';
 
 export class StoneSentinel extends Enemy {
     /**
@@ -51,17 +51,17 @@ export class StoneSentinel extends Enemy {
      */
     constructor(x, y, z, scene, aiType = 1, speed = 3.8) {
         super(x, y, z, scene, aiType, speed);
-        this._scene    = scene;
+        this._scene = scene;
         this._animTime = 0;
-        this._spawnY   = y;
-        this.health    = 200;          // mais resistente que o grunt base (100)
+        this._spawnY = y;
+        this.health = 200;          // mais resistente que o grunt base (100)
         this.deathTimer = 0;
 
         // Flags de desmontagem
         // _wasKilled: só verdadeiro quando a morte foi por dano — impede que o
         // estado inicial DEAD (inimigos dormentes noutros níveis) dispare a explosão.
-        this._wasKilled  = false;
-        this._exploded   = false;
+        this._wasKilled = false;
+        this._exploded = false;
         this._looseParts = [];
 
         this._buildModel();
@@ -130,14 +130,14 @@ export class StoneSentinel extends Enemy {
         const spikeL = new THREE.Mesh(
             new THREE.ConeGeometry(0.055, 0.32, 5), matMetal);
         spikeL.position.set(-0.22, 1.92, -0.44);
-        spikeL.rotation.x =  Math.PI * 0.55;
-        spikeL.rotation.z =  0.18;
+        spikeL.rotation.x = Math.PI * 0.55;
+        spikeL.rotation.z = 0.18;
         root.add(spikeL);
 
         const spikeR = new THREE.Mesh(
             new THREE.ConeGeometry(0.055, 0.32, 5), matMetal);
-        spikeR.position.set( 0.22, 1.92, -0.44);
-        spikeR.rotation.x =  Math.PI * 0.55;
+        spikeR.position.set(0.22, 1.92, -0.44);
+        spikeR.rotation.x = Math.PI * 0.55;
         spikeR.rotation.z = -0.18;
         root.add(spikeR);
 
@@ -163,12 +163,12 @@ export class StoneSentinel extends Enemy {
         const shldL = new THREE.Mesh(
             new THREE.BoxGeometry(0.24, 0.15, 0.30), matMetal);
         shldL.position.set(-0.52, 1.48, 0);
-        shldL.rotation.z =  0.22;
+        shldL.rotation.z = 0.22;
         root.add(shldL);
 
         const shldR = new THREE.Mesh(
             new THREE.BoxGeometry(0.24, 0.15, 0.30), matMetal);
-        shldR.position.set( 0.52, 1.48, 0);
+        shldR.position.set(0.52, 1.48, 0);
         shldR.rotation.z = -0.22;
         root.add(shldR);
 
@@ -183,10 +183,10 @@ export class StoneSentinel extends Enemy {
         root.add(this._armLPivot);
 
         this._armRPivot = new THREE.Group();
-        this._armRPivot.position.set( 0.46, 1.32, 0);
+        this._armRPivot.position.set(0.46, 1.32, 0);
         const armR = new THREE.Mesh(
             new THREE.CylinderGeometry(0.09, 0.11, 0.72, 7), matMetal);
-        armR.position.set( 0.20, -0.33, 0);
+        armR.position.set(0.20, -0.33, 0);
         armR.rotation.z = -0.30;
         this._armRPivot.add(armR);
         root.add(this._armRPivot);
@@ -199,7 +199,7 @@ export class StoneSentinel extends Enemy {
 
         const fistR = new THREE.Mesh(
             new THREE.SphereGeometry(0.14, 7, 7), matMetal);
-        fistR.position.set( 0.64, 0.79, 0);
+        fistR.position.set(0.64, 0.79, 0);
         root.add(fistR);
 
         // ── 16. Anel da cintura (TorusGeometry — nativo accent) ───────────────
@@ -223,7 +223,7 @@ export class StoneSentinel extends Enemy {
 
         const legR = new THREE.Mesh(
             new THREE.CylinderGeometry(0.10, 0.09, 0.56, 7), matMetal);
-        legR.position.set( 0.20, 0.02, 0);
+        legR.position.set(0.20, 0.02, 0);
         root.add(legR);
 
         // ── 20-21. Pés (BoxGeometry × 2 — nativo metal) ───────────────────────
@@ -234,7 +234,7 @@ export class StoneSentinel extends Enemy {
 
         const footR = new THREE.Mesh(
             new THREE.BoxGeometry(0.22, 0.13, 0.33), matMetal);
-        footR.position.set( 0.20, -0.29, 0.07);
+        footR.position.set(0.20, -0.29, 0.07);
         root.add(footR);
 
         // ── 22. Orbe energético (SphereGeometry — nativo emissivo, orbital) ───
@@ -249,7 +249,7 @@ export class StoneSentinel extends Enemy {
         // ── Sombras e frustum culling ──────────────────────────────────────────
         root.traverse(child => {
             if (child.isMesh) {
-                child.castShadow    = true;
+                child.castShadow = true;
                 child.receiveShadow = true;
                 child.frustumCulled = false;
             }
@@ -261,14 +261,14 @@ export class StoneSentinel extends Enemy {
         // Hitbox correcta — setModel() é no-op portanto temos de definir manualmente
         // (a classe base deixa radius=0.6 e offsetY=1.0 que são demasiado pequenos)
         this.colliderSphere.radius = 0.85;
-        this.colliderOffsetY       = 1.25;
+        this.colliderOffsetY = 1.25;
     }
 
     // ────────────────────────────────────────────────────────────────────────────
     //  NO-OPS — impede que o GLB do grunt sobrescreva as primitivas
     // ────────────────────────────────────────────────────────────────────────────
-    setModel(_gltf)              { /* primitivas já construídas — ignorar GLB */ }
-    playAnimation(_name, _once)  { /* sem AnimationMixer — animação manual */   }
+    setModel(_gltf) { /* primitivas já construídas — ignorar GLB */ }
+    playAnimation(_name, _once) { /* sem AnimationMixer — animação manual */ }
 
     // ────────────────────────────────────────────────────────────────────────────
     //  OVERRIDE takeDamage
@@ -305,8 +305,8 @@ export class StoneSentinel extends Enemy {
         }
 
         if (this.health <= 0) {
-            this.health  = 0;
-            this.state   = 'DEAD';
+            this.health = 0;
+            this.state = 'DEAD';
             this.deathTimer = 8.0;                    // compatibilidade com base class
             this.colliderSphere.center.y = -100;      // desligar hitbox
             this._wasKilled = true;                   // autorizar explosão no update
@@ -330,8 +330,8 @@ export class StoneSentinel extends Enemy {
         this.container.getWorldPosition(center);
         center.y += 1.0;
 
-        const wPos   = new THREE.Vector3();
-        const wQuat  = new THREE.Quaternion();
+        const wPos = new THREE.Vector3();
+        const wQuat = new THREE.Quaternion();
         const wScale = new THREE.Vector3();
 
         // Clonar lista antes de remover (iteração segura)
@@ -365,10 +365,10 @@ export class StoneSentinel extends Enemy {
             );
 
             this._looseParts.push({
-                obj:     child,
+                obj: child,
                 vel,
                 angVel,
-                life:    3.0 + Math.random() * 1.0,
+                life: 3.0 + Math.random() * 1.0,
             });
         }
 
@@ -441,7 +441,7 @@ export class StoneSentinel extends Enemy {
 
         // Animação 2 — Orbe orbital + pulse
         if (this._orbGroup) {
-            this._orbGroup.rotation.y     += delta * 2.8;
+            this._orbGroup.rotation.y += delta * 2.8;
             this._matOrb.emissiveIntensity = 1.4 + Math.sin(t * 3.2) * 0.55;
         }
 
@@ -454,10 +454,10 @@ export class StoneSentinel extends Enemy {
 
         // Animação 4 — Braços balançam
         if (this._armLPivot && this._armRPivot) {
-            const freq  = (this.state === 'CHASE' || this.state === 'ATTACK') ? 6.5 : 1.5;
-            const amp   = (this.state === 'CHASE' || this.state === 'ATTACK') ? 0.45 : 0.08;
+            const freq = (this.state === 'CHASE' || this.state === 'ATTACK') ? 6.5 : 1.5;
+            const amp = (this.state === 'CHASE' || this.state === 'ATTACK') ? 0.45 : 0.08;
             const swing = Math.sin(t * freq) * amp;
-            this._armLPivot.rotation.x =  swing;
+            this._armLPivot.rotation.x = swing;
             this._armRPivot.rotation.x = -swing;
         }
 
@@ -472,8 +472,8 @@ export class StoneSentinel extends Enemy {
         // Limpar peças soltas ainda na cena
         for (const p of this._looseParts) this._scene.remove(p.obj);
         this._looseParts = [];
-        this._exploded   = false;
-        this._wasKilled  = false;
+        this._exploded = false;
+        this._wasKilled = false;
 
         // Reconstruir modelo (as peças foram removidas do root durante a explosão)
         if (this.model) {
