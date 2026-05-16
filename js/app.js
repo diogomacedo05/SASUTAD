@@ -696,7 +696,9 @@ const inimigos = [
     new Enemy(level2Spawn.x + 19, 3.0, level2Spawn.z + 19, cena, 3, 0), // canto sudeste
     new StoneSentinel(level2Spawn.x,      0, level2Spawn.z + 12, cena, 1, 3.8), // arena sul
     new StoneSentinel(level2Spawn.x - 10, 0, level2Spawn.z - 12, cena, 1, 3.8), // arena norte
-    // (sala de extensão agora é parkour de lava — sem inimigos)
+    // Guarda da cela de prisão na salinha (canto nordeste, srX+14, srN+4.5 = z≈-68.5)
+    new StoneSentinel(154, 0, -68, cena, 1, 3.2), // guarda da prisão — nível 2
+    // Nível 3 — deathmatch
     new Enemy(-15, 0, -15, cena, 3, 5.0),
     new Enemy( 15, 0, -15, cena, 2, 6.0),
     new Enemy(  0, 0,  15, cena, 1, 5.5),
@@ -707,7 +709,7 @@ const inimigos = [
 for (let i = 0; i < inimigos.length; i++) {
     const ini = inimigos[i];
     if (i < 4)        ini.container.userData.level = 1;
-    else if (i < 10)  ini.container.userData.level = 2; // 4 snipers + 2 StoneSentinels = 6 inimigos (índices 4-9)
+    else if (i < 11)  ini.container.userData.level = 2; // 4 snipers + 2 StoneSentinels + 1 guarda prisão (índices 4-10)
     else              ini.container.userData.level = 3;
 }
 
@@ -1055,7 +1057,15 @@ window.startLevel = function (level) {
 
         if (weaponPickupModel) weaponPickupModel.visible = true;
 
-    } else if (level === 3 || level === 4) {
+    } else if (level === 3) {
+        carregarMapa('placeholder');
+        salaAtual = 3;
+        const spawn = layout?.spawn ? layout.spawn.clone() : new THREE.Vector3(0, 3, 4);
+        camara.position.copy(spawn);
+        for (const ini of inimigos) {
+            ini.container.visible = false; ini.state = 'DEAD';
+        }
+    } else if (level === 4) {
         carregarMapa('deathmatch');
         salaAtual = 3;
         const spawn = layout?.spawn ? layout.spawn.clone() : new THREE.Vector3(0, 3, -25);

@@ -1,6 +1,7 @@
-import { buildHub }        from './worlds/world_hub.js';
-import { buildStoryMap }   from './worlds/world_story.js';
-import { buildDeathmatch } from './worlds/world_deathmatch.js';
+import { buildHub }         from './worlds/world_hub.js';
+import { buildStoryMap }    from './worlds/world_story.js';
+import { buildDeathmatch }  from './worlds/world_deathmatch.js';
+import { buildPlaceholder } from './worlds/world_placeholder.js';
 
 /**
  * WorldManager — Gere o carregamento e destruição dinâmica de mundos.
@@ -21,7 +22,7 @@ export class WorldManager {
 
     /**
      * Carrega um mapa e devolve o resultado (colliders, portas, layout, ...).
-     * @param {'hub'|'story'|'deathmatch'} mapId
+     * @param {'hub'|'story'|'deathmatch'|'placeholder'} mapId
      */
     load(mapId) {
         if (this.currentMapId === mapId) return this.currentResult; // Já carregado
@@ -40,6 +41,9 @@ export class WorldManager {
                     break;
                 case 'deathmatch':
                     result = buildDeathmatch(this.scene);
+                    break;
+                case 'placeholder':
+                    result = buildPlaceholder(this.scene);
                     break;
                 default:
                     console.error(`WorldManager: mapa desconhecido "${mapId}"`);

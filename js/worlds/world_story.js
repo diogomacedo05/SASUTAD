@@ -796,33 +796,179 @@ export function buildStoryMap(scene) {
     scene.add(lavaLight1);
     torchLights.push({ light: lavaLight1, baseIntensity: 3.5, flameMesh: null, emberMesh: null });
 
-    // ── SALINHA DE RECOMPENSA ─────────────────────────────────────────────────────
-    // Pequena sala a norte da lava, acessível após atravessar o parkour
-    const srW = 18, srD = 12;
+    // ── SALINHA DE RECOMPENSA (EXPANDIDA) ────────────────────────────────────────
+    // Sala mais larga a norte da lava, com cela de prisão no canto nordeste
+    // e escadaria a norte que sobe para a Sala do Boss.
+    const srW = 36, srD = 25;
     const srX = l2X;
-    const srZ = extN - srD / 2;   // centro z = -54
-    const srN = extN - srD;       // parede norte z = -60
+    const srZ = extN - srD / 2;   // centro z = -60.5
+    const srN = extN - srD;       // parede norte z = -73
 
-    // Paredes oeste, este, norte da salinha
-    addWall(1,   l2H, srD, srX - srW / 2, l2H / 2, srZ, matWall); // oeste
-    addWall(1,   l2H, srD, srX + srW / 2, l2H / 2, srZ, matWall); // este
-    addWall(srW, l2H, 1,   srX,           l2H / 2, srN, matWall); // norte (fundo)
+    // Abertura central na parede norte para a escadaria
+    const stairOpenW = 8;
+    const srSideW    = (srW - stairOpenW) / 2;  // 14u cada segmento
 
-    // Nota: a parede sul da salinha (z=extN) já está coberta pela parede norte
-    // da extensão (dois segmentos de 21.5u cada). Não criar segmentos adicionais
-    // para evitar z-fighting com a geometria coplanar existente.
+    // Paredes oeste e este (comprimento total da salinha)
+    addWall(1,       l2H, srD, srX - srW / 2,                              l2H / 2, srZ, matWall);
+    addWall(1,       l2H, srD, srX + srW / 2,                              l2H / 2, srZ, matWall);
+    // Parede norte: dois segmentos com gap central para a escadaria
+    addWall(srSideW, l2H, 1,   srX - stairOpenW / 2 - srSideW / 2,        l2H / 2, srN, matWall);
+    addWall(srSideW, l2H, 1,   srX + stairOpenW / 2 + srSideW / 2,        l2H / 2, srN, matWall);
 
     // Chão e teto da salinha
     worldGroup.add(createFloor(srW, srD, srX, 0, srZ, matFloor));
     worldGroup.add(createCeiling(srW, srD, srX, l2H, srZ, matCeiling));
 
-    // Tochas na salinha (parede do fundo — tom quente, respiro após a lava)
-    createWallTorch(srX - 6, 5.5, srN + 0.2, 0, 0xffbb55, true);  // esq — com luz
-    createWallTorch(srX + 6, 5.5, srN + 0.2, 0, 0xffbb55, false); // dir — sem luz
-    const srLight = new THREE.PointLight(0xffcc66, 2.0, 18);
+    // Tochas na parede norte (tom quente — respiro após a lava)
+    createWallTorch(srX - 13, 5.5, srN + 0.2, 0, 0xffbb55, true);
+    createWallTorch(srX + 13, 5.5, srN + 0.2, 0, 0xffbb55, false);
+    const srLight = new THREE.PointLight(0xffcc66, 2.8, 35);
     srLight.position.set(srX, 5, srZ);
     scene.add(srLight);
-    torchLights.push({ light: srLight, baseIntensity: 2.0, flameMesh: null, emberMesh: null });
+    torchLights.push({ light: srLight, baseIntensity: 2.8, flameMesh: null, emberMesh: null });
+
+    // ── CELA DE PRISÃO (canto nordeste da salinha) ────────────────────────────
+    // Separada por uma parede de bloco a oeste e com grades (GLB) na face sul.
+    const cellX  = srX + srW / 2 - 1;       // parede este = parede da salinha (x=158)
+    const cellWallX = srX + srW / 2 - 7;    // parede de separação oeste da cela (x=151)
+    const cellZS = srN + 9;                  // face sul da cela (z=-64), visível da sala
+    const cellZN = srN;                      // face norte = parede norte da salinha (z=-73)
+    const cellDepth = cellZS - cellZN;       // 9u
+
+    // Parede vertical que separa a cela do resto da salinha
+    addWall(1, l2H, cellDepth, cellWallX, l2H / 2, (cellZN + cellZS) / 2, matWall);
+
+    // Grades de prisão — loader dedicado com correção de bbox nos 3 eixos.
+    // rotation.y = Math.PI/2 corrige a orientação "de lado" (modelo exportado com eixo Z como largura).
+    {
+        const barsTargetX = cellWallX + (cellX - cellWallX) / 2; // ≈ 154 (centro da cela)
+        const barsTargetZ = cellZS;   // ≈ -64 (face sul da cela)
+        const barsScale   = 2.0;
+
+        // Colisão invisível síncrona — garante que o inimigo não sai da cela
+        // mesmo antes do GLB terminar de carregar.
+        const barsCollider = new THREE.Mesh(
+            new THREE.BoxGeometry(cellX - cellWallX, l2H, 0.4),
+            new THREE.MeshBasicMaterial({ visible: false })
+        );
+        barsCollider.position.set(barsTargetX, l2H / 2, barsTargetZ);
+        worldGroup.add(barsCollider); colliders.push(barsCollider);
+
+        _propLoader.load('./ObjetosExportados/dungeonprison_bars__door.glb', (gltf) => {
+            const bars = gltf.scene;
+            bars.scale.setScalar(barsScale);
+            // Rodar 90° em Y: o modelo tem a largura ao longo de Z → fica paralelo ao eixo X
+            bars.rotation.y = Math.PI / 2;
+            bars.updateMatrixWorld(true);
+            const bbox = new THREE.Box3().setFromObject(bars);
+            const center = new THREE.Vector3();
+            bbox.getCenter(center);
+            // Centrar em X e Z, assentar o fundo no chão (Y)
+            bars.position.set(
+                barsTargetX - center.x,
+                -bbox.min.y,
+                barsTargetZ - center.z
+            );
+            bars.traverse(child => {
+                if (child.isMesh) {
+                    child.castShadow    = true;
+                    child.receiveShadow = true;
+                    child.frustumCulled = false;
+                }
+            });
+            worldGroup.add(bars);
+            console.log('[world_story] prison bars | bbox size (after rot):', bbox.getSize(new THREE.Vector3()));
+        }, undefined, err => console.warn('[world_story] dungeonprison_bars__door.glb:', err));
+    }
+
+    // ── ESCADARIA (salinha y=0 → sala do boss y=6) ────────────────────────────
+    // 6 degraus: cada um 2u fundo, 1u altura → 12u total horizontal, 6u vertical.
+    const stairStepH   = 1;
+    const stairStepD   = 2;
+    const numStairSteps = 6;
+    const totalStairD  = numStairSteps * stairStepD;  // 12u
+    const totalStairH  = numStairSteps * stairStepH;  // 6u (chão do boss room em y=6)
+    const stairStartZ  = srN;                          // z=-73
+
+    const matStair = new THREE.MeshStandardMaterial({ map: texFloor, color: 0x777777, roughness: 0.95 });
+    for (let si = 0; si < numStairSteps; si++) {
+        const sh = (si + 1) * stairStepH;          // altura acumulada do degrau
+        const step = new THREE.Mesh(
+            new THREE.BoxGeometry(stairOpenW, sh, stairStepD),
+            matStair
+        );
+        step.position.set(srX, sh / 2, stairStartZ - si * stairStepD - stairStepD / 2);
+        step.receiveShadow = true;
+        worldGroup.add(step); colliders.push(step);
+    }
+
+    // Paredes laterais da escadaria (contêm o jogador e estendem-se até ao teto do boss room)
+    const stairwallH = totalStairH + 14 + 1;   // cobre desde y=0 até ao teto do boss room
+    const stairwallZc = stairStartZ - totalStairD / 2; // centro z = -79
+    addWall(1, stairwallH, totalStairD, srX - stairOpenW / 2, stairwallH / 2, stairwallZc, matWall);
+    addWall(1, stairwallH, totalStairD, srX + stairOpenW / 2, stairwallH / 2, stairwallZc, matWall);
+
+    // Teto do corredor da escadaria — fecha o void negro acima das escadas
+    // (ao mesmo nível do teto da salinha, y=l2H=10; o boss room fica acima em y=20)
+    worldGroup.add(createCeiling(stairOpenW, totalStairD, srX, l2H, stairwallZc, matCeiling));
+
+    // ── SALA DO BOSS ──────────────────────────────────────────────────────────
+    // Grande sala elevada (y=6) acessível pelo topo da escadaria.
+    // Preparada para receber boss + inimigos de suporte.
+    const bossRoomW     = 60;
+    const bossRoomD     = 60;
+    const bossRoomH     = 14;               // teto alto (14u)
+    const bossFloorY    = totalStairH;      // y = 6
+    const bossCeilY     = bossFloorY + bossRoomH; // y = 20
+    const bossRoomZS    = stairStartZ - totalStairD;        // z=-85 (lado sul / entrada)
+    const bossRoomZc    = bossRoomZS - bossRoomD / 2;       // z=-115 (centro)
+    const bossRoomZN    = bossRoomZS - bossRoomD;           // z=-145 (parede norte)
+    const bossWallCY    = bossFloorY + bossRoomH / 2;       // y=13 (centro Y das paredes)
+
+    // Chão (PlaneGeometry — collider de chão)
+    worldGroup.add(createFloor(bossRoomW, bossRoomD, srX, bossFloorY, bossRoomZc, matFloor));
+
+    // Teto (BoxGeometry — skipGroundRay já definido em createCeiling)
+    worldGroup.add(createCeiling(bossRoomW, bossRoomD, srX, bossCeilY, bossRoomZc, matCeiling));
+
+    // Paredes norte, oeste e este (sólidas)
+    addWall(bossRoomW, bossRoomH, 1,   srX,                        bossWallCY, bossRoomZN, matWall);
+    addWall(1,         bossRoomH, bossRoomD, srX - bossRoomW / 2,  bossWallCY, bossRoomZc, matWall);
+    addWall(1,         bossRoomH, bossRoomD, srX + bossRoomW / 2,  bossWallCY, bossRoomZc, matWall);
+
+    // Parede sul: dois segmentos com abertura de stairOpenW para a escadaria
+    const bsSideW = (bossRoomW - stairOpenW) / 2; // 26u
+    addWall(bsSideW, bossRoomH, 1, srX - stairOpenW / 2 - bsSideW / 2, bossWallCY, bossRoomZS, matWall);
+    addWall(bsSideW, bossRoomH, 1, srX + stairOpenW / 2 + bsSideW / 2, bossWallCY, bossRoomZS, matWall);
+
+    // Pilares de cobertura (4 pilares interiores — cover para o boss fight)
+    for (const [px, pz] of [
+        [srX - 20, bossRoomZS - 12],
+        [srX + 20, bossRoomZS - 12],
+        [srX - 20, bossRoomZN + 12],
+        [srX + 20, bossRoomZN + 12],
+    ]) {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(3, bossRoomH, 3), matWall);
+        pillar.position.set(px, bossWallCY, pz);
+        worldGroup.add(pillar); colliders.push(pillar);
+    }
+
+    // Iluminação do boss room (dramática: vermelho + roxo)
+    const bossLight1 = new THREE.PointLight(0xff1100, 4.5, 40);
+    bossLight1.position.set(srX, bossFloorY + 9, bossRoomZc);
+    scene.add(bossLight1);
+    torchLights.push({ light: bossLight1, baseIntensity: 4.5, flameMesh: null, emberMesh: null });
+
+    const bossLight2 = new THREE.PointLight(0x5500cc, 2.5, 45);
+    bossLight2.position.set(srX, bossFloorY + 10, bossRoomZN + 8);
+    scene.add(bossLight2);
+    torchLights.push({ light: bossLight2, baseIntensity: 2.5, flameMesh: null, emberMesh: null });
+
+    // Tochas nas paredes do boss room
+    createWallTorch(srX - bossRoomW / 2 + 0.2, bossFloorY + 5.0, bossRoomZc - 15, Math.PI / 2,  0xff3300, true);
+    createWallTorch(srX + bossRoomW / 2 - 0.2, bossFloorY + 5.0, bossRoomZc - 15, -Math.PI / 2, 0xff3300, false);
+    createWallTorch(srX - bossRoomW / 2 + 0.2, bossFloorY + 5.0, bossRoomZc + 15, Math.PI / 2,  0xff3300, false);
+    createWallTorch(srX + bossRoomW / 2 - 0.2, bossFloorY + 5.0, bossRoomZc + 15, -Math.PI / 2, 0xff3300, true);
 
     // Luz central neutra da arena
     const arenaLight = new THREE.PointLight(0xffddaa, 2.0, 18);
@@ -873,19 +1019,44 @@ export function buildStoryMap(scene) {
         worldGroup.add(capWall); colliders.push(capWall);
     }
 
-    // GLB posicionado 20u a norte do fecho do poço → sem escadas visíveis
-    const glbZ    = mainZ0 - 100;  // z=-130: afastado da sala de extensão (evita sobreposição)
-    // Portal de regresso: entre o spawn (glbZ-15 = z=-65) e a entrada do GLB (z=-50)
-    // Player teleporta virado para sul (+z) → portal deve estar a sul (z maior) do spawn
-    const mainZ1  = glbZ + 5;     // z=-45: portal 20u à frente do spawn (a sul)
+    // GLB posicionado 100u a norte do fecho do poço → longe da sala de extensão e boss room
+    const glbZ    = mainZ0 - 100;  // z=-130
+    // Portal de regresso: fica a 10u a sul do centro do GLB (dentro dos corredores)
+    const mainZ1  = glbZ + 10;    // z=-120: portal suficientemente dentro do GLB
 
-    // Colider invisível de chão — cobre toda a área da sala 7× antes do GLB carregar
+    // Colider invisível de chão — cobre TODA a área das backrooms (muito largo para evitar quedas)
     const secFloorBox = new THREE.Mesh(
-        new THREE.BoxGeometry(100, 0.3, 90),
+        new THREE.BoxGeometry(400, 0.3, 400),
         new THREE.MeshBasicMaterial({ visible: false })
     );
     secFloorBox.position.set(stairX, secFloorY - 0.15, glbZ - 40);
     worldGroup.add(secFloorBox); colliders.push(secFloorBox);
+
+    // Paredes invisíveis de contenção das backrooms (underground only).
+    // IMPORTANTE: a altura cobre apenas a zona subterrânea (y = secFloorY a y ≈ 0)
+    // para NÃO bloquear o jogador à superfície (y=3) — nomeadamente na salinha e boss room.
+    // A parede Sul é colocada a z = glbZ + 50 = -80, entre a boss room (z=-85) e as backrooms,
+    // longe da salinha (z=-48 a z=-73) para evitar bloqueio ao nível da superfície.
+    const brWallH   = Math.abs(secFloorY) + 1;   // 9u: y=-8 até y=1 (só underground)
+    const brWallCY  = secFloorY + brWallH / 2;   // centro y = -3.5
+    const brWallMat = new THREE.MeshBasicMaterial({ visible: false });
+    // Limites explícitos (não derivados de brBound + offset que causava z=-50):
+    const brWestX  = stairX - 130;      // x=10
+    const brEastX  = stairX + 130;      // x=270
+    const brNorthZ = glbZ - 120;        // z=-250 (longe a norte)
+    const brSouthZ = glbZ + 50;         // z=-80 (entre boss room z=-85 e backrooms z=-130)
+    const brLenX   = brEastX - brWestX; // 260u
+    const brLenZ   = Math.abs(brNorthZ - brSouthZ); // 170u
+    for (const [wx, wz, ww, wd] of [
+        [brWestX,               (brNorthZ + brSouthZ) / 2, 1,     brLenZ],  // oeste
+        [brEastX,               (brNorthZ + brSouthZ) / 2, 1,     brLenZ],  // este
+        [(brWestX + brEastX) / 2, brNorthZ,                brLenX, 1],       // norte
+        [(brWestX + brEastX) / 2, brSouthZ,                brLenX, 1],       // sul (z=-80)
+    ]) {
+        const bw = new THREE.Mesh(new THREE.BoxGeometry(ww, brWallH, wd), brWallMat);
+        bw.position.set(wx, brWallCY, wz);
+        worldGroup.add(bw); colliders.push(bw);
+    }
 
     // Carregar o GLB das backrooms — escala 7× para sala grande e acessível
     _propLoader.load('./ObjetosExportados/backrooms_vr_room_baked.glb', (gltf) => {
@@ -907,26 +1078,29 @@ export function buildStoryMap(scene) {
     }, undefined, err => console.warn('[world_story] backrooms_vr_room_baked.glb:', err));
 
     // Portal de regresso — visível dos dois lados, com luz azul para se destacar
+    // Altura reduzida (3u) e fundo alinhado ao chão (secFloorY) para caber nos corredores
+    const portalH   = 3.2;   // altura do portal (menor que secH=5 para caber no corredor)
+    const portalCY  = secFloorY + portalH / 2 + 0.05; // centro y: fundo no chão
     const matReturn = new THREE.MeshStandardMaterial({
         color: 0x0088ff,
         emissive: new THREE.Color(0x0044ff),
         emissiveIntensity: 3.0,
         side: THREE.DoubleSide,
     });
-    const returnMark = new THREE.Mesh(new THREE.PlaneGeometry(6, secH + 1), matReturn);
-    returnMark.position.set(stairX, secFloorY + secHalf, mainZ1);
+    const returnMark = new THREE.Mesh(new THREE.PlaneGeometry(4, portalH), matReturn);
+    returnMark.position.set(stairX, portalCY, mainZ1);
     worldGroup.add(returnMark);
 
     // Luz azul junto ao portal
-    const portalLight = new THREE.PointLight(0x2255ff, 4.0, 25);
-    portalLight.position.set(stairX, secFloorY + secHalf + 1, mainZ1 + 1);
+    const portalLight = new THREE.PointLight(0x2255ff, 4.0, 20);
+    portalLight.position.set(stairX, secFloorY + 2, mainZ1 + 1);
     scene.add(portalLight);
 
     const returnTriggerMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(6, secH + 2, 2.0),
+        new THREE.BoxGeometry(4, portalH + 1, 2.0),
         new THREE.MeshBasicMaterial({ visible: false })
     );
-    returnTriggerMesh.position.set(stairX, secFloorY + secHalf, mainZ1 + 0.5);
+    returnTriggerMesh.position.set(stairX, portalCY, mainZ1 + 0.5);
     worldGroup.add(returnTriggerMesh);
 
     // Tochas do nível 1 (4 com PointLight, 4 só visuais — reduz PointLights de 8 para 4)
@@ -1078,7 +1252,8 @@ export function buildStoryMap(scene) {
             returnTrigger:    returnTriggerMesh,
             returnSpawn:      new THREE.Vector3(l2X, 3, l2Z + 5),
             torchTrigger:     torchTriggerMesh,
-            backroomsSpawn:   new THREE.Vector3(stairX, secFloorY + 1.5, glbZ - 15),
+            backroomsSpawn:   new THREE.Vector3(stairX, secFloorY + 1.5, glbZ),  // centro do GLB
+            bossRoomSpawn:    new THREE.Vector3(srX, bossFloorY + 3, bossRoomZc), // centro da sala do boss
             pendulums,
             spikeTrapZones,
             keyDoor,   // referência à porta-chave — app.js abre quando chave é apanhada
