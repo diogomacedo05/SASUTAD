@@ -1118,14 +1118,14 @@ export function buildStoryMap(scene) {
         worldGroup.add(capWall); colliders.push(capWall);
     }
 
-    // GLB posicionado 100u a norte do fecho do poço → longe da sala de extensão e boss room
-    const glbZ = mainZ0 - 100;  // z=-130
+    // GLB posicionado 200u a norte do fecho do poço — muito afastado para não sobrepor
+    const glbZ = mainZ0 - 200;  // z=-230 (bem longe)
     // Portal de regresso: fica a 10u a sul do centro do GLB (dentro dos corredores)
-    const mainZ1 = glbZ + 10;    // z=-120: portal suficientemente dentro do GLB
+    const mainZ1 = glbZ + 10;    // z=-220: portal suficientemente dentro do GLB
 
-    // Colider invisível de chão — cobre TODA a área das backrooms (muito largo para evitar quedas)
+    // Colider invisível de chão — cobre a área das backrooms (escala 2.5×)
     const secFloorBox = new THREE.Mesh(
-        new THREE.BoxGeometry(400, 0.3, 400),
+        new THREE.BoxGeometry(350, 0.3, 350),
         new THREE.MeshBasicMaterial({ visible: false })
     );
     secFloorBox.position.set(stairX, secFloorY - 0.15, glbZ - 40);
@@ -1139,13 +1139,13 @@ export function buildStoryMap(scene) {
     const brWallH = Math.abs(secFloorY) + 1;   // 9u: y=-8 até y=1 (só underground)
     const brWallCY = secFloorY + brWallH / 2;   // centro y = -3.5
     const brWallMat = new THREE.MeshBasicMaterial({ visible: false });
-    // Limites explícitos (não derivados de brBound + offset que causava z=-50):
-    const brWestX = stairX - 130;      // x=10
-    const brEastX = stairX + 130;      // x=270
-    const brNorthZ = glbZ - 120;        // z=-250 (longe a norte)
-    const brSouthZ = glbZ + 50;         // z=-80 (entre boss room z=-85 e backrooms z=-130)
-    const brLenX = brEastX - brWestX; // 260u
-    const brLenZ = Math.abs(brNorthZ - brSouthZ); // 170u
+    // Limites adequados para escala 2.5×:
+    const brWestX = stairX - 150;      // x=-10 (expandido)
+    const brEastX = stairX + 150;      // x=290 (expandido)
+    const brNorthZ = glbZ - 140;        // z=-370 (bem a norte)
+    const brSouthZ = glbZ + 50;         // z=-180 (espaço entre boss room e backrooms)
+    const brLenX = brEastX - brWestX; // 300u
+    const brLenZ = Math.abs(brNorthZ - brSouthZ); // 190u
     for (const [wx, wz, ww, wd] of [
         [brWestX, (brNorthZ + brSouthZ) / 2, 1, brLenZ],  // oeste
         [brEastX, (brNorthZ + brSouthZ) / 2, 1, brLenZ],  // este
@@ -1157,10 +1157,10 @@ export function buildStoryMap(scene) {
         worldGroup.add(bw); colliders.push(bw);
     }
 
-    // Carregar o GLB das backrooms — escala 7× para sala grande e acessível
-    _propLoader.load('./ObjetosExportados/backrooms_vr_room_baked.glb', (gltf) => {
+    // Carregar o GLB das backrooms — escala 2.5× para tamanho adequado e acessível
+    _propLoader.load('./ObjetosExportados/original_backrooms.glb', (gltf) => {
         const room = gltf.scene;
-        room.scale.set(7, 7, 7);
+        room.scale.set(2.5, 2.5, 2.5);
         room.updateMatrixWorld(true);
         const bbox = new THREE.Box3().setFromObject(room);
         const yCorr = -bbox.min.y;
@@ -1173,8 +1173,8 @@ export function buildStoryMap(scene) {
             }
         });
         worldGroup.add(room);
-        console.log('[world_story] backrooms GLB | tamanho (7×):', bbox.getSize(new THREE.Vector3()));
-    }, undefined, err => console.warn('[world_story] backrooms_vr_room_baked.glb:', err));
+        console.log('[world_story] backrooms GLB | tamanho (2.5×):', bbox.getSize(new THREE.Vector3()));
+    }, undefined, err => console.warn('[world_story] original_backrooms.glb:', err));
 
     // Portal de regresso — visível dos dois lados, com luz azul para se destacar
     // Altura reduzida (3u) e fundo alinhado ao chão (secFloorY) para caber nos corredores
@@ -1401,20 +1401,20 @@ export function buildStoryMap(scene) {
 
     // Gaiolas de esqueleto penduradas do tecto — paredes laterais e sul da arena
     loadCeilingProp('./ObjetosExportados/low_poly_skeleton_in_cage.glb', [
-        [l2X - l2W / 2 + 0.5, l2H, l2Z,              Math.PI / 2],
-        [l2X + l2W / 2 - 0.5, l2H, l2Z,             -Math.PI / 2],
-        [l2X,                  l2H, l2Z + l2D / 2 - 0.5, 0],
-    ], 1.0);
+        [l2X - l2W / 2 + 2, l2H, l2Z,              Math.PI / 2],
+        [l2X + l2W / 2 - 2, l2H, l2Z,             -Math.PI / 2],
+        [l2X,               l2H, l2Z + l2D / 2 - 1.5, 0],
+    ], 1.3);
 
     // ── 3ª Sala: Salinha de Recompensa ────────────────────────────────────────────
     // extN=-84 = parede sul (entrada da lava). srN=-109 = parede norte.
     // Cela nordeste (x=151..158, z=-109..-100) — não colocar nada lá.
 
     loadCeilingProp('./ObjetosExportados/low_poly_skeleton_in_cage.glb', [
-        [srX - srW / 2 + 0.5, l2H, srZ,      Math.PI / 2],
-        [srX,                 l2H, srN + 6,   0],            // afastado da parede/escadaria
-        [srX - 10,            l2H, extN - 4,  0],
-    ], 1.0);
+        [srX - srW / 2 + 2, l2H, srZ,      Math.PI / 2],     // afastado da parede oeste
+        [srX,               l2H, srN + 6,   0],              // afastado da parede/escadaria
+        [srX - 10,          l2H, extN - 4,  0],
+    ], 1.3);
 
     loadBreakableCrate([
         [srX - srW / 2 + 1.5, 0, srN + 2.5, 0],            // canto NW
@@ -1452,7 +1452,7 @@ export function buildStoryMap(scene) {
             returnTrigger: returnTriggerMesh,
             returnSpawn: new THREE.Vector3(l2X, 3, l2Z + 5),
             torchTrigger: torchTriggerMesh,
-            backroomsSpawn: new THREE.Vector3(stairX, secFloorY + 1.5, glbZ),  // centro do GLB
+            backroomsSpawn: new THREE.Vector3(stairX, secFloorY + 3, glbZ),  // dentro da sala (3u acima do chão)
             bossRoomSpawn: new THREE.Vector3(srX, bossFloorY + 3, bossRoomZc), // centro da sala do boss
             pendulums,
             spikeTrapZones,

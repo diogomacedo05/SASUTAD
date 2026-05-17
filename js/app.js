@@ -2050,6 +2050,7 @@ const guiParams = {
     'FOV': 75,
     'Neblina': 0.02,
     'Hitboxes': false,
+    'Mostrar Coordenadas': false,
     'Modo Deus': false,
     'Noclip': false,
     'Matar Todos': () => {
@@ -2100,6 +2101,7 @@ fCam.add(guiParams, 'Neblina', 0, 0.06, 0.002).onChange(v => { nevoeiroOriginal.
 
 const fDebug = gui.addFolder('Debug');
 fDebug.add(guiParams, 'Hitboxes').onChange(v => rebuildHitboxHelpers(v));
+fDebug.add(guiParams, 'Mostrar Coordenadas');
 fDebug.add(guiParams, 'Modo Deus').onChange(v => { godMode = v; });
 fDebug.add(guiParams, 'Noclip').onChange(v => {
     modoViagemAtivo = v;
@@ -2359,6 +2361,25 @@ function loop() {
         }
         _fpsFrames = 0;
         _fpsLastTime = _now;
+    }
+
+    // Mostrar coordenadas do jogador
+    if (guiParams['Mostrar Coordenadas']) {
+        let coordsDiv = document.getElementById('coords-display');
+        if (!coordsDiv) {
+            coordsDiv = document.createElement('div');
+            coordsDiv.id = 'coords-display';
+            coordsDiv.style.cssText = 'position: fixed; top: 50px; left: 10px; color: #00ff00; font-family: monospace; font-size: 12px; text-shadow: 0 0 6px rgba(0,255,0,0.5); pointer-events: none; z-index: 100;';
+            document.body.appendChild(coordsDiv);
+        }
+        coordsDiv.style.display = 'block';
+        const x = camara.position.x.toFixed(2);
+        const y = camara.position.y.toFixed(2);
+        const z = camara.position.z.toFixed(2);
+        coordsDiv.textContent = `X: ${x} Y: ${y} Z: ${z}`;
+    } else {
+        const coordsDiv = document.getElementById('coords-display');
+        if (coordsDiv) coordsDiv.style.display = 'none';
     }
 
     camara.rotation.y = mouseLook.yaw;
