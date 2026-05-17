@@ -65,11 +65,15 @@ export class BossRobot {
         // Temporizador de morte
         this.deathTimer = 0;
 
-        // Flags de ataque
+        // Flags de ataque — controlados por temporizador (mais fiável que action.time)
         this._punchDamageDealt = false;
         this._punchInProgress  = false;
+        this._punchTimer       = 0;
+        this._punchDuration    = 0.8;   // atualizado ao carregar o modelo
         this._shootDamageDealt = false;
         this._shootInProgress  = false;
+        this._shootTimer       = 0;
+        this._shootDuration    = 0.8;   // atualizado ao carregar o modelo
 
         // Invencibilidade (iframes)
         this.invincibleTime  = 0.8;
@@ -126,26 +130,11 @@ export class BossRobot {
 
             gltf.animations.forEach(clip => {
                 const n = clip.name.toLowerCase().trim();
-                
-                // Idle
-                if (n.includes('idle'))
-                    this.actions['idle'] = this.mixer.clipAction(clip);
-                
-                // Walk — 3x speed
-                if (n.includes('walk'))
-                    this.actions['walk'] = this.mixer.clipAction(clip);
-                
-                // Shoot/Aiming — 2x speed
-                if (n.includes('aiming') || n.includes('shoot'))
-                    this.actions['shoot'] = this.mixer.clipAction(clip);
-                
-                // Punch — 2x speed
-                if (n.includes('punch'))
-                    this.actions['punch'] = this.mixer.clipAction(clip);
-                
-                // Death — 4x speed
-                if (n.includes('death') || n.includes('die'))
-                    this.actions['death'] = this.mixer.clipAction(clip);
+                if (n.includes('idle'))                          this.actions['idle']  = this.mixer.clipAction(clip);
+                if (n.includes('walk'))                          this.actions['walk']  = this.mixer.clipAction(clip);
+                if (n.includes('aiming') || n.includes('shoot')) this.actions['shoot'] = this.mixer.clipAction(clip);
+                if (n.includes('punch'))                         this.actions['punch'] = this.mixer.clipAction(clip);
+                if (n.includes('death') || n.includes('die'))    this.actions['death'] = this.mixer.clipAction(clip);
             });
 
             // Fallbacks
@@ -155,35 +144,35 @@ export class BossRobot {
             if (!this.actions['punch']) this.actions['punch'] = this.actions['idle'];
             if (!this.actions['death']) this.actions['death'] = this.actions['idle'];
 
-            // Aplicar speed multipliers
+            // Velocidades
             if (this.actions['walk'])  this.actions['walk'].timeScale  = 1.0;
             if (this.actions['shoot']) this.actions['shoot'].timeScale = 2.0;
             if (this.actions['punch']) this.actions['punch'].timeScale = 2.0;
             if (this.actions['death']) this.actions['death'].timeScale = 4.0;
 
+            // Durações reais (já divididas pelo timeScale) — usadas no temporizador de ataque
+            const shootClip = this.actions['shoot']?.getClip?.();
+            const punchClip = this.actions['punch']?.getClip?.();
+            this._shootDuration = shootClip ? shootClip.duration / 2.0 : 0.8;
+            this._punchDuration = punchClip ? punchClip.duration / 2.0 : 0.7;
+
             this.playAnimation('idle');
         }
 
-        console.log('[BossRobot] Animações mapeadas:', Object.keys(this.actions));
+        console.log('[BossRobot] Animações | shoot:', this._shootDuration.toFixed(2), 's | punch:', this._punchDuration.toFixed(2), 's');
     }
 
     // ── Animação ────────────────────────────────────────────────────────────────
     playAnimation(name, once = false) {
         if (!this.mixer || !this.actions[name]) return;
-        
-        // Se há um soco em curso, nada o interrompe
-        if (this._punchInProgress && name !== 'punch') return;
-        
         const action = this.actions[name];
         if (this.currentAction === action && !once) return;
-        
-        if (this.currentAction) this.currentAction.fadeOut(0.15);
-        action.reset().fadeIn(0.15).play();
+        if (this.currentAction) this.currentAction.fadeOut(0.12);
+        action.reset().fadeIn(0.12).play();
         this.currentAction = action;
-        
         if (once) {
             action.setLoop(THREE.LoopOnce);
-            action.clampWhenFinished = false;
+            action.clampWhenFinished = true; // fica no último frame — não reset para 0
         }
     }
 
@@ -274,145 +263,113 @@ export class BossRobot {
 
         if (!this.isActive) return null;
 
-        // Ancorar ao chão — sem gravidade, posição forçada
+        // Ancorar ao chão
         this.container.position.y = this.floorY + 0.1;
 
-        // Distância ao jogador
+        // Cooldowns
+        if (this.punchCooldown   > 0) this.punchCooldown   -= delta;
+        if (this.shootCooldown   > 0) this.shootCooldown   -= delta;
+        if (this.invincibleTimer > 0) this.invincibleTimer -= delta;
+
+        // Distância ao jogador (XZ)
         const dx   = playerPos.x - this.container.position.x;
         const dz   = playerPos.z - this.container.position.z;
         const dist = Math.hypot(dx, dz);
 
-        // Cooldowns
-        if (this.punchCooldown  > 0) this.punchCooldown  -= delta;
-        if (this.shootCooldown  > 0) this.shootCooldown  -= delta;
-        if (this.invincibleTimer > 0) this.invincibleTimer -= delta;
-
         // ── HIT STUN ─────────────────────────────────────────────────────────────
         if (this.state === 'HIT') {
             this.hitStunTimer -= delta;
-            if (this.hitStunTimer <= 0) {
-                this.state = 'CHASE';
-            }
+            if (this.hitStunTimer <= 0) this.state = 'CHASE';
             this._lookAt(playerPos);
             return null;
         }
 
-        // ── IDLE → CHASE ─────────────────────────────────────────────────────────
-        if (this.state === 'IDLE') {
-            this.playAnimation('idle');
-            if (dist < this.aggroRange) this.state = 'CHASE';
-            return null;
-        }
-
-        // ── Virar sempre para o jogador ──────────────────────────────────────────
+        // Virar para o jogador em todos os outros estados
         this._lookAt(playerPos);
 
-        // ── PERTO: SOCO PARA AFASTAR ─────────────────────────────────────────────
-        if (dist <= this.punchRange) {
-            this.state = 'PUNCH';
+        // ── EM ATAQUE: avançar timers e retornar dano no momento certo ────────────
+        if (this._punchInProgress) {
+            this._punchTimer += delta;
+            // Dano a 33% da duração do soco
+            if (!this._punchDamageDealt && this._punchTimer >= this._punchDuration * 0.33) {
+                this._punchDamageDealt = true;
+                return { type: 'melee', damage: this.damage };
+            }
+            // Fim do soco
+            if (this._punchTimer >= this._punchDuration) {
+                this._punchInProgress = false;
+                this._punchTimer = 0;
+                this.currentAction = null;
+            }
+            return null;
+        }
 
-            // Iniciar novo soco quando cooldown terminou
-            if (this.punchCooldown <= 0 && !this._punchInProgress) {
+        if (this._shootInProgress) {
+            this._shootTimer += delta;
+            // Disparo a 40% da duração da animação
+            if (!this._shootDamageDealt && this._shootTimer >= this._shootDuration * 0.40) {
+                this._shootDamageDealt = true;
+                return { type: 'projectile', damage: this.damage };
+            }
+            // Fim do disparo
+            if (this._shootTimer >= this._shootDuration) {
+                this._shootInProgress = false;
+                this._shootTimer = 0;
+                this.currentAction = null;
+            }
+            return null;
+        }
+
+        // ── PERTO: SOCO ────────────────────────────────────────────────────────
+        if (dist <= this.punchRange) {
+            if (this.punchCooldown <= 0) {
+                this.state             = 'PUNCH';
                 this._punchInProgress  = true;
                 this._punchDamageDealt = false;
-                this.punchCooldown = this.punchCooldownTime;
+                this._punchTimer       = 0;
+                this.punchCooldown     = this.punchCooldownTime;
                 this.playAnimation('punch', true);
-            }
-
-            // Monitorizar progresso do soco para aplicar dano
-            if (this._punchInProgress) {
-                const punchAction = this.actions['punch'];
-                if (punchAction) {
-                    const clipDur = punchAction.getClip?.()?.duration
-                                 ?? punchAction._clip?.duration
-                                 ?? 1.0;
-
-                    // Aplicar dano a 33% do clip
-                    if (!this._punchDamageDealt && punchAction.time >= clipDur * 0.33) {
-                        this._punchDamageDealt = true;
-                        return { type: 'melee', damage: this.damage };
-                    }
-
-                    // Fim do soco
-                    if (punchAction.time >= clipDur - 0.05) {
-                        this._punchInProgress = false;
-                        punchAction.stop();
-                        this.currentAction = null;
-                    }
-                }
-            } else if (this.punchCooldown > 0) {
+            } else {
+                this.state = 'PUNCH';
                 this.playAnimation('idle');
             }
-
             return null;
         }
 
-        // ── LONGE: DISPARAR ──────────────────────────────────────────────────────
-        if (dist <= this.shootRange && dist > this.punchRange) {
-            this.state = 'SHOOT';
-
-            // Iniciar novo disparo quando cooldown terminou
-            if (this.shootCooldown <= 0 && !this._shootInProgress) {
+        // ── MÉDIO: DISPARAR ────────────────────────────────────────────────────
+        if (dist <= this.shootRange) {
+            if (this.shootCooldown <= 0) {
+                this.state             = 'SHOOT';
                 this._shootInProgress  = true;
                 this._shootDamageDealt = false;
-                this.shootCooldown = this.shootCooldownTime;
+                this._shootTimer       = 0;
+                this.shootCooldown     = this.shootCooldownTime;
                 this.playAnimation('shoot', true);
-            }
-
-            // Monitorizar progresso do disparo
-            if (this._shootInProgress) {
-                const shootAction = this.actions['shoot'];
-                if (shootAction) {
-                    const clipDur = shootAction.getClip?.()?.duration
-                                 ?? shootAction._clip?.duration
-                                 ?? 1.0;
-
-                    // Disparar a 40% do clip (momento visual de tiro)
-                    if (!this._shootDamageDealt && shootAction.time >= clipDur * 0.40) {
-                        this._shootDamageDealt = true;
-                        return { type: 'projectile', damage: this.damage };
-                    }
-
-                    // Fim do disparo
-                    if (shootAction.time >= clipDur - 0.05) {
-                        this._shootInProgress = false;
-                        shootAction.stop();
-                        this.currentAction = null;
-                    }
-                }
-            } else if (this.shootCooldown > 0) {
+            } else {
+                this.state = 'SHOOT';
                 this.playAnimation('idle');
             }
-
             return null;
         }
 
-        // ── PERSEGUIR ────────────────────────────────────────────────────────────
-        if (dist > this.shootRange) {
-            this.state = 'CHASE';
-            this.playAnimation('walk');
+        // ── LONGE: PERSEGUIR ───────────────────────────────────────────────────
+        this.state = 'CHASE';
+        this.playAnimation('walk');
 
-            // Mover na direção do jogador, respeitando arena bounds
-            const moveSpeed = this.speed * delta;
-            const moveX = (dx / dist) * moveSpeed;
-            const moveZ = (dz / dist) * moveSpeed;
+        const moveSpeed = this.speed * delta;
+        const nx = dx / dist;
+        const nz = dz / dist;
 
-            if (this.arenaBounds) {
-                this.container.position.x = Math.max(
-                    this.arenaBounds.minX,
-                    Math.min(this.arenaBounds.maxX, this.container.position.x + moveX)
-                );
-                this.container.position.z = Math.max(
-                    this.arenaBounds.minZ,
-                    Math.min(this.arenaBounds.maxZ, this.container.position.z + moveZ)
-                );
-            } else {
-                this.container.position.x += moveX;
-                this.container.position.z += moveZ;
-            }
+        let newX = this.container.position.x + nx * moveSpeed;
+        let newZ = this.container.position.z + nz * moveSpeed;
 
-            return null;
+        if (this.arenaBounds) {
+            newX = Math.max(this.arenaBounds.minX, Math.min(this.arenaBounds.maxX, newX));
+            newZ = Math.max(this.arenaBounds.minZ, Math.min(this.arenaBounds.maxZ, newZ));
         }
+
+        this.container.position.x = newX;
+        this.container.position.z = newZ;
 
         return null;
     }

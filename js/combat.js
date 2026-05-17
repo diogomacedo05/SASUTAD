@@ -175,6 +175,7 @@ export class Combat {
 
         const inimigos = this._getInimigos();
         const boss = this._getBoss();
+        const bossRobot = this._getBossRobot();
 
         for (let k = 0; k < pellets; k++) {
             // Direção do chumbo com dispersão aleatória
@@ -222,10 +223,9 @@ export class Combat {
                 }
             }
 
-            // Mesmo check raio-esfera analítico para o boss (esfera maior: raio ~2.8 u)
+            // Mesmo check raio-esfera analítico para o boss do nível 1
             if (!bestEnemy && boss && boss.state !== 'DEAD' && boss.isActive) {
                 const bcy = boss.container.position.y + boss.colliderOffsetY;
-                // Reuse pre-allocated vectors — avoids 2 allocs per boss check per pellet
                 _cbtVec3B.set(boss.container.position.x, bcy, boss.container.position.z);
                 const bc = _cbtVec3B;
                 const br = boss.colliderSphere?.radius ?? 1.2;
@@ -242,6 +242,28 @@ export class Combat {
                         const dmgResult = boss.takeDamage(pelletDamage, 'shotgun');
                         if (dmgResult === 'phase2') showBossMessage('☠ O ENTERRADO ACORDA — A TERRA TREME! ☠', 3.0);
                         if (eraVivo && boss.state === 'DEAD') this._onBossDefeated();
+                    }
+                }
+            }
+
+            // Check raio-esfera para o boss robot do nível 2 (esfera raio 2.0)
+            if (!bestEnemy && bossRobot && bossRobot.state !== 'DEAD' && bossRobot.isActive) {
+                const rcy = bossRobot.container.position.y + bossRobot.colliderOffsetY;
+                _cbtVec3B.set(bossRobot.container.position.x, rcy, bossRobot.container.position.z);
+                const rr = bossRobot.colliderSphere?.radius ?? 2.0;
+                const roc = _cbtVec3C.subVectors(this._camara.position, _cbtVec3B);
+                const rb = roc.dot(pelletDir);
+                const rcc = roc.dot(roc) - rr * rr;
+                const rdisc = rb * rb - rcc;
+                if (rdisc >= 0) {
+                    const rtHit = -rb - Math.sqrt(rdisc);
+                    if (rtHit > 0 && rtHit < bestT) {
+                        fezHit = true;
+                        if (!primeiroHitPoint) primeiroHitPoint = this._camara.position.clone().addScaledVector(pelletDir, rtHit);
+                        const eraVivo = bossRobot.state !== 'DEAD';
+                        const dmgResult = bossRobot.takeDamage(pelletDamage, 'shotgun');
+                        if (dmgResult === 'phase2') showBossMessage('⚡ ROBOT FASE 2 ATIVADA! ⚡', 2.5);
+                        if (eraVivo && bossRobot.state === 'DEAD') this._onBossRobotDefeated();
                     }
                 }
             }

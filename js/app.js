@@ -417,6 +417,11 @@ let gruntModelGLTF = null;       // GLTF pré-carregado do mutant_grunt (partilh
 let deathmatchManager = null;     // instância do DeathmatchManager (ativo só no modo deathmatch)
 let bossArenaMessageShown = false; // garante que a mensagem de aviso só aparece uma vez
 let bossArenaClosingTimer = -1;    // segundos até a porta da arena fechar após abrir
+// Robot boss door (nível 2 — sala do boss acima da salinha)
+let bossRobotDoorRef = null;          // referência à porta da arena do robot
+let bossRobotArenaMessageShown = false; // mensagem de aviso do robot (uma vez)
+let bossRobotArenaClosingTimer = -1;    // timer de fecho da porta do robot
+let bossRobotPortalActive = false;      // true quando portal pós-robot aparece (destino: nível 3)
 let returnTriggerRef = null;  // trigger de regresso à superfície (sala secreta subterrânea)
 let torchTriggerRef = null;  // hitbox da tocha da spawn room → teleporte backrooms
 let torchLights = [];  // { light, flameMesh, emberMesh, baseIntensity } — para flickering
@@ -468,6 +473,10 @@ function carregarMapa(mapId) {
     bossSpawnPos = null;
     bossArenaMessageShown = false;
     bossArenaClosingTimer = -1;
+    bossRobotDoorRef = null;
+    bossRobotArenaMessageShown = false;
+    bossRobotArenaClosingTimer = -1;
+    bossRobotPortalActive = false;
     returnTriggerRef = null;
     torchTriggerRef = null;
     if (boss) { cena.remove(boss.container); boss = null; }
@@ -513,6 +522,7 @@ function carregarMapa(mapId) {
     if (data.elevadores) elevadores.push(...data.elevadores);
     if (data.tetos) tetos.push(...data.tetos);
     if (data.bossDoor) bossDoorRef = data.bossDoor;
+    if (data.bossRobotDoor) bossRobotDoorRef = data.bossRobotDoor;
     if (data.layout?.keyDoor) keyDoorRef2 = data.layout.keyDoor;
     if (data.layout?.lavaTexture) lavaTexture = data.layout.lavaTexture;
     if (data.layout?.lavaGeysers) lavaGeysers = data.layout.lavaGeysers;
@@ -987,12 +997,13 @@ function onBossDefeated() {
 function onBossRobotDefeated() {
     showBossMessage('ROBOT DESTRUÍDO!', 2.5);
     bossHpBar.style.display = 'none';
+    bossRobotPortalActive = true;   // portal leva ao nível 3 (placeholder), não ao deathmatch
 
     setTimeout(() => {
         if (!portalInstance || !bossRobotSpawnPos) return;
-        const robotFloorY = bossRobotSpawnPos.y - 1;
-        // Colocar o portal à frente do ponto de spawn do robot
-        portalInstance.position.set(bossRobotSpawnPos.x, robotFloorY, bossRobotSpawnPos.z - 3);
+        const robotFloorY = bossRobotSpawnPos.y;   // bossFloorY=6, o chão real da sala
+        // Colocar o portal no centro da sala (à frente do spawn do robot)
+        portalInstance.position.set(bossRobotSpawnPos.x, robotFloorY, bossRobotSpawnPos.z + 20);
         portalInstance.rotation.y = 0;
         portalInstance.updateMatrixWorld(true);
         const pBox = new THREE.Box3().setFromObject(portalInstance);
@@ -1056,10 +1067,23 @@ function avancarSala() {
         }
         pickKeyCarrier();
     } else if (salaAtual === 2) {
-        carregarMapa('deathmatch');
-        salaAtual = 4;
-        const spawn = layout?.spawn ? layout.spawn.clone() : new THREE.Vector3(0, 3, -25);
-        camara.position.copy(spawn);
+        if (bossRobotPortalActive) {
+            // Portal pós-robot → Nível 3 (placeholder "em breve")
+            carregarMapa('placeholder');
+            salaAtual = 3;
+            const spawn = layout?.spawn ? layout.spawn.clone() : new THREE.Vector3(0, 3, 4);
+            camara.position.copy(spawn);
+        } else {
+            // Portal normal nível 2 → Deathmatch (pit room)
+            carregarMapa('deathmatch');
+            salaAtual = 4;
+            const spawn = layout?.spawn ? layout.spawn.clone() : new THREE.Vector3(0, 3, -25);
+            camara.position.copy(spawn);
+            for (const ini of inimigos) {
+                if (ini?.container?.userData?.level === 4) ini.reset();
+                else { ini.container.visible = false; ini.state = 'DEAD'; }
+            }
+        }
         camara.rotation.set(0, Math.PI, 0);
         mouseLook.yaw = Math.PI;
         mouseLook.pitch = 0;
@@ -1071,11 +1095,6 @@ function avancarSala() {
         if (portalInstance) portalInstance.visible = false;
         portalCollider.userData.active = false;
         portalUnlocked = false;
-
-        for (const ini of inimigos) {
-            if (ini?.container?.userData?.level === 4) ini.reset();
-            else { ini.container.visible = false; ini.state = 'DEAD'; }
-        }
     }
 
     atualizarHUD();
@@ -2265,10 +2284,10 @@ document.addEventListener('keydown', (e) => {
                     const inimigosNivel2 = inimigos.filter(en => en?.container?.userData?.level === 2);
                     mostrarLevelComplete(
                         {
-                            title: 'FINAL DO NÍVEL 2',
+                            title: bossRobotPortalActive ? 'ROBOT DESTRUÍDO!' : 'FINAL DO NÍVEL 2',
                             killsText: `${inimigosNivel2.filter(en => en && en.state === 'DEAD').length}/${inimigosNivel2.length}`,
                             mode: 'nextLevel',
-                            buttonText: 'IR PARA O FOSSO (NÍVEL 3)',
+                            buttonText: bossRobotPortalActive ? 'IR PARA O NÍVEL 3' : 'IR PARA O FOSSO (NÍVEL 3)',
                             onNextLevel: avancarSala,
                             elapsedTime: relogio.elapsedTime,
                             levelStartTime: levelStartTime,
@@ -3104,28 +3123,44 @@ function loop() {
         if (boss.mixer) boss.mixer.update(delta);
     }
 
-    // ─ Robot do nível 2 (salinha com laser) ──────────────────────────────────────
-    if (jogoIniciado && bossRobot) {
-        // Ativação do robot quando o jogador entra na salinha
-        if (!bossRobot.isActive && salaAtual === 2) {
-            const distToRobot = Math.hypot(
-                camara.position.x - bossRobot.container.position.x,
-                camara.position.z - bossRobot.container.position.z
-            );
-            if (distToRobot < 25) {  // Ativa quando o jogador está a menos de 25u
-                bossRobot.isActive = true;
-                bossRobot.container.visible = true;
-                if (bossRobotSpawnPos) {
-                    // Arena bounds: toda a sala do boss (60u x 60u)
-                    bossRobot.arenaBounds = {
-                        minX: 110, maxX: 170,  // sala vai de x=110 até x=170
-                        minZ: -145, maxZ: -85,  // sala vai de z=-145 até z=-85
-                    };
-                }
-                showBossMessage('⚠ ROBOT DETECTADO! ⚠', 2.5);
+    // ─ Robot do nível 2 — porta + ativação (espelho da bossDoor do nível 1) ─────────
+    if (jogoIniciado && isLocked && bossRobot && bossRobot.state !== 'DEAD') {
+        // Fase 1 — Porta abre quando jogador sobe as escadas e está a <7u
+        // (y > 8 garante que o jogador já está ao nível do boss room, não nas escadas abaixo)
+        if (bossRobotDoorRef && !bossRobotDoorRef.userData.isOpen && !bossRobotDoorRef.userData.locked && camara.position.y > 8) {
+            bossRobotDoorRef.getWorldPosition(_tmpVec3A);
+            if (camara.position.distanceTo(_tmpVec3A) < 7) {
+                bossRobotDoorRef.userData.isOpen = true;
             }
         }
 
+        // Fase 2 — Timer de fecho da porta (arrancado pela fase 3)
+        if (bossRobotArenaClosingTimer > 0) {
+            bossRobotArenaClosingTimer -= delta;
+            if (bossRobotArenaClosingTimer <= 0) {
+                if (bossRobotDoorRef) { bossRobotDoorRef.userData.isOpen = false; bossRobotDoorRef.userData.locked = true; }
+                bossRobotArenaClosingTimer = -1;
+            }
+        }
+
+        // Fase 3 — Ativar robot quando o jogador entra na arena (dist ao centro < 25u)
+        if (!bossRobot.isActive && !bossRobotArenaMessageShown) {
+            const arenaCenter = bossRobotDoorRef?.userData.arenaCenter;
+            if (arenaCenter && camara.position.distanceTo(arenaCenter) < 25) {
+                bossRobotArenaMessageShown = true;
+                bossRobot.isActive = true;
+                bossRobot.container.visible = true;
+                bossRobot.arenaBounds = layout?.bossRobotArenaBounds ?? {
+                    minX: bossRobotSpawnPos.x - 28, maxX: bossRobotSpawnPos.x + 28,
+                    minZ: bossRobotSpawnPos.z - 10, maxZ: bossRobotSpawnPos.z + 50,
+                };
+                bossRobotArenaClosingTimer = 2.5;
+                showBossMessage('⚠ ROBOT DETECTADO — SEM SAÍDA! ⚠', 3.5);
+            }
+        }
+    }
+
+    if (jogoIniciado && bossRobot) {
         const robotResult = bossRobot.update(delta, camara.position, colliderBoxes);
         if (robotResult) {
             if (robotResult.type === 'melee') {
@@ -3162,13 +3197,13 @@ function loop() {
                 combat.projeteis.push({ mesh: laser, velocity: dir.multiplyScalar(16), lifetime: 4.0, type: 'robot_laser', damage: robotResult.damage });
             }
         }
-    } else if (jogoIniciado && bossRobot) {
-        if (bossRobot.mixer) bossRobot.mixer.update(delta);
     }
 
-    // Boss HP bar update
+    // Boss HP bar — mostra o boss ativo (nível 1 = O ENTERRADO, nível 2 = ROBOT ASSASSINO)
     if (boss && boss.isActive) {
-        updateBossHpBar(boss.health, boss.maxHealth, boss.isActive, boss.state === 'DEAD');
+        updateBossHpBar(boss.health, boss.maxHealth, boss.isActive, boss.state === 'DEAD', 'O ENTERRADO');
+    } else if (bossRobot && bossRobot.isActive) {
+        updateBossHpBar(bossRobot.health, bossRobot.maxHealth, bossRobot.isActive, bossRobot.state === 'DEAD', 'ROBOT ASSASSINO');
     } else {
         bossHpBar.style.display = 'none';
     }

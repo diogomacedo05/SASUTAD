@@ -50,7 +50,7 @@ bossHpBar.innerHTML = `
         margin-bottom:3px;
         text-shadow:0 0 6px #440000;
     ">&#9632;&#9632;&#9632; BOSS &#9632;&#9632;&#9632;</div>
-    <div style="
+    <div id="boss-hp-name" style="
         font-family:'Courier New',monospace;
         font-size:22px;
         font-weight:bold;
@@ -58,7 +58,7 @@ bossHpBar.innerHTML = `
         color:#ff2200;
         text-shadow:0 0 16px #ff0000, 0 0 32px #880000;
         margin-bottom:7px;
-    ">O ENTERRADO</div>
+    ">BOSS</div>
     <div style="
         background:rgba(5,0,0,0.92);
         border:2px solid #aa0000;
@@ -88,11 +88,13 @@ document.body.appendChild(bossHpBar);
  * @param {boolean} isActive - whether the boss is active
  * @param {boolean} isDead - whether the boss is dead
  */
-export function updateBossHpBar(health, maxHealth, isActive, isDead) {
+export function updateBossHpBar(health, maxHealth, isActive, isDead, bossName = 'BOSS') {
     const bossHpFill = document.getElementById('boss-hp-fill');
+    const bossHpName = document.getElementById('boss-hp-name');
     if (isActive) {
         bossHpBar.style.display = isDead ? 'none' : 'block';
         if (bossHpFill) bossHpFill.style.width = (health / maxHealth * 100) + '%';
+        if (bossHpName) bossHpName.textContent = bossName;
     } else {
         bossHpBar.style.display = 'none';
     }

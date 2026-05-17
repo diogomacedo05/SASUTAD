@@ -1052,6 +1052,30 @@ export function buildStoryMap(scene) {
         worldGroup.add(pillar); colliders.push(pillar);
     }
 
+    // ── PORTA DO BOSS ROBOT (entrada sul da sala do boss) ────────────────────────
+    // Ocupa o gap de stairOpenW=8u no centro da parede sul.
+    // Comportamento igual à bossDoor do nível 1: abre automaticamente quando o jogador
+    // se aproxima, fecha e tranca após 2.5 s ao entrar na arena.
+    const bossRobotDoorH = bossRoomH;   // 14u — altura total da sala
+    const bossRobotDoor = new THREE.Mesh(
+        new THREE.BoxGeometry(stairOpenW - 0.25, bossRobotDoorH, 0.35),
+        matDoor
+    );
+    bossRobotDoor.position.set(srX, bossFloorY + bossRobotDoorH / 2, bossRoomZS);
+    bossRobotDoor.castShadow = bossRobotDoor.receiveShadow = true;
+    bossRobotDoor.userData = {
+        isDoor: false,          // não é interativa manualmente
+        isBossRobotDoor: true,
+        isOpen: false,
+        locked: false,
+        closedY: bossFloorY + bossRobotDoorH / 2,               // y=13
+        openY:   bossFloorY + bossRobotDoorH + bossRobotDoorH / 2 + 0.2, // y=27.2
+        animSpeed: 3.0,
+        // Centro da arena para deteção de entrada do jogador em app.js
+        arenaCenter: new THREE.Vector3(srX, bossFloorY + 1, bossRoomZc),
+    };
+    worldGroup.add(bossRobotDoor); colliders.push(bossRobotDoor);
+
     // Iluminação do boss room (dramática: vermelho + roxo)
     const bossLight1 = new THREE.PointLight(0xff1100, 4.5, 40);
     bossLight1.position.set(srX, bossFloorY + 9, bossRoomZc);
@@ -1432,11 +1456,13 @@ export function buildStoryMap(scene) {
     return {
         worldGroup,
         colliders,
-        portas: [door1, bossDoor, keyDoor],
+        portas: [door1, bossDoor, keyDoor, bossRobotDoor],
         elevadores: [elevPlatform],
         bossDoor,
+        bossRobotDoor,   // porta da arena do robot (boss nível 2)
         bossSpawn: new THREE.Vector3(baX, roomHeight, baCZ),
-        bossRobotSpawn: new THREE.Vector3(140, 6, -150),  // robot no centro da sala do boss
+        // Spawn do robot: dentro da sala (perto da parede norte, fora do alcance visual inicial)
+        bossRobotSpawn: new THREE.Vector3(srX, bossFloorY, bossRoomZN + 10),  // z=-135
         tetos,
         torchLights,
         objetosAnimados: [weapon1, ammoRPG, ammoShotgun],
@@ -1455,6 +1481,13 @@ export function buildStoryMap(scene) {
             torchTrigger: torchTriggerMesh,
             backroomsSpawn: new THREE.Vector3(stairX, secFloorY + 3, glbZ),  // dentro da sala (3u acima do chão)
             bossRoomSpawn: new THREE.Vector3(srX, bossFloorY + 3, bossRoomZc), // centro da sala do boss
+            // Limites de arena do robot (usados em app.js para impedir fuga)
+            bossRobotArenaBounds: {
+                minX: srX - bossRoomW / 2 + 2,   // 112
+                maxX: srX + bossRoomW / 2 - 2,   // 168
+                minZ: bossRoomZN + 2,              // -143
+                maxZ: bossRoomZS - 2,              // -87
+            },
             pendulums,
             spikeTrapZones,
             keyDoor,   // referência à porta-chave — app.js abre quando chave é apanhada
