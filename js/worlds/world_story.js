@@ -1320,10 +1320,111 @@ export function buildStoryMap(scene) {
             (err) => console.warn(`[world_story] Não foi possível carregar ${path}:`, err));
     }
 
-    // Caveira (skull.glb) — na salinha do elevador, encostada à parede,
-    // para o jogador ver antes de subir. Escala reduzida + rotação 90° para o lado.
+    // ── DECORAÇÃO ─────────────────────────────────────────────────────────────────
+    // loadCeilingProp  — pendurado do tecto (topo do modelo fica em py)
+    // loadBreakableCrate — caixa quebrável com hitbox exportada em breakableCrates[]
+
+    function loadCeilingProp(path, positions, scale = 1.0) {
+        _propLoader.load(path, (gltf) => {
+            gltf.scene.scale.setScalar(scale);
+            gltf.scene.updateMatrixWorld(true);
+            const bbox = new THREE.Box3().setFromObject(gltf.scene);
+            const yCorrection = -bbox.max.y; // topo do modelo em y=0 -> somado a py
+            for (const [px, py, pz, rotY = 0] of positions) {
+                const clone = gltf.scene.clone(true);
+                clone.scale.setScalar(scale);
+                clone.position.set(px, py + yCorrection, pz);
+                clone.rotation.y = rotY;
+                clone.traverse(child => {
+                    if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; child.frustumCulled = false; }
+                });
+                worldGroup.add(clone);
+            }
+        }, undefined, err => console.warn(`[world_story] ${path}:`, err));
+    }
+
+    // Caixas quebráveis — um load, N clones; hitbox imediato em colliders[].
+    const breakableCrates = [];
+    function loadBreakableCrate(positions, scale = 0.85) {
+        const entries = [];
+        for (const [px, py, pz, rotY = 0] of positions) {
+            const HW = 0.7;
+            const hitbox = new THREE.Mesh(
+                new THREE.BoxGeometry(HW * 2, HW * 2, HW * 2),
+                new THREE.MeshBasicMaterial({ visible: false })
+            );
+            hitbox.position.set(px, py + HW, pz);
+            hitbox.userData.isBreakableCrate = true;
+            hitbox.userData.broken = false;
+            worldGroup.add(hitbox);
+            colliders.push(hitbox);
+            const entry = { hitbox, mesh: null, broken: false, px, py, pz, rotY };
+            hitbox.userData.crateEntry = entry;
+            breakableCrates.push(entry);
+            entries.push(entry);
+        }
+        _propLoader.load('./ObjetosExportados/psx_style_low_poly_crate_1.glb', (gltf) => {
+            gltf.scene.scale.setScalar(scale);
+            gltf.scene.updateMatrixWorld(true);
+            const bbox0 = new THREE.Box3().setFromObject(gltf.scene);
+            const sz   = bbox0.getSize(new THREE.Vector3());
+            const yOff = -bbox0.min.y;
+            for (const entry of entries) {
+                const mesh = gltf.scene.clone(true);
+                mesh.scale.setScalar(scale);
+                mesh.position.set(entry.px, entry.py + yOff, entry.pz);
+                mesh.rotation.y = entry.rotY;
+                mesh.traverse(c => {
+                    if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; c.frustumCulled = false; }
+                });
+                worldGroup.add(mesh);
+                entry.mesh = mesh;
+                // Ajustar hitbox ao tamanho real do GLB
+                entry.hitbox.geometry.dispose();
+                entry.hitbox.geometry = new THREE.BoxGeometry(sz.x, sz.y, sz.z);
+                entry.hitbox.position.set(entry.px, entry.py + sz.y / 2, entry.pz);
+            }
+        }, undefined, err => console.warn('[world_story] psx_crate:', err));
+    }
+
+    // ── 1ª Sala: Arena ────────────────────────────────────────────────────────────
+    // Plataformas cPlatW=12, cPlatD=12, cPlatH=3 centradas em l2X±18, l2Z±18.
+    // Canto exterior de cada plataforma = centro ± (cPlatW/2 - 1.5) = ±22.5 do l2X/l2Z.
+    // Sniper fica no CENTRO → caixa vai para o canto EXTERIOR (contra as paredes da arena).
+    const pco = 18 + cPlatW / 2 - 1.5; // platCornerOffset = 22.5
+    loadBreakableCrate([
+        [l2X - pco, cPlatH, l2Z - pco, 0],            // canto NW — contra parede oeste+norte
+        [l2X + pco, cPlatH, l2Z - pco, Math.PI / 2],  // canto NE — contra parede este+norte
+        [l2X - pco, cPlatH, l2Z + pco, -Math.PI / 2], // canto SW — contra parede oeste+sul
+        [l2X + pco, cPlatH, l2Z + pco, Math.PI],      // canto SE — contra parede este+sul
+    ], 0.85);
+
+    // Gaiolas de esqueleto penduradas do tecto — paredes laterais e sul da arena
+    loadCeilingProp('./ObjetosExportados/low_poly_skeleton_in_cage.glb', [
+        [l2X - l2W / 2 + 0.5, l2H, l2Z,              Math.PI / 2],
+        [l2X + l2W / 2 - 0.5, l2H, l2Z,             -Math.PI / 2],
+        [l2X,                  l2H, l2Z + l2D / 2 - 0.5, 0],
+    ], 1.0);
+
+    // ── 3ª Sala: Salinha de Recompensa ────────────────────────────────────────────
+    // extN=-84 = parede sul (entrada da lava). srN=-109 = parede norte.
+    // Cela nordeste (x=151..158, z=-109..-100) — não colocar nada lá.
+
+    loadCeilingProp('./ObjetosExportados/low_poly_skeleton_in_cage.glb', [
+        [srX - srW / 2 + 0.5, l2H, srZ,      Math.PI / 2],
+        [srX,                 l2H, srN + 6,   0],            // afastado da parede/escadaria
+        [srX - 10,            l2H, extN - 4,  0],
+    ], 1.0);
+
+    loadBreakableCrate([
+        [srX - srW / 2 + 1.5, 0, srN + 2.5, 0],            // canto NW
+        [srX - srW / 2 + 1.5, 0, srZ,        Math.PI / 3], // meio parede oeste
+        [srX - srW / 2 + 1.5, 0, extN - 4.5, Math.PI * 0.7], // canto SW (dentro da sala)
+    ], 0.85);
+
+    // Caveira — na salinha do elevador
     loadDecorProp('./ObjetosExportados/skull.glb', [
-        [room3X + room3W / 2 - 1.5, 0, room3Z - 3.0, Math.PI / 2],  // virada 90° para a sala
+        [room3X + room3W / 2 - 1.5, 0, room3Z - 3.0, Math.PI / 2],
     ], 0.4);
 
     scene.add(worldGroup);
@@ -1360,6 +1461,7 @@ export function buildStoryMap(scene) {
             lavaTexture: texLava,   // textura para UV scroll (cria efeito de lava a fluir)
             lavaGeysers,   // array de { mesh, phase, speed, baseY } para animar em app.js
             lavaHealthPickups,  // array de { mesh, active, respawnTimer } — kits de vida nas plataformas de parede
+            breakableCrates,    // array de { hitbox, mesh, broken } — caixas quebráveis
             lavaZone: {    // zona de dano: zMin..zMax excluindo entrada e saída do parkour
                 // extN=-84, exitPad centra em -82.75
                 // zMin = extN+3.5 → exclui o exitPad e última plataforma da zona de dano

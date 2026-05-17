@@ -405,6 +405,8 @@ let lavaZone = null;       // { zMin, zMax } — zona onde a lava causa dano
 let lavaDamTimer = 0;          // acumulador de tempo entre pulsos de dano da lava
 let geyserDamTimer = 0;          // acumulador de tempo entre pulsos de dano dos géiseres
 let lavaHealthPickups = [];       // { mesh, active, respawnTimer } — pacotes de vida nas plataformas de lava
+let breakableCrates   = [];       // { hitbox, mesh, broken } — caixas quebráveis do mapa
+let crateDebris       = [];       // { mesh, vel, life, maxLife } — fragmentos de caixa partida
 let bossSpawnPos = null;       // Vector3 com o ponto de spawn do boss
 let bossModelGLTF = null;       // GLTF pré-carregado do modelo do boss (partilhado entre mapas)
 let gruntModelGLTF = null;       // GLTF pré-carregado do mutant_grunt (partilhado com deathmatch)
@@ -481,6 +483,8 @@ function carregarMapa(mapId) {
     lavaDamTimer = 0;
     geyserDamTimer = 0;
     lavaHealthPickups = [];
+    breakableCrates.length = 0;
+    crateDebris.length = 0;
 
     const data = worldManager.load(mapId);
     if (!data) return;
@@ -508,6 +512,7 @@ function carregarMapa(mapId) {
     if (data.layout?.lavaGeysers) lavaGeysers = data.layout.lavaGeysers;
     if (data.layout?.lavaZone) lavaZone = data.layout.lavaZone;
     if (data.layout?.lavaHealthPickups) lavaHealthPickups = data.layout.lavaHealthPickups;
+    if (data.layout?.breakableCrates)   breakableCrates.push(...data.layout.breakableCrates);
     if (data.bossSpawn) bossSpawnPos = data.bossSpawn;
 
     if (data.bossSpawn) {
@@ -1244,6 +1249,7 @@ function droparMedkit(enemy) {
     const mk = criarInstanciaMedkit();
     if (!mk) return;
     snapObjectToFloor(mk, enemy.container.position.x, enemy.container.position.z);
+    mk.position.y += 0.6; // flutuar acima do chão/plataforma
     mk.userData.isMedkit = true;
     mk.userData.minimapMarker = createMinimapIcon(mk.position.x, mk.position.z, 'medkit');
     cena.add(mk);
@@ -1275,8 +1281,10 @@ function onEnemyKilled(enemy, weaponKilled) {
             const clone = base.clone(true);
             const x = enemy.container.position.x + 1.2;
             const z = enemy.container.position.z + 1.2;
-            clone.position.set(x, base.position.y, z);
-            colocarNoChaoPorBBox(clone);
+            // snapObjectToFloor encontra a superfície real via raycast (plataforma ou chão)
+            // colocarNoChaoPorBBox usava sempre chaoY=0, caindo dentro das plataformas
+            snapObjectToFloor(clone, x, z);
+            clone.position.y += 0.6; // flutuar acima do chão/plataforma
             clone.visible = true;
             clone.userData = {
                 active: true,
@@ -1505,6 +1513,7 @@ const combat = new Combat({
     onEnemyKilled,
     onBossDefeated,
     levarDano,
+    onCrateHit: (hitboxMesh) => destroyCrate(hitboxMesh),
 });
 
 // Estado de recuo da arma — lerped no loop para criar animação suave de kick-back
@@ -1595,6 +1604,92 @@ document.addEventListener('mousedown', (e) => {
 });
 
 atualizarHUD();
+
+/**
+ * Destroys a breakable crate, spawns wood debris and a random loot drop.
+ * Called by combat.js via the _onCrateHit callback.
+ */
+function destroyCrate(hitboxMesh) {
+    const entry = hitboxMesh?.userData?.crateEntry;
+    if (!entry || entry.broken) return;
+    entry.broken = true;
+    hitboxMesh.userData.broken = true;
+
+    // Remover hitbox dos colliders e da cena
+    const idx = colliders.indexOf(hitboxMesh);
+    if (idx !== -1) colliders.splice(idx, 1);
+    if (hitboxMesh.parent) hitboxMesh.parent.remove(hitboxMesh);
+
+    // Esconder o visual GLB
+    if (entry.mesh) entry.mesh.visible = false;
+
+    // Fragmentos de madeira (8 cubos pequenos)
+    const pos = new THREE.Vector3(entry.px, entry.py + 0.5, entry.pz);
+    const matDebris = new THREE.MeshBasicMaterial({ color: 0x8B5E3C });
+    for (let i = 0; i < 8; i++) {
+        const geom = new THREE.BoxGeometry(
+            0.08 + Math.random() * 0.14,
+            0.05 + Math.random() * 0.10,
+            0.06 + Math.random() * 0.12
+        );
+        const m = new THREE.Mesh(geom, matDebris);
+        m.position.copy(pos).add(new THREE.Vector3(
+            (Math.random() - 0.5) * 0.4,
+            Math.random() * 0.3,
+            (Math.random() - 0.5) * 0.4
+        ));
+        m.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+        cena.add(m);
+        const maxLife = 0.7 + Math.random() * 0.4;
+        crateDebris.push({
+            mesh: m,
+            vel: new THREE.Vector3(
+                (Math.random() - 0.5) * 5,
+                2 + Math.random() * 4,
+                (Math.random() - 0.5) * 5
+            ),
+            life: maxLife,
+            maxLife,
+        });
+    }
+
+    // Loot aleatório: 30% nada, 30% medkit, 20% shotgun ammo, 20% RPG ammo
+    const roll = Math.random();
+    setTimeout(() => {
+        if (roll < 0.30) {
+            // Medkit — usa droparMedkit com um enemy-like fake object
+            const fakeEnemy = { container: { position: pos.clone() } };
+            droparMedkit(fakeEnemy);
+        } else if (roll < 0.55) {
+            // Shotgun ammo
+            if (ammoShotgunModel) {
+                const clone = ammoShotgunModel.clone(true);
+                clone.position.set(pos.x, ammoShotgunModel.position.y, pos.z);
+                colocarNoChaoPorBBox(clone, entry.py);
+                clone.position.y += 0.6; // flutuar acima da superfície
+                clone.visible = true;
+                clone.userData = { active: true, pickupType: 'shotgun', respawnTimer: 0, isExtraPickup: true, level: salaAtual, isDrop: true };
+                cena.add(clone);
+                objetosAnimados.push(clone);
+                extraAmmoPickups.push(clone);
+            }
+        } else if (roll < 0.75) {
+            // RPG ammo
+            if (ammoRPGModel) {
+                const clone = ammoRPGModel.clone(true);
+                clone.position.set(pos.x, ammoRPGModel.position.y, pos.z);
+                colocarNoChaoPorBBox(clone, entry.py);
+                clone.position.y += 0.6; // flutuar acima da superfície
+                clone.visible = true;
+                clone.userData = { active: true, pickupType: 'rpg', respawnTimer: 0, isExtraPickup: true, level: salaAtual, isDrop: true };
+                cena.add(clone);
+                objetosAnimados.push(clone);
+                extraAmmoPickups.push(clone);
+            }
+        }
+        // else: nada (25% probabilidade)
+    }, 0);
+}
 
 function levarDano(dano) {
     if (gameOverAtivo) return;
@@ -2511,7 +2606,10 @@ function loop() {
                 if (p.userData.respawnTimer <= 0) { p.userData.active = true; p.visible = true; }
                 continue;
             }
-            if (distanciaHorizontal(camara.position, p.position) < 2.6) {
+            // Distância XZ + Y: evita apanhar pickups de outras alturas mas é generoso
+            // porque o modelo do jogador flutua (~0.6u acima do chão)
+            if (distanciaHorizontal(camara.position, p.position) < 2.6
+                && Math.abs(camara.position.y - p.position.y) < 3.5) {
                 if (p.userData.pickupType === 'shotgun') municaoShotgun += 15;
                 else municaoRPG += 5;
                 atualizarHUD();
@@ -2642,6 +2740,23 @@ function loop() {
         combat.atualizarProjeteis(delta);
         combat.atualizarExplosoes(delta);
         combat.atualizarParticulas(delta);
+
+        // Crate debris animation (gravidade + fade out)
+        for (let i = crateDebris.length - 1; i >= 0; i--) {
+            const d = crateDebris[i];
+            d.life -= delta;
+            if (d.life <= 0) {
+                cena.remove(d.mesh);
+                crateDebris.splice(i, 1);
+                continue;
+            }
+            d.vel.y -= 12 * delta; // gravidade
+            d.mesh.position.addScaledVector(d.vel, delta);
+            d.mesh.rotation.x += d.vel.x * delta * 2;
+            d.mesh.rotation.z += d.vel.z * delta * 2;
+            if (d.mesh.material) d.mesh.material.opacity = d.life / d.maxLife;
+            if (!d.mesh.material?.transparent) { if(d.mesh.material) d.mesh.material.transparent = true; }
+        }
     }
 
     // Door animation

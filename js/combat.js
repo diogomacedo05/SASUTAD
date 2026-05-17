@@ -54,6 +54,7 @@ export class Combat {
         this._onEnemyKilled = opts.onEnemyKilled;
         this._onBossDefeated = opts.onBossDefeated;
         this._levarDano = opts.levarDano;
+        this._onCrateHit = opts.onCrateHit ?? null; // callback(hitboxMesh) para caixas quebráveis
 
         /** @type {Array<{mesh:THREE.Mesh, velocity:THREE.Vector3, lifetime:number, type:string, damage?:number}>} */
         this.projeteis = [];
@@ -184,6 +185,11 @@ export class Combat {
             // Colisão com o mundo: o ponto de impacto define a distância máxima do chumbo
             const hitWorld = raycaster.intersectObjects(worldTargets, true)[0] ?? null;
             const maxDist = Math.min(range, hitWorld ? hitWorld.distance : Infinity);
+
+            // Caixa quebravel atingida pela shotgun?
+            if (hitWorld?.object?.userData?.isBreakableCrate && !hitWorld.object.userData.broken) {
+                if (this._onCrateHit) this._onCrateHit(hitWorld.object);
+            }
 
             // Interseção raio-esfera analítica para detetar inimigos antes da parede
             // Fórmula: |O + t*D - C|² = r²  →  t² + 2bt + c = 0  →  t = -b ± √(b²-c)
@@ -346,6 +352,10 @@ export class Combat {
                 if (!this._colliderBoxes[j]) this._colliderBoxes[j] = new THREE.Box3();
                 this._colliderBoxes[j].setFromObject(c);
                 if (this._colliderBoxes[j].intersectsSphere(missilSphere)) {
+                    // Caixa quebravel atingida pelo RPG?
+                    if (this._colliders[j]?.userData?.isBreakableCrate && !this._colliders[j].userData.broken) {
+                        if (this._onCrateHit) this._onCrateHit(this._colliders[j]);
+                    }
                     hit = true;
                     break;
                 }
