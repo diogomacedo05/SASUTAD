@@ -39,8 +39,10 @@ export class Combat {
      *   colliderBoxes: THREE.Box3[],
      *   getInimigos: () => import('./enemy.js').Enemy[],
      *   getBoss: () => import('./boss.js').Boss|null,
+     *   getBossRobot: () => import('./boss_robot.js').BossRobot|null,
      *   onEnemyKilled: (enemy: any, weaponId: number) => void,
      *   onBossDefeated: () => void,
+     *   onBossRobotDefeated: () => void,
      *   levarDano: (dano: number) => void,
      * }} opts
      */
@@ -51,8 +53,10 @@ export class Combat {
         this._colliderBoxes = opts.colliderBoxes;
         this._getInimigos = opts.getInimigos;
         this._getBoss = opts.getBoss;
+        this._getBossRobot = opts.getBossRobot;
         this._onEnemyKilled = opts.onEnemyKilled;
         this._onBossDefeated = opts.onBossDefeated;
+        this._onBossRobotDefeated = opts.onBossRobotDefeated;
         this._levarDano = opts.levarDano;
         this._onCrateHit = opts.onCrateHit ?? null; // callback(hitboxMesh) para caixas quebráveis
 
@@ -322,6 +326,7 @@ export class Combat {
     atualizarProjeteis(delta) {
         const inimigos = this._getInimigos();
         const boss = this._getBoss();
+        const bossRobot = this._getBossRobot();
 
         for (let i = this.projeteis.length - 1; i >= 0; i--) {
             const p = this.projeteis[i];
@@ -366,7 +371,7 @@ export class Combat {
 
             // 3. Enemy / player collision
             if (!hit) {
-                if (p.type === 'enemy_fireball') {
+                if (p.type === 'enemy_fireball' || p.type === 'robot_laser') {
                     // Reuse pre-allocated vector for player center — avoids alloc per frame
                     _cbtVec3A.set(
                         this._camara.position.x,
@@ -404,6 +409,18 @@ export class Combat {
                             hitBoss = true;
                         }
                     }
+                    // BossRobot hit check
+                    if (!hit && bossRobot && bossRobot.state !== 'DEAD' && bossRobot.isActive) {
+                        bossRobot.colliderSphere.center.set(
+                            bossRobot.container.position.x,
+                            bossRobot.container.position.y + bossRobot.colliderOffsetY,
+                            bossRobot.container.position.z
+                        );
+                        if (bossRobot.colliderSphere.intersectsSphere(missilSphere)) {
+                            hit = true;
+                            hitBoss = true;
+                        }
+                    }
                 }
             }
 
@@ -411,10 +428,10 @@ export class Combat {
 
             // --- Handle impact by projectile type ---
             if (p.type === 'rpg') {
-                this._explosionRPG(hitPoint, inimigos, boss);
+                this._explosionRPG(hitPoint, inimigos, boss, bossRobot);
             } else if (p.type === 'shotgun') {
-                this._impactShotgun(hitPoint, hitBoss, p.damage, inimigos, boss);
-            } else if (p.type === 'enemy_fireball') {
+                this._impactShotgun(hitPoint, hitBoss, p.damage, inimigos, boss, bossRobot);
+            } else if (p.type === 'enemy_fireball' || p.type === 'robot_laser') {
                 this._impactFireball(hitPoint);
             }
 
@@ -477,7 +494,7 @@ export class Combat {
      * Não faz raycasting de linha de visão (a explosão atravessa paredes finas,
      * à semelhança do Quake original).
      */
-    _explosionRPG(hitPoint, inimigos, boss) {
+    _explosionRPG(hitPoint, inimigos, boss, bossRobot) {
         const raioExplosao = 4.0;
         let rpgFezDano = false;
 
@@ -514,6 +531,22 @@ export class Combat {
             }
         }
 
+        // BossRobot RPG damage
+        if (bossRobot && bossRobot.state !== 'DEAD' && bossRobot.isActive) {
+            _cbtVec3A.set(
+                bossRobot.container.position.x,
+                bossRobot.container.position.y + bossRobot.colliderOffsetY,
+                bossRobot.container.position.z
+            );
+            if (_cbtVec3A.distanceTo(hitPoint) <= raioExplosao) {
+                const eraVivo = bossRobot.state !== 'DEAD';
+                const robotResult = bossRobot.takeDamage(40, 'rpg');
+                if (robotResult === 'phase2') showBossMessage('⚡ ROBOT FASE 2 ATIVADA! ⚡', 2.5);
+                rpgFezDano = true;
+                if (eraVivo && bossRobot.state === 'DEAD') this._onBossRobotDefeated();
+            }
+        }
+
         if (rpgFezDano) showHitmarker();
 
         // Shockwave VFX
@@ -547,7 +580,7 @@ export class Combat {
     }
 
     /** Shotgun direct-impact against nearby enemies / boss. */
-    _impactShotgun(hitPoint, hitBoss, damage, inimigos, boss) {
+    _impactShotgun(hitPoint, hitBoss, damage, inimigos, boss, bossRobot) {
         const raioImpacto = 1.0;
         let shotgunFezDano = false;
 
@@ -568,6 +601,14 @@ export class Combat {
             if (sgResult === 'phase2') showBossMessage('Fase 2', 3.0);
             shotgunFezDano = true;
             if (eraVivo && boss.state === 'DEAD') this._onBossDefeated();
+        }
+
+        if (hitBoss && bossRobot && bossRobot.state !== 'DEAD' && bossRobot.isActive) {
+            const eraVivo = bossRobot.state !== 'DEAD';
+            const sgResult = bossRobot.takeDamage(damage, 'shotgun');
+            if (sgResult === 'phase2') showBossMessage('⚡ ROBOT FASE 2 ATIVADA! ⚡', 2.5);
+            shotgunFezDano = true;
+            if (eraVivo && bossRobot.state === 'DEAD') this._onBossRobotDefeated();
         }
 
         if (shotgunFezDano) showHitmarker();

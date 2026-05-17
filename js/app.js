@@ -24,6 +24,7 @@ import { WorldManager } from './worldManager.js';
 import { Enemy } from './enemy.js';
 import { StoneSentinel } from './custom_enemy.js';
 import { Boss } from './boss.js';
+import { BossRobot } from './boss_robot.js';
 import {
     bossHpBar,
     updateBossHpBar,
@@ -391,6 +392,7 @@ let portas = [];  // objetos com userData.isOpen + animação de Y
 let elevadores = [];  // plataformas móveis com userData.isUp
 let tetos = [];  // malhas de teto — excluídas do raio descendente (_rayDown) para o jogador não aterrar no teto
 let boss = null;       // instância única de Boss; null quando não há boss no mapa
+let bossRobot = null;       // instância única de BossRobot (apenas no nível 2); null se não há robot
 let bossDoorRef = null;       // referência à porta da arena do boss (para abrir/fechar)
 let keyDoorRef2 = null;       // referência à porta-chave do nível 2
 let keyCarrierEnemy = null;       // inimigo que carrega a chave (escolhido aleatoriamente)
@@ -409,6 +411,8 @@ let breakableCrates   = [];       // { hitbox, mesh, broken } — caixas quebrá
 let crateDebris       = [];       // { mesh, vel, life, maxLife } — fragmentos de caixa partida
 let bossSpawnPos = null;       // Vector3 com o ponto de spawn do boss
 let bossModelGLTF = null;       // GLTF pré-carregado do modelo do boss (partilhado entre mapas)
+let bossRobotSpawnPos = null;       // Vector3 com o ponto de spawn do robot (nível 2)
+let bossRobotModelGLTF = null;       // GLTF pré-carregado do robot (nível 2)
 let gruntModelGLTF = null;       // GLTF pré-carregado do mutant_grunt (partilhado com deathmatch)
 let deathmatchManager = null;     // instância do DeathmatchManager (ativo só no modo deathmatch)
 let bossArenaMessageShown = false; // garante que a mensagem de aviso só aparece uma vez
@@ -467,6 +471,8 @@ function carregarMapa(mapId) {
     returnTriggerRef = null;
     torchTriggerRef = null;
     if (boss) { cena.remove(boss.container); boss = null; }
+    if (bossRobot) { cena.remove(bossRobot.container); bossRobot = null; }
+    bossRobotSpawnPos = null;
     torchLights.length = 0;
     pendulums.length = 0;
     pendulumHitCooldown = 0;
@@ -523,6 +529,18 @@ function carregarMapa(mapId) {
         // Se o modelo GLTF já terminou de carregar, aplica imediatamente
         if (bossModelGLTF) boss.setModel(bossModelGLTF);
     }
+    
+    // Robot do nível 2 (salinha final com laser)
+    if (data.bossRobotSpawn) {
+        bossRobotSpawnPos = data.bossRobotSpawn;
+        const sp = data.bossRobotSpawn;
+        bossRobot = new BossRobot(sp.x, sp.y, sp.z, cena);
+        bossRobot.floorY = sp.y;
+        bossRobot.container.visible = false; // invisível até o jogador entrar
+        // Se o modelo já terminou de carregar, aplica imediatamente
+        if (bossRobotModelGLTF) bossRobot.setModel(bossRobotModelGLTF);
+    }
+    
     if (data.torchLights) torchLights.push(...data.torchLights);
     if (data.layout) layout = data.layout;
 
@@ -755,6 +773,12 @@ gltfLoader.load('./Models/skeleton_-_low_tier_enemy.glb', (gltf) => {
     console.log('Boss model (skeleton) carregado!');
 }, undefined, (err) => console.warn('Erro ao carregar boss GLB:', err));
 
+gltfLoader.load('./Models/enemy_robot_with_laser.glb', (gltf) => {
+    bossRobotModelGLTF = gltf;
+    if (bossRobot) bossRobot.setModel(gltf);
+    console.log('Boss Robot model (laser) carregado!');
+}, undefined, (err) => console.warn('Erro ao carregar robot GLB:', err));
+
 gltfLoader.load('./Models/patan_dhoka_lion_-_nepal_heritage.glb', (gltf) => {
 
     const lionL = gltf.scene;
@@ -954,6 +978,33 @@ function onBossDefeated() {
         removeMinimapIcon(markerPortal);
         markerPortal = createMinimapIcon(portalInstance.position.x, portalInstance.position.z, 'portal');
         showBossMessage('USA O PORTAL PARA IR AO NÍVEL 2!', 4.0);
+    }, 2500);
+}
+
+/**
+ * Quando o robot do nível 2 é derrotado, aparecer o portal para o nível 3.
+ */
+function onBossRobotDefeated() {
+    showBossMessage('ROBOT DESTRUÍDO!', 2.5);
+    bossHpBar.style.display = 'none';
+
+    setTimeout(() => {
+        if (!portalInstance || !bossRobotSpawnPos) return;
+        const robotFloorY = bossRobotSpawnPos.y - 1;
+        // Colocar o portal à frente do ponto de spawn do robot
+        portalInstance.position.set(bossRobotSpawnPos.x, robotFloorY, bossRobotSpawnPos.z - 3);
+        portalInstance.rotation.y = 0;
+        portalInstance.updateMatrixWorld(true);
+        const pBox = new THREE.Box3().setFromObject(portalInstance);
+        // Ajustar Y para que o pé do portal fique no chão (+ 0.8 de margem visual)
+        portalInstance.position.y += (robotFloorY - pBox.min.y) + 0.8;
+        portalInstance.visible = true;
+        atualizarPortalColliderFromPortal();
+        portalCollider.userData.active = true;
+        portalUnlocked = true;
+        removeMinimapIcon(markerPortal);
+        markerPortal = createMinimapIcon(portalInstance.position.x, portalInstance.position.z, 'portal');
+        showBossMessage('USA O PORTAL PARA IR AO NÍVEL 3!', 4.0);
     }, 2500);
 }
 
@@ -1510,8 +1561,10 @@ const combat = new Combat({
     colliderBoxes,
     getInimigos: () => salaAtual === 3 && deathmatchManager ? deathmatchManager.enemies : inimigos,
     getBoss: () => boss,
+    getBossRobot: () => bossRobot,
     onEnemyKilled,
     onBossDefeated,
+    onBossRobotDefeated,
     levarDano,
     onCrateHit: (hitboxMesh) => destroyCrate(hitboxMesh),
 });
@@ -3049,6 +3102,68 @@ function loop() {
         }
     } else if (jogoIniciado && boss) {
         if (boss.mixer) boss.mixer.update(delta);
+    }
+
+    // ─ Robot do nível 2 (salinha com laser) ──────────────────────────────────────
+    if (jogoIniciado && bossRobot) {
+        // Ativação do robot quando o jogador entra na salinha
+        if (!bossRobot.isActive && salaAtual === 2) {
+            const distToRobot = Math.hypot(
+                camara.position.x - bossRobot.container.position.x,
+                camara.position.z - bossRobot.container.position.z
+            );
+            if (distToRobot < 25) {  // Ativa quando o jogador está a menos de 25u
+                bossRobot.isActive = true;
+                bossRobot.container.visible = true;
+                if (bossRobotSpawnPos) {
+                    // Arena bounds: toda a sala do boss (60u x 60u)
+                    bossRobot.arenaBounds = {
+                        minX: 110, maxX: 170,  // sala vai de x=110 até x=170
+                        minZ: -145, maxZ: -85,  // sala vai de z=-145 até z=-85
+                    };
+                }
+                showBossMessage('⚠ ROBOT DETECTADO! ⚠', 2.5);
+            }
+        }
+
+        const robotResult = bossRobot.update(delta, camara.position, colliderBoxes);
+        if (robotResult) {
+            if (robotResult.type === 'melee') {
+                // Soco do robot — onda de impacto pequena
+                const punchRaio = 5.0;
+                const punchGeom = new THREE.RingGeometry(0.2, punchRaio, 32);
+                const punchMat = new THREE.MeshBasicMaterial({ color: 0xff6600, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
+                const punchVfx = new THREE.Mesh(punchGeom, punchMat);
+                punchVfx.rotation.x = -Math.PI / 2;
+                punchVfx.position.set(bossRobot.container.position.x, bossRobot.floorY + 0.1, bossRobot.container.position.z);
+                cena.add(punchVfx);
+                combat.explosioes.push({ mesh: punchVfx, scale: 0.05, maxScale: 1.0, lifetime: 0.4, totalLifetime: 0.4 });
+
+                // Dano: distância XZ ao robot ≤ punchRaio
+                const distPlayerRobot = Math.hypot(
+                    camara.position.x - bossRobot.container.position.x,
+                    camara.position.z - bossRobot.container.position.z
+                );
+                if (distPlayerRobot <= punchRaio) levarDano(robotResult.damage);
+            } else if (robotResult.type === 'projectile') {
+                // Laser do robot — projétil vermelho
+                const origin = new THREE.Vector3(
+                    bossRobot.container.position.x,
+                    bossRobot.container.position.y + bossRobot.colliderOffsetY,
+                    bossRobot.container.position.z
+                );
+                const target = new THREE.Vector3(camara.position.x, camara.position.y - 0.5, camara.position.z);
+                const dir = new THREE.Vector3().subVectors(target, origin).normalize();
+                const geom = new THREE.OctahedronGeometry(0.4, 0);
+                const mat = new THREE.MeshBasicMaterial({ color: 0xff3333, emissive: 0xff0000 });
+                const laser = new THREE.Mesh(geom, mat);
+                laser.position.copy(origin);
+                cena.add(laser);
+                combat.projeteis.push({ mesh: laser, velocity: dir.multiplyScalar(16), lifetime: 4.0, type: 'robot_laser', damage: robotResult.damage });
+            }
+        }
+    } else if (jogoIniciado && bossRobot) {
+        if (bossRobot.mixer) bossRobot.mixer.update(delta);
     }
 
     // Boss HP bar update

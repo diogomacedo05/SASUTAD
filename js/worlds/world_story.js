@@ -1436,6 +1436,7 @@ export function buildStoryMap(scene) {
         elevadores: [elevPlatform],
         bossDoor,
         bossSpawn: new THREE.Vector3(baX, roomHeight, baCZ),
+        bossRobotSpawn: new THREE.Vector3(140, 6, -150),  // robot no centro da sala do boss
         tetos,
         torchLights,
         objetosAnimados: [weapon1, ammoRPG, ammoShotgun],
