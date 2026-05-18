@@ -19,26 +19,27 @@ import { clone as skeletonClone } from 'SkeletonUtils';
 
 export class BossRobot {
     constructor(x, y, z, scene) {
-        this.health    = 350;
+        this.health = 350;
         this.maxHealth = 350;
-        this.speed     = 7.0;
-        this.damage    = 30;
-        this.scene     = scene;
+        this.speed = 18.0;
+        this.damage = 30;
+        this.scene = scene;
 
         // Ranges
-        this.punchRange  = 5.0;   // distância XZ para soco
-        this.shootRange  = 20.0;  // distância máxima para disparar (reduzido)
-        this.aggroRange  = 30.0;  // detecta o jogador (reduzido)
+        this.punchRange = 7.0;   // distância XZ para soco
+        this.shootRange = 20.0;  // distância máxima para disparar (reduzido)
+        this.aggroRange = 30.0;  // detecta o jogador (reduzido)
 
         // Cooldowns
-        this.punchCooldownTime  = 0.8;
-        this.punchCooldown      = 0;
-        this.shootCooldownTime  = 0.5;
-        this.shootCooldown      = 0;
+        this.punchCooldownTime = 0.8;
+        this.punchCooldown = 0;
+        this.shootCooldownTime = 1.2;
+        this.shootCooldown = 0;
+        this._shotsFired = 0;
 
         // Hit stun
-        this.hitStunTime    = 0.4;
-        this.hitStunTimer   = 0;
+        this.hitStunTime = 0.4;
+        this.hitStunTimer = 0;
 
         // Estado: IDLE | CHASE | SHOOT | PUNCH | HIT | DEAD
         this.state = 'IDLE';
@@ -50,16 +51,16 @@ export class BossRobot {
         scene.add(this.container);
 
         // Modelo e animações
-        this.model        = null;
-        this.mixer        = null;
-        this.actions      = {};
+        this.model = null;
+        this.mixer = null;
+        this.actions = {};
         this.currentAction = null;
 
         // Posição inicial
         this.initialPos = new THREE.Vector3(x, y, z);
 
         // Colisão
-        this.colliderSphere  = new THREE.Sphere(new THREE.Vector3(), 2.0);
+        this.colliderSphere = new THREE.Sphere(new THREE.Vector3(), 2.0);
         this.colliderOffsetY = 3.0;
 
         // Temporizador de morte
@@ -67,16 +68,16 @@ export class BossRobot {
 
         // Flags de ataque — controlados por temporizador (mais fiável que action.time)
         this._punchDamageDealt = false;
-        this._punchInProgress  = false;
-        this._punchTimer       = 0;
-        this._punchDuration    = 0.8;   // atualizado ao carregar o modelo
+        this._punchInProgress = false;
+        this._punchTimer = 0;
+        this._punchDuration = 0.8;   // atualizado ao carregar o modelo
         this._shootDamageDealt = false;
-        this._shootInProgress  = false;
-        this._shootTimer       = 0;
-        this._shootDuration    = 0.8;   // atualizado ao carregar o modelo
+        this._shootInProgress = false;
+        this._shootTimer = 0;
+        this._shootDuration = 0.8;   // atualizado ao carregar o modelo
 
         // Invencibilidade (iframes)
-        this.invincibleTime  = 0.8;
+        this.invincibleTime = 0.8;
         this.invincibleTimer = 0;
 
         // Limites da arena
@@ -103,8 +104,8 @@ export class BossRobot {
 
         this.model.traverse(child => {
             if (child.isMesh) {
-                child.visible       = true;
-                child.castShadow    = true;
+                child.visible = true;
+                child.castShadow = true;
                 child.receiveShadow = true;
                 child.frustumCulled = false;
                 if (child.material) {
@@ -115,14 +116,14 @@ export class BossRobot {
             }
         });
 
-        // Escala do robot
-        this.model.scale.set(1.8, 1.8, 1.8);
+        // Escala do robot (+1 terço = 3.2)
+        this.model.scale.set(3.2, 3.2, 3.2);
         this.model.position.set(0, 0, 0);
         this.container.add(this.model);
 
-        // Hitbox
-        this.colliderSphere.radius  = 2.0;
-        this.colliderOffsetY        = 3.0;
+        // Hitbox ajustada à nova escala
+        this.colliderSphere.radius = 3.5;
+        this.colliderOffsetY = 5.3;
 
         // ── Mapear animações pelos nomes ────────────────────────────────────────
         if (gltf.animations?.length > 0) {
@@ -130,25 +131,37 @@ export class BossRobot {
 
             gltf.animations.forEach(clip => {
                 const n = clip.name.toLowerCase().trim();
-                if (n.includes('idle'))                          this.actions['idle']  = this.mixer.clipAction(clip);
-                if (n.includes('walk'))                          this.actions['walk']  = this.mixer.clipAction(clip);
-                if (n.includes('aiming') || n.includes('shoot')) this.actions['shoot'] = this.mixer.clipAction(clip);
-                if (n.includes('punch'))                         this.actions['punch'] = this.mixer.clipAction(clip);
-                if (n.includes('death') || n.includes('die'))    this.actions['death'] = this.mixer.clipAction(clip);
+                if (n.includes('idle')) {
+                    if (!this.actions['idle'] || n.includes('linear')) this.actions['idle'] = this.mixer.clipAction(clip);
+                }
+                if (n.includes('walk')) {
+                    if (!this.actions['walk'] || n.includes('3xspeed') || n.includes('forward')) this.actions['walk'] = this.mixer.clipAction(clip);
+                }
+                if (n.includes('aiming') || n.includes('shoot')) {
+                    if (!this.actions['shoot'] || n.includes('aiming_and_shooting')) this.actions['shoot'] = this.mixer.clipAction(clip);
+                }
+                if (n.includes('punch')) {
+                    if (!this.actions['punch'] || n.includes('2x speed')) this.actions['punch'] = this.mixer.clipAction(clip);
+                }
+                if (n.includes('death') || n.includes('die')) {
+                    if (!this.actions['death'] || !n.includes('4x')) {
+                        this.actions['death'] = this.mixer.clipAction(clip);
+                    }
+                }
             });
 
             // Fallbacks
-            if (!this.actions['idle'])  this.actions['idle']  = this.mixer.clipAction(gltf.animations[0]);
-            if (!this.actions['walk'])  this.actions['walk']  = this.actions['idle'];
+            if (!this.actions['idle']) this.actions['idle'] = this.mixer.clipAction(gltf.animations[0]);
+            if (!this.actions['walk']) this.actions['walk'] = this.actions['idle'];
             if (!this.actions['shoot']) this.actions['shoot'] = this.actions['idle'];
             if (!this.actions['punch']) this.actions['punch'] = this.actions['idle'];
             if (!this.actions['death']) this.actions['death'] = this.actions['idle'];
 
             // Velocidades
-            if (this.actions['walk'])  this.actions['walk'].timeScale  = 1.0;
+            if (this.actions['walk']) this.actions['walk'].timeScale = 1.0;
             if (this.actions['shoot']) this.actions['shoot'].timeScale = 2.0;
             if (this.actions['punch']) this.actions['punch'].timeScale = 2.0;
-            if (this.actions['death']) this.actions['death'].timeScale = 4.0;
+            if (this.actions['death']) this.actions['death'].timeScale = 1.0;
 
             // Durações reais (já divididas pelo timeScale) — usadas no temporizador de ataque
             const shootClip = this.actions['shoot']?.getClip?.();
@@ -185,12 +198,11 @@ export class BossRobot {
 
         if (this.health <= 0) {
             // MORREU
-            this.state     = 'DEAD';
+            this.state = 'DEAD';
             this.deathTimer = 6.0;
 
-            // Tombar o container
-            this.container.rotation.x = -Math.PI / 2;
-            this.container.position.y = this.floorY + 0.3;
+            // Não rodar o container, pois a própria animação de morte já deita o modelo ao chão
+            this.container.position.y = this.floorY + 0.1;
 
             // Mover colider para longe
             this.colliderSphere.center.set(0, -9999, 0);
@@ -225,19 +237,33 @@ export class BossRobot {
         const cruzouMetade = !this._phase2Activated && this.health <= this.maxHealth * 0.5;
         if (cruzouMetade) {
             this._phase2Activated = true;
-            this.speed              = 9.5;
-            this.shootCooldownTime  = 0.3;
-            this.punchCooldownTime  = 0.6;
-            this.invincibleTime     = 0.5;
-            this.damage             = 45;
+            this.speed = 24.0;
+            this.shootCooldownTime = 0.6;
+            this.punchCooldownTime = 0.5;
+            this.invincibleTime = 0.5;
+            this.damage = 45;
         }
 
         // Dano — ativar hit stun
-        this.state       = 'HIT';
+        this.state = 'HIT';
         this.hitStunTimer = this.hitStunTime;
         this.playAnimation('idle'); // pode interromper punch/shoot
-        
+
         if (cruzouMetade) return 'phase2';
+    }
+
+    // ── Colisão de Movimento (evitar atravessar paredes) ────────────────────────
+    checkMovementCollision(x, z, colliderBoxes) {
+        if (!colliderBoxes || colliderBoxes.length === 0) return false;
+        const r = this.colliderSphere.radius * 0.7; // Raio um pouco menor para facilitar deslize
+        const sphere = new THREE.Sphere(
+            new THREE.Vector3(x, this.container.position.y + this.colliderOffsetY, z),
+            r
+        );
+        for (const box of colliderBoxes) {
+            if (box && box.intersectsSphere(sphere)) return true;
+        }
+        return false;
     }
 
     // ── Olhar para o jogador ────────────────────────────────────────────────────
@@ -263,17 +289,23 @@ export class BossRobot {
 
         if (!this.isActive) return null;
 
+        // Avisar app.js que a Fase 2 ativou para spawnar mobs
+        if (this._phase2Activated && !this._phase2Spawned) {
+            this._phase2Spawned = true;
+            return 'phase2';
+        }
+
         // Ancorar ao chão
         this.container.position.y = this.floorY + 0.1;
 
         // Cooldowns
-        if (this.punchCooldown   > 0) this.punchCooldown   -= delta;
-        if (this.shootCooldown   > 0) this.shootCooldown   -= delta;
+        if (this.punchCooldown > 0) this.punchCooldown -= delta;
+        if (this.shootCooldown > 0) this.shootCooldown -= delta;
         if (this.invincibleTimer > 0) this.invincibleTimer -= delta;
 
         // Distância ao jogador (XZ)
-        const dx   = playerPos.x - this.container.position.x;
-        const dz   = playerPos.z - this.container.position.z;
+        const dx = playerPos.x - this.container.position.x;
+        const dz = playerPos.z - this.container.position.z;
         const dist = Math.hypot(dx, dz);
 
         // ── HIT STUN ─────────────────────────────────────────────────────────────
@@ -306,11 +338,19 @@ export class BossRobot {
 
         if (this._shootInProgress) {
             this._shootTimer += delta;
-            // Disparo a 40% da duração da animação
-            if (!this._shootDamageDealt && this._shootTimer >= this._shootDuration * 0.40) {
-                this._shootDamageDealt = true;
-                return { type: 'projectile', damage: this.damage };
+
+            // Rajada dinâmica de 5 tiros
+            const maxShots = 5;
+            const shotInterval = 0.60 / (maxShots - 1); // Tiros espalhados entre 10% e 70% da animação
+
+            if (this._shotsFired < maxShots) {
+                const targetTime = this._shootDuration * (0.10 + this._shotsFired * shotInterval);
+                if (this._shootTimer >= targetTime) {
+                    this._shotsFired++;
+                    return { type: 'projectile', damage: this.damage };
+                }
             }
+
             // Fim do disparo
             if (this._shootTimer >= this._shootDuration) {
                 this._shootInProgress = false;
@@ -323,11 +363,11 @@ export class BossRobot {
         // ── PERTO: SOCO ────────────────────────────────────────────────────────
         if (dist <= this.punchRange) {
             if (this.punchCooldown <= 0) {
-                this.state             = 'PUNCH';
-                this._punchInProgress  = true;
+                this.state = 'PUNCH';
+                this._punchInProgress = true;
                 this._punchDamageDealt = false;
-                this._punchTimer       = 0;
-                this.punchCooldown     = this.punchCooldownTime;
+                this._punchTimer = 0;
+                this.punchCooldown = this.punchCooldownTime;
                 this.playAnimation('punch', true);
             } else {
                 this.state = 'PUNCH';
@@ -337,13 +377,42 @@ export class BossRobot {
         }
 
         // ── MÉDIO: DISPARAR ────────────────────────────────────────────────────
-        if (dist <= this.shootRange) {
+        let hasLineOfSight = true;
+        if (_colliderBoxes && _colliderBoxes.length > 0) {
+            // Usar exatamente a posição de onde o laser vai sair (canhão no braço direito)
+            const cannonOffset = new THREE.Vector3(3.0, this.colliderOffsetY + 2.5, 4.0);
+            cannonOffset.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.container.rotation.y);
+
+            const origin = new THREE.Vector3(
+                this.container.position.x + cannonOffset.x,
+                this.container.position.y + cannonOffset.y,
+                this.container.position.z + cannonOffset.z
+            );
+            const target = new THREE.Vector3(playerPos.x, playerPos.y, playerPos.z);
+            const distToPlayer = origin.distanceTo(target);
+            const dir = new THREE.Vector3().subVectors(target, origin).normalize();
+            const ray = new THREE.Ray(origin, dir);
+
+            for (const box of _colliderBoxes) {
+                if (!box) continue;
+                const intersectPoint = new THREE.Vector3();
+                if (ray.intersectBox(box, intersectPoint)) {
+                    if (origin.distanceTo(intersectPoint) < distToPlayer - 0.5) { // Tolerância de meio metro
+                        hasLineOfSight = false;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (dist <= this.shootRange && hasLineOfSight) {
             if (this.shootCooldown <= 0) {
-                this.state             = 'SHOOT';
-                this._shootInProgress  = true;
+                this.state = 'SHOOT';
+                this._shootInProgress = true;
                 this._shootDamageDealt = false;
-                this._shootTimer       = 0;
-                this.shootCooldown     = this.shootCooldownTime;
+                this._shotsFired = 0;
+                this._shootTimer = 0;
+                this.shootCooldown = this.shootCooldownTime;
                 this.playAnimation('shoot', true);
             } else {
                 this.state = 'SHOOT';
@@ -357,19 +426,59 @@ export class BossRobot {
         this.playAnimation('walk');
 
         const moveSpeed = this.speed * delta;
-        const nx = dx / dist;
-        const nz = dz / dist;
+        let nx = dx / dist;
+        let nz = dz / dist;
 
-        let newX = this.container.position.x + nx * moveSpeed;
-        let newZ = this.container.position.z + nz * moveSpeed;
+        // Se não tiver linha de visão (obstáculo à frente), contornar andando de lado
+        if (!hasLineOfSight) {
+            if (!this._strafeDir) this._strafeDir = Math.random() > 0.5 ? 1 : -1;
 
-        if (this.arenaBounds) {
-            newX = Math.max(this.arenaBounds.minX, Math.min(this.arenaBounds.maxX, newX));
-            newZ = Math.max(this.arenaBounds.minZ, Math.min(this.arenaBounds.maxZ, newZ));
+            const perpX = -nz * this._strafeDir;
+            const perpZ = nx * this._strafeDir;
+
+            // Mistura: 20% em frente, 80% de lado para efetivamente rodear o poste
+            nx = nx * 0.2 + perpX * 0.8;
+            nz = nz * 0.2 + perpZ * 0.8;
+
+            const len = Math.sqrt(nx * nx + nz * nz);
+            nx /= len;
+            nz /= len;
+        } else {
+            this._strafeDir = null; // Repor direcionalidade quando tiver visão
         }
 
-        this.container.position.x = newX;
-        this.container.position.z = newZ;
+        let novoX = this.container.position.x + nx * moveSpeed;
+        let novoZ = this.container.position.z + nz * moveSpeed;
+
+        if (this.arenaBounds) {
+            novoX = Math.max(this.arenaBounds.minX, Math.min(this.arenaBounds.maxX, novoX));
+            novoZ = Math.max(this.arenaBounds.minZ, Math.min(this.arenaBounds.maxZ, novoZ));
+        }
+
+        // Wall sliding: testa X e Z separadamente
+        const moveX = !this.checkMovementCollision(novoX, this.container.position.z, _colliderBoxes);
+        const moveZ = !this.checkMovementCollision(this.container.position.x, novoZ, _colliderBoxes);
+
+        if (moveX) this.container.position.x = novoX;
+        if (moveZ) this.container.position.z = novoZ;
+
+        // Se bater de frente e ambos os eixos estiverem bloqueados (num canto),
+        // testa ângulos laterais para escorregar e contornar o poste
+        if (!moveX && !moveZ) {
+            const baseAng = Math.atan2(nz, nx);
+            for (let a = 0; a < 4; a++) {
+                // Testa +-45º, depois +-90º
+                const angOffset = (Math.PI / 4) * (Math.floor(a / 2) + 1) * (a % 2 === 0 ? 1 : -1);
+                const nxStrafe = this.container.position.x + Math.cos(baseAng + angOffset) * moveSpeed;
+                const nzStrafe = this.container.position.z + Math.sin(baseAng + angOffset) * moveSpeed;
+
+                if (!this.checkMovementCollision(nxStrafe, nzStrafe, _colliderBoxes)) {
+                    this.container.position.x = nxStrafe;
+                    this.container.position.z = nzStrafe;
+                    break;
+                }
+            }
+        }
 
         return null;
     }

@@ -3163,9 +3163,23 @@ function loop() {
     if (jogoIniciado && bossRobot) {
         const robotResult = bossRobot.update(delta, camara.position, colliderBoxes);
         if (robotResult) {
-            if (robotResult.type === 'melee') {
+            if (robotResult === 'phase2') {
+                const sx = bossRobot.container.position.x;
+                const sz = bossRobot.container.position.z;
+                const sy = bossRobot.floorY || 0;
+
+                const robo1 = new StoneSentinel(sx - 12, sy, sz + 5, cena, 3, 5.0);
+                robo1.container.userData.level = salaAtual;
+                inimigos.push(robo1);
+
+                const robo2 = new StoneSentinel(sx + 12, sy, sz + 5, cena, 3, 5.0);
+                robo2.container.userData.level = salaAtual;
+                inimigos.push(robo2);
+
+                showBossMessage('⚠️ SISTEMAS CRÍTICOS: REFORÇOS ATIVADOS! ⚠️', 3.5);
+            } else if (robotResult.type === 'melee') {
                 // Soco do robot — onda de impacto pequena
-                const punchRaio = 5.0;
+                const punchRaio = 7.0;
                 const punchGeom = new THREE.RingGeometry(0.2, punchRaio, 32);
                 const punchMat = new THREE.MeshBasicMaterial({ color: 0xff6600, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
                 const punchVfx = new THREE.Mesh(punchGeom, punchMat);
@@ -3182,10 +3196,14 @@ function loop() {
                 if (distPlayerRobot <= punchRaio) levarDano(robotResult.damage);
             } else if (robotResult.type === 'projectile') {
                 // Laser do robot — projétil vermelho
+                // Calcular posição do canhão com base na rotação do robot (braço direito, mais alto e à frente)
+                const cannonOffset = new THREE.Vector3(3.0, bossRobot.colliderOffsetY + 2.5, 4.0);
+                cannonOffset.applyAxisAngle(new THREE.Vector3(0, 1, 0), bossRobot.container.rotation.y);
+                
                 const origin = new THREE.Vector3(
-                    bossRobot.container.position.x,
-                    bossRobot.container.position.y + bossRobot.colliderOffsetY,
-                    bossRobot.container.position.z
+                    bossRobot.container.position.x + cannonOffset.x,
+                    bossRobot.container.position.y + cannonOffset.y,
+                    bossRobot.container.position.z + cannonOffset.z
                 );
                 const target = new THREE.Vector3(camara.position.x, camara.position.y - 0.5, camara.position.z);
                 const dir = new THREE.Vector3().subVectors(target, origin).normalize();
@@ -3194,7 +3212,7 @@ function loop() {
                 const laser = new THREE.Mesh(geom, mat);
                 laser.position.copy(origin);
                 cena.add(laser);
-                combat.projeteis.push({ mesh: laser, velocity: dir.multiplyScalar(16), lifetime: 4.0, type: 'robot_laser', damage: robotResult.damage });
+                combat.projeteis.push({ mesh: laser, velocity: dir.multiplyScalar(35), lifetime: 4.0, type: 'robot_laser', damage: robotResult.damage });
             }
         }
     }

@@ -54,7 +54,7 @@ export class StoneSentinel extends Enemy {
         this._scene = scene;
         this._animTime = 0;
         this._spawnY = y;
-        this.health = 200;          // mais resistente que o grunt base (100)
+        this.health = 110;          // mais resistente que o grunt base (100)
         this.deathTimer = 0;
 
         // Flags de desmontagem
@@ -483,7 +483,7 @@ export class StoneSentinel extends Enemy {
         this._buildModel();
 
         super.reset();             // repõe posição, visibilidade, estado, health=100
-        this.health = 200;         // repor HP customizado (super.reset() volta a 100)
+        this.health = 110;         // repor HP customizado (super.reset() volta a 100)
         this.container.scale.setScalar(1);
         if (this.model) this.model.rotation.z = 0;
     }
