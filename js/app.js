@@ -422,6 +422,7 @@ let bossRobotDoorRef = null;          // referência à porta da arena do robot
 let bossRobotArenaMessageShown = false; // mensagem de aviso do robot (uma vez)
 let bossRobotArenaClosingTimer = -1;    // timer de fecho da porta do robot
 let bossRobotPortalActive = false;      // true quando portal pós-robot aparece (destino: nível 3)
+let bossRobotPhase2Enemies = [];        // inimigos invocados na fase 2 do robot (morrem com o boss)
 let returnTriggerRef = null;  // trigger de regresso à superfície (sala secreta subterrânea)
 let torchTriggerRef = null;  // hitbox da tocha da spawn room → teleporte backrooms
 let torchLights = [];  // { light, flameMesh, emberMesh, baseIntensity } — para flickering
@@ -477,6 +478,7 @@ function carregarMapa(mapId) {
     bossRobotArenaMessageShown = false;
     bossRobotArenaClosingTimer = -1;
     bossRobotPortalActive = false;
+    bossRobotPhase2Enemies = [];
     returnTriggerRef = null;
     torchTriggerRef = null;
     if (boss) { cena.remove(boss.container); boss = null; }
@@ -950,6 +952,8 @@ function unlockPortalSala2() {
 function checkPortalUnlockSala2() {
     if (portalUnlocked) return;
     if (salaAtual !== 2) return;
+    // No nível 2 o portal é gerido por onBossRobotDefeated — não desbloquear enquanto o boss existir
+    if (bossRobot && bossRobot.state !== 'DEAD') return;
     const inimigosNivel2 = inimigos.filter(e => e?.container?.userData?.level === 2);
     if (inimigosNivel2.length === 0) return;
     if (inimigosNivel2.every(e => e && e.state === 'DEAD')) unlockPortalSala2();
@@ -997,7 +1001,16 @@ function onBossDefeated() {
 function onBossRobotDefeated() {
     showBossMessage('ROBOT DESTRUÍDO!', 2.5);
     bossHpBar.style.display = 'none';
-    bossRobotPortalActive = true;   // portal leva ao nível 3 (placeholder), não ao deathmatch
+    bossRobotPortalActive = true;
+
+    // Matar os inimigos invocados na fase 2
+    for (const e of bossRobotPhase2Enemies) {
+        if (e && e.state !== 'DEAD') {
+            e.state = 'DEAD';
+            e.container.visible = false;
+        }
+    }
+    bossRobotPhase2Enemies = [];   // portal leva ao nível 3 (placeholder), não ao deathmatch
 
     setTimeout(() => {
         if (!portalInstance || !bossRobotSpawnPos) return;
@@ -2137,6 +2150,10 @@ const guiParams = {
             boss.takeDamage(99999);
             onBossDefeated();
         }
+        if (bossRobot && bossRobot.state !== 'DEAD' && bossRobot.isActive) {
+            bossRobot.takeDamage(99999);
+            onBossRobotDefeated();
+        }
     },
     'Teleporte Boss': () => {
         if (!bossSpawnPos) return;
@@ -3168,13 +3185,15 @@ function loop() {
                 const sz = bossRobot.container.position.z;
                 const sy = bossRobot.floorY || 0;
 
-                const robo1 = new StoneSentinel(sx - 12, sy, sz + 5, cena, 3, 5.0);
+                const robo1 = new StoneSentinel(sx - 12, sy, sz + 5, cena, 1, 5.0);
                 robo1.container.userData.level = salaAtual;
                 inimigos.push(robo1);
+                bossRobotPhase2Enemies.push(robo1);
 
-                const robo2 = new StoneSentinel(sx + 12, sy, sz + 5, cena, 3, 5.0);
+                const robo2 = new StoneSentinel(sx + 12, sy, sz + 5, cena, 1, 5.0);
                 robo2.container.userData.level = salaAtual;
                 inimigos.push(robo2);
+                bossRobotPhase2Enemies.push(robo2);
 
                 showBossMessage('⚠️ SISTEMAS CRÍTICOS: REFORÇOS ATIVADOS! ⚠️', 3.5);
             } else if (robotResult.type === 'melee') {
