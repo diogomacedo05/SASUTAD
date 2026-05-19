@@ -989,16 +989,27 @@ export function buildStoryMap(scene) {
     const totalStairH = numStairSteps * stairStepH;  // 6u (chão do boss room em y=6)
     const stairStartZ = srN;                          // z=-73
 
-    const matStair = new THREE.MeshStandardMaterial({ map: texFloor, color: 0x777777, roughness: 0.95 });
+    const matStair = new THREE.MeshStandardMaterial({ map: texFloor, color: 0x888888, roughness: 0.95 });
     for (let si = 0; si < numStairSteps; si++) {
         const sh = (si + 1) * stairStepH;          // altura acumulada do degrau
-        const step = new THREE.Mesh(
+        const stepZ = stairStartZ - si * stairStepD - stairStepD / 2;
+
+        // Colisão: pirâmide invisível — suporta o jogador em qualquer ponto da subida
+        const stepCol = new THREE.Mesh(
             new THREE.BoxGeometry(stairOpenW, sh, stairStepD),
+            new THREE.MeshBasicMaterial({ visible: false })
+        );
+        stepCol.position.set(srX, sh / 2, stepZ);
+        worldGroup.add(stepCol); colliders.push(stepCol);
+
+        // Visual: slab de altura fixa (stairStepH) — sem esticamento de textura
+        const step = new THREE.Mesh(
+            new THREE.BoxGeometry(stairOpenW, stairStepH, stairStepD),
             matStair
         );
-        step.position.set(srX, sh / 2, stairStartZ - si * stairStepD - stairStepD / 2);
+        step.position.set(srX, sh - stairStepH / 2, stepZ);
         step.receiveShadow = true;
-        worldGroup.add(step); colliders.push(step);
+        worldGroup.add(step);
     }
 
     // Paredes laterais da escadaria (contêm o jogador e estendem-se até ao teto do boss room)

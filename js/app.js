@@ -1474,9 +1474,12 @@ let shellsModel = null;
 let modeloBlaster = null;
 
 function atualizarReferenciasPickups() {
-    weaponPickupModel = objetosAnimados.length > 0 ? objetosAnimados[0] : null;
-    ammoRPGModel = objetosAnimados.length > 1 ? objetosAnimados[1] : null;
-    ammoShotgunModel = objetosAnimados.length > 2 ? objetosAnimados[2] : null;
+    // Não usar índices fixos — no nível 3 objetosAnimados[0] é o blasterPickupGroup
+    // e não o weaponPickupModel (RPG). Filtrar por exclusão.
+    const nonBlaster = objetosAnimados.filter(o => !o?.userData?.isBlasterPickup);
+    weaponPickupModel   = nonBlaster.length > 0 ? nonBlaster[0] : null;
+    ammoRPGModel        = nonBlaster.length > 1 ? nonBlaster[1] : null;
+    ammoShotgunModel    = nonBlaster.length > 2 ? nonBlaster[2] : null;
     
     // Blaster pickup em level 3 (índice diferente dependendo do mapa)
     // Procura primeiro item com userData.isBlasterPickup
@@ -2732,8 +2735,8 @@ function loop() {
             }
         }
 
-        // Pickup: weapon
-        if (weaponPickupModel && weaponPickupModel.visible) {
+        // Pickup: weapon (excluir blasterPickupGroup — tem handler próprio)
+        if (weaponPickupModel && weaponPickupModel.visible && !weaponPickupModel.userData?.isBlasterPickup) {
             if (distanciaHorizontal(camara.position, weaponPickupModel.position) < 2.6) {
                 weaponPickupModel.visible = false;
                 removeMinimapIcon(markerWeapon); markerWeapon = null;
@@ -3076,7 +3079,8 @@ function loop() {
     const pz = camara.position.z;
 
     for (const zone of spikeTrapZones) {
-        // 1. Animar Picos (se a zona for animada como no Nível 3)
+        // 1. Animar Picos
+        const isWallSpike = zone.sideGroups && zone.sideGroups.length > 0;
         if (zone.state) {
             zone.timer -= delta;
             if (zone.timer <= 0) {
@@ -3088,7 +3092,12 @@ function loop() {
                     case 'warning':
                         zone.state = 'thrust';
                         zone.timer = 1.0;
-                        for (const g of zone.meshes) g.position.y = 0; // Sobe imediatamente
+                        if (isWallSpike) {
+                            // Espetos de parede: mover para posição de ataque em X
+                            for (const sg of zone.sideGroups) sg.mesh.position.x = sg.thrustPos;
+                        } else {
+                            for (const g of zone.meshes) g.position.y = 0; // Sobe imediatamente
+                        }
                         break;
                     case 'thrust':
                         zone.state = 'retract';
@@ -3097,20 +3106,41 @@ function loop() {
                     case 'retract':
                         zone.state = 'hidden';
                         zone.timer = 1.5;
-                        for (const g of zone.meshes) g.position.y = -3.0; // Esconde no chão
+                        if (isWallSpike) {
+                            for (const sg of zone.sideGroups) sg.mesh.position.x = sg.hiddenPos;
+                        } else {
+                            for (const g of zone.meshes) g.position.y = -3.0; // Esconde no chão
+                        }
                         break;
                 }
             }
 
             // Animação contínua de aviso e retração
-            if (zone.state === 'warning') {
-                for (const g of zone.meshes) {
-                    g.position.y = -3.0 + (Math.random() * 0.2); // Tremor suave debaixo do chão
+            if (isWallSpike) {
+                if (zone.state === 'warning') {
+                    // Tremor horizontal suave antes de disparar
+                    for (const sg of zone.sideGroups) {
+                        sg.mesh.position.x = sg.hiddenPos + (Math.random() * 0.15);
+                    }
+                } else if (zone.state === 'retract') {
+                    // Retração suave de volta à parede
+                    for (const sg of zone.sideGroups) {
+                        const dir = sg.thrustPos > sg.hiddenPos ? -1 : 1;
+                        sg.mesh.position.x += dir * 7.0 * delta;
+                        if (dir < 0 && sg.mesh.position.x < sg.hiddenPos) sg.mesh.position.x = sg.hiddenPos;
+                        if (dir > 0 && sg.mesh.position.x > sg.hiddenPos) sg.mesh.position.x = sg.hiddenPos;
+                    }
                 }
-            } else if (zone.state === 'retract') {
-                for (const g of zone.meshes) {
-                    g.position.y -= 6.0 * delta;
-                    if (g.position.y < -3.0) g.position.y = -3.0;
+            } else {
+                if (zone.state === 'warning') {
+                    for (const g of zone.meshes) {
+                        g.position.y = -3.0 + (Math.random() * 0.2); // Tremor suave debaixo do chão
+                    }
+                } else if (zone.state === 'retract') {
+                    for (const g of zone.meshes) {
+                        g.position.y -= 6.0 * delta;
+                        if (g.position.y < -3.0) g.position.y = -3.0;
+                    }
                 }
             }
         }

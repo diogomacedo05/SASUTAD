@@ -28,7 +28,7 @@ export function buildLevel3(scene) {
     const texWall = loadRetroTexture('./Images/wall_stone.png', 2, 2);
     const texFloor = loadRetroTexture('./Images/floor.png', 4, 4);
     const texCeiling = loadRetroTexture('./Images/wall_stone.png', 4, 4);
-    const texLava = loadRetroTexture('./Images/lava.jpg', 6, 6);
+    const texLava = loadRetroTexture('./Images/floor_lava.png', 6, 6);
     
     // O material de lava tem de ser atualizado no loop do app.js para ter o efeito visual de fluxo
     const matLava = new THREE.MeshStandardMaterial({ map: texLava, color: 0xffffff, emissive: 0xff4400, emissiveIntensity: 0.8 });
@@ -363,33 +363,60 @@ export function buildLevel3(scene) {
     createWallTorch( -c2W/2 + 0.2, 4, -174, Math.PI/2 );
     createWallTorch(  c2W/2 - 0.2, 4, -184, -Math.PI/2 );
 
-    // Spikes (3 filas de espetos de madeira visuais)
+    // Spikes de parede — saem horizontalmente das paredes laterais do corredor
     const matSpike = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9, metalness: 0.1 });
-    function createSpikeRow(z, floorY = 0) {
+    const matSpikeEdge = new THREE.MeshStandardMaterial({ color: 0x8a6040, metalness: 0.3, roughness: 0.6 });
+
+    /**
+     * Cria uma fila de espetos horizontais saindo de uma parede lateral.
+     * @param {number} z  - posição Z da fila
+     * @param {number} wallX - X da parede (negativo=esquerda, positivo=direita)
+     * @param {number} floorY - Y do chão (0 por omissão)
+     * @returns {{ mesh: THREE.Group, hiddenPos: number, thrustPos: number }}
+     */
+    function createWallSpikeRow(z, wallX, floorY = 0) {
         const rowG = new THREE.Group();
-        for(let x = -4.5; x <= 4.5; x += 1.5) {
-            const spike = new THREE.Mesh(new THREE.ConeGeometry(0.3, 2.5, 4), matSpike);
-            spike.position.set(x, 1.25, 0); // altura inicial para ficar visível quando ativada
+        const isLeft = wallX < 0;
+        // Cones apontam para dentro do corredor: esquerda→+X, direita→-X
+        const rotZ = isLeft ? -Math.PI / 2 : Math.PI / 2;
+        const heights = [0.7, 2.0, 3.3]; // 3 alturas de espeto
+        for (const yh of heights) {
+            const spike = new THREE.Mesh(new THREE.ConeGeometry(0.32, 2.6, 4), matSpike);
+            spike.rotation.z = rotZ;
+            spike.position.set(0, floorY + yh, 0);
             spike.castShadow = true;
             rowG.add(spike);
+            // Base metálica dos espetos
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.3, 6), matSpikeEdge);
+            base.rotation.z = rotZ;
+            base.position.set(isLeft ? -1.1 : 1.1, floorY + yh, 0);
+            rowG.add(base);
         }
-        rowG.position.set(0, floorY - 3.0, z); // afundado debaixo do chão
+        const thrustDir = isLeft ? 1 : -1;
+        // Hidden: pontas dos espetos ao nível da parede (não visíveis)
+        const hiddenPos = wallX - thrustDir * 1.3;
+        // Thrust: espetos entram 2.6u no corredor
+        const thrustPos = wallX + thrustDir * 1.3;
+        rowG.position.set(hiddenPos, 0, z);
         worldGroup.add(rowG);
-        return rowG;
+        return { mesh: rowG, hiddenPos, thrustPos };
     }
-    const spikeGroups = [
-        createSpikeRow(-170, 0),
-        createSpikeRow(-175, 0),
-        createSpikeRow(-180, 0),
-        createSpikeRow(-185, 0)
+
+    // Corredor 2: espetos alternados das paredes esquerda e direita
+    const wallW2 = c2W / 2; // 6
+    const sideGroupsC2 = [
+        createWallSpikeRow(-170, -wallW2, 0),  // esquerda
+        createWallSpikeRow(-175,  wallW2, 0),  // direita
+        createWallSpikeRow(-180, -wallW2, 0),  // esquerda
+        createWallSpikeRow(-185,  wallW2, 0),  // direita
     ];
-    // Adicionar zona de spikes pro loop do app.js
     spikeTrapZones.push({
         minZ: -188, maxZ: -167,
-        minX: -6, maxX: 6,
-        state: 'hidden', // gerido pelo app.js agora
+        minX: -wallW2, maxX: wallW2,
+        state: 'hidden',
         timer: 0,
-        meshes: spikeGroups,
+        meshes: [],          // sem animação Y (não usado para wall spikes)
+        sideGroups: sideGroupsC2,
         floorY: 0
     });
 
@@ -513,17 +540,22 @@ export function buildLevel3(scene) {
     pendulums.push(createPendulum(0, -324, 7.0, 5.5, 1.5, 0.0, Math.PI/3.5));
     pendulums.push(createPendulum(0, -344, 7.0, 5.5, 1.5, Math.PI, Math.PI/3.5));
 
-    // Spikes no Corredor 4 (animados, Y=3.0)
-    const spikeGroups4 = [
-        createSpikeRow(-329, 3.0),
-        createSpikeRow(-339, 3.0)
+    // Spikes no Corredor 4 (animados, Y=3.0) — paredes em x=±4
+    const wallW4 = c4W / 2; // 4
+    const sideGroupsC4 = [
+        createWallSpikeRow(-324, -wallW4, 3.0),  // esquerda
+        createWallSpikeRow(-329,  wallW4, 3.0),  // direita
+        createWallSpikeRow(-334, -wallW4, 3.0),  // esquerda
+        createWallSpikeRow(-339,  wallW4, 3.0),  // direita
+        createWallSpikeRow(-344, -wallW4, 3.0),  // esquerda
     ];
     spikeTrapZones.push({
-        minZ: -343, maxZ: -325,
-        minX: -4, maxX: 4,
+        minZ: -348, maxZ: -320,
+        minX: -wallW4, maxX: wallW4,
         state: 'hidden',
         timer: 0.5,
-        meshes: spikeGroups4,
+        meshes: [],
+        sideGroups: sideGroupsC4,
         floorY: 3.0
     });
 
