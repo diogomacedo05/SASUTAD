@@ -733,7 +733,21 @@ const inimigos = [
     new StoneSentinel(level2Spawn.x, 0, level2Spawn.z + 12, cena, 1, 3.8), // arena sul
     new StoneSentinel(level2Spawn.x - 10, 0, level2Spawn.z - 12, cena, 1, 3.8), // arena norte
     new StoneSentinel(154, 0, -104, cena, 1, 3.2), // guarda da prisão — cela nordeste da salinha
-    // Nível 3 — deathmatch
+    // Nível 3 — Masmorra Infernal
+    new Enemy(-30, 3, -124, cena, 3, 0), // Sniper lava esquerda
+    new Enemy(30, 3, -124, cena, 3, 0),  // Sniper lava direita
+    new Enemy(0, 5, -124, cena, 3, 0),   // Sniper lava centro
+    new StoneSentinel(0, 0, -170, cena, 1, 4.0),  // Melee corredor 2
+    new StoneSentinel(-15, 0, -210, cena, 1, 4.0), // Melee sala 3
+    new StoneSentinel(15, 0, -210, cena, 1, 4.0),  // Melee sala 3
+    new Enemy(-10, 3.0, -259, cena, 3, 0), // Sniper corredor 3 ponte esquerda
+    new Enemy(10, 3.0, -259, cena, 3, 0),  // Sniper corredor 3 ponte direita
+    new StoneSentinel(-8, 3.0, -299, cena, 1, 4.0), // Sala 4 Sentinela 1
+    new StoneSentinel(8, 3.0, -299, cena, 1, 4.0),  // Sala 4 Sentinela 2
+    new StoneSentinel(0, 3.0, -309, cena, 1, 4.2),  // Sala 4 Sentinela 3
+    new StoneSentinel(-20, 3.0, -404, cena, 1, 4.5), // Sala 5 Sentinela 4
+    new StoneSentinel(20, 3.0, -404, cena, 1, 4.5),  // Sala 5 Sentinela 5
+    // Nível 4 — deathmatch
     new Enemy(-15, 0, -15, cena, 3, 5.0),
     new Enemy(15, 0, -15, cena, 2, 6.0),
     new Enemy(0, 0, 15, cena, 1, 5.5),
@@ -744,8 +758,9 @@ const inimigos = [
 for (let i = 0; i < inimigos.length; i++) {
     const ini = inimigos[i];
     if (i < 4) ini.container.userData.level = 1;
-    else if (i < 11) ini.container.userData.level = 2; // 4 snipers + 2 StoneSentinels + 1 guarda prisão (índices 4-10)
-    else ini.container.userData.level = 3;
+    else if (i < 11) ini.container.userData.level = 2; // 7 inimigos (4 snipers + 3 sentinels)
+    else if (i < 24) ini.container.userData.level = 3; // 13 inimigos no total do Nível 3 (índices 11 a 23)
+    else ini.container.userData.level = 4; // deathmatch
 }
 
 for (const ini of inimigos) {
@@ -1068,11 +1083,22 @@ function avancarSala() {
         pickKeyCarrier();
     } else if (salaAtual === 2) {
         if (bossRobotPortalActive) {
-            // Portal pós-robot → Nível 3 (placeholder "em breve")
-            carregarMapa('placeholder');
+            // Portal pós-robot → Nível 3
+            carregarMapa('level3');
+            atualizarReferenciasPickups();  // ← ADICIONADO: atualizar pickups incluindo blaster
             salaAtual = 3;
             const spawn = layout?.spawn ? layout.spawn.clone() : new THREE.Vector3(0, 3, 4);
             camara.position.copy(spawn);
+            for (const ini of inimigos) {
+                if (ini?.container?.userData?.level === 3) ini.reset();
+                else { ini.container.visible = false; ini.state = 'DEAD'; }
+            }
+            // Dar ambas as armas ao entrar no nível 3
+            municaoShotgun = 50;
+            municaoRPG = 20;
+            if (weaponPickupModel) weaponPickupModel.visible = false;
+            removeMinimapIcon(markerWeapon); markerWeapon = null;
+            trocarArma(1);
         } else {
             // Portal normal nível 2 → Deathmatch (pit room)
             carregarMapa('deathmatch');
@@ -1153,20 +1179,27 @@ window.startLevel = function (level) {
         }
 
     } else if (level === 3) {
-        carregarMapa('placeholder');
+        carregarMapa('level3');
         salaAtual = 3;
         const spawn = layout?.spawn ? layout.spawn.clone() : new THREE.Vector3(0, 3, 4);
         camara.position.copy(spawn);
         for (const ini of inimigos) {
-            ini.container.visible = false; ini.state = 'DEAD';
+            if (ini?.container?.userData?.level === 3) ini.reset();
+            else { ini.container.visible = false; ini.state = 'DEAD'; }
         }
+        // Arsenal cheio para o nível 3
+        municaoShotgun = 50;
+        municaoRPG = 20;
+        if (weaponPickupModel) weaponPickupModel.visible = false;
+        removeMinimapIcon(markerWeapon); markerWeapon = null;
+        trocarArma(1);
     } else if (level === 4) {
         carregarMapa('deathmatch');
-        salaAtual = 3;
+        salaAtual = 4;
         const spawn = layout?.spawn ? layout.spawn.clone() : new THREE.Vector3(0, 3, -25);
         camara.position.copy(spawn);
         for (const ini of inimigos) {
-            if (ini?.container?.userData?.level === 3) ini.reset();
+            if (ini?.container?.userData?.level === 4) ini.reset();
             else { ini.container.visible = false; ini.state = 'DEAD'; }
         }
     }
@@ -1401,6 +1434,7 @@ function atualizarHUD() {
     if (hudAmmo) {
         if (armaAtual === 1) hudAmmo.textContent = municaoShotgun;
         else if (armaAtual === 2) hudAmmo.textContent = municaoRPG;
+        else if (armaAtual === 3) hudAmmo.textContent = municaoBlaster;
         else hudAmmo.textContent = '0';
     }
     if (hudKill) hudKill.textContent = kills;
@@ -1412,6 +1446,7 @@ function atualizarHUD() {
 let temArma = false;
 let municaoShotgun = 30;
 let municaoRPG = 0;
+let municaoBlaster = 0;
 const AMMO_RESPAWN_TIME = 10.0;
 const extraAmmoPickups = [];
 let extraPickupsCriados = false;
@@ -1421,12 +1456,26 @@ let modeloArmaCamera = null;
 let weaponPickupModel = null;
 let ammoRPGModel = null;
 let ammoShotgunModel = null;
+let ammoBlasterModel = null;
 let shellsModel = null;
+let modeloBlaster = null;
 
 function atualizarReferenciasPickups() {
     weaponPickupModel = objetosAnimados.length > 0 ? objetosAnimados[0] : null;
     ammoRPGModel = objetosAnimados.length > 1 ? objetosAnimados[1] : null;
     ammoShotgunModel = objetosAnimados.length > 2 ? objetosAnimados[2] : null;
+    
+    // Blaster pickup em level 3 (índice diferente dependendo do mapa)
+    // Procura primeiro item com userData.isBlasterPickup
+    ammoBlasterModel = null;
+    for (const obj of objetosAnimados) {
+        if (obj?.userData?.isBlasterPickup) {
+            ammoBlasterModel = obj;
+            console.log('[✓ BLASTER] Pickup encontrado em Level 3!');
+            break;
+        }
+    }
+    
     if (ammoRPGModel) ammoRPGModel.userData = { active: true };
     if (ammoShotgunModel) {
         ammoShotgunModel.userData = { active: true };
@@ -1506,6 +1555,11 @@ function criarArmaPrimeiraPessoa(sourceModel) {
         modeloArmaCamera.position.set(0, -0.3, -0.8);
         modeloArmaCamera.rotation.set(0, Math.PI, 0);
         modeloArmaCamera.scale.set(0.45, 0.45, 0.45);
+    } else if (armaAtual === 3) {
+        // Blaster rifle
+        modeloArmaCamera.position.set(0.2, -0.2, -0.9);
+        modeloArmaCamera.rotation.set(0, Math.PI / 2.5, 0);
+        modeloArmaCamera.scale.set(0.4, 0.4, 0.4);
     }
 
     camara.add(modeloArmaCamera);
@@ -1541,6 +1595,15 @@ gltfLoader.load('./ObjetosExportados/shotgunshells.glb', (gltf) => {
     showBossMessage('⚠ Erro ao carregar modelo (shotgunshells.glb)', 5.0);
 });
 
+gltfLoader.load('./ObjetosExportados/jak_blaster_gun.glb', (gltf) => {
+    modeloBlaster = gltf.scene;
+    modeloBlaster.scale.setScalar(0.08);  // Reduzir escala do modelo original
+    console.log('Blaster carregada com sucesso.');
+}, undefined, (err) => {
+    console.error('[SASUTAD] Falha ao carregar modelo:', './ObjetosExportados/jak_blaster_gun.glb', err);
+    showBossMessage('⚠ Erro ao carregar modelo (jak_blaster_gun.glb)', 5.0);
+});
+
 gltfLoader.load('./ObjetosExportados/medical_container.glb', (gltf) => {
     modeloMedkit = gltf.scene;
     modeloMedkit.traverse((child) => {
@@ -1558,7 +1621,11 @@ function trocarArma(id) {
         armaAtual = 2;
         temArma = true;
         criarArmaPrimeiraPessoa(weaponPickupModel);
-    } else if (id === 3) {
+    } else if (id === 3 && modeloBlaster && municaoBlaster >= 0) {
+        armaAtual = 3;
+        temArma = true;
+        criarArmaPrimeiraPessoa(modeloBlaster);
+    } else {
         armaAtual = 0;
         temArma = false;
         if (modeloArmaCamera) { camara.remove(modeloArmaCamera); modeloArmaCamera = null; }
@@ -1578,7 +1645,7 @@ const combat = new Combat({
     camara,
     colliders,
     colliderBoxes,
-    getInimigos: () => salaAtual === 3 && deathmatchManager ? deathmatchManager.enemies : inimigos,
+    getInimigos: () => salaAtual === 4 && deathmatchManager ? deathmatchManager.enemies : inimigos,
     getBoss: () => boss,
     getBossRobot: () => bossRobot,
     onEnemyKilled,
@@ -1612,15 +1679,16 @@ document.addEventListener('mousedown', (e) => {
     let temBalasParaAtirar = false;
     if (armaAtual === 1 && municaoShotgun > 0) { municaoShotgun--; temBalasParaAtirar = true; }
     else if (armaAtual === 2 && municaoRPG > 0) { municaoRPG--; temBalasParaAtirar = true; }
+    else if (armaAtual === 3 && municaoBlaster > 0) { municaoBlaster--; temBalasParaAtirar = true; }
     if (!temBalasParaAtirar) return;
 
     atualizarHUD();
     canShoot = false;
 
     if (modeloArmaCamera) {
-        const kickZ = armaAtual === 2 ? 0.22 : 0.06;
+        const kickZ = armaAtual === 2 ? 0.22 : (armaAtual === 3 ? 0.04 : 0.06);
         weaponRecoilTarget = kickZ;
-        setTimeout(() => { weaponRecoilTarget = 0; }, armaAtual === 2 ? 180 : 120);
+        setTimeout(() => { weaponRecoilTarget = 0; }, armaAtual === 2 ? 180 : (armaAtual === 3 ? 60 : 120));
     }
 
     // Detetar disparo na tocha da spawn room → teleporte para as backrooms
@@ -1672,6 +1740,14 @@ document.addEventListener('mousedown', (e) => {
         }
         combat.dispararRPG();
         setTimeout(() => { canShoot = true; }, 1200);
+    } else if (armaAtual === 3) {
+        // BLASTER — laser rápido amarelo
+        if (somTiroRPG.buffer) {  // usa o mesmo som do RPG (temporário)
+            if (somTiroRPG.isPlaying) somTiroRPG.stop();
+            somTiroRPG.play();
+        }
+        combat.dispararBlaster();
+        setTimeout(() => { canShoot = true; }, 60);  // cadência rápida
     }
 });
 
@@ -1866,7 +1942,7 @@ function colideComMundo(x, z) {
     }
 
     // Deathmatch enemies collision
-    if (salaAtual === 3 && deathmatchManager) {
+    if (salaAtual === 4 && deathmatchManager) {
         for (const inimigo of deathmatchManager.enemies) {
             if (inimigo.state !== 'DEAD') {
                 inimigo.colliderSphere.center.set(
@@ -2563,7 +2639,10 @@ function loop() {
         for (const obj of objetosAnimados) {
             if (obj && obj.visible && (obj.userData.active !== false)) {
                 obj.rotation.y += 1 * delta;
-                if (obj !== ammoRPGModel && obj !== ammoShotgunModel) obj.rotation.x += 0.5 * delta;
+                // Só rodar em X se não for ammo ou blaster (evitar entrar na estrutura)
+                if (obj !== ammoRPGModel && obj !== ammoShotgunModel && !obj.userData.isBlasterPickup) {
+                    obj.rotation.x += 0.5 * delta;
+                }
             }
         }
 
@@ -2642,6 +2721,21 @@ function loop() {
                 weaponPickupModel.visible = false;
                 removeMinimapIcon(markerWeapon); markerWeapon = null;
                 trocarArma(2);
+            }
+        }
+
+        // Pickup: blaster (nível 3 pedestal)
+        if (ammoBlasterModel && ammoBlasterModel.userData?.isBlasterPickup && ammoBlasterModel.userData?.active) {
+            if (distanciaHorizontal(camara.position, ammoBlasterModel.position) < 3.5) {  // raio maior para detectar modelo pequeno
+                console.log('[✓ APANHADO] Blaster Adquirido!');
+                ammoBlasterModel.userData.active = false;
+                ammoBlasterModel.visible = false;
+                municaoBlaster = 50;  // munição inicial do blaster
+                temArma = true;  // permite usar imediatamente
+                trocarArma(3);  // muda para o blaster automaticamente
+                atualizarHUD();
+                if (somAmmo.buffer) somAmmo.play();
+                showBossMessage('⭐ JAK BLASTER ADQUIRIDO! ⭐', 3.0);
             }
         }
 
@@ -2785,24 +2879,48 @@ function loop() {
             }
         }
 
-        // Dano da lava: 8 HP a cada 0.5 s enquanto o jogador está no nível da lava
-        if (salaAtual === 2 && lavaZone) {
+        // 4.5. Lava & Geysers Damage (Nível 2 e Nível 3)
+        let onLava = false;
+        if (salaAtual === 3) {
             const pz = camara.position.z;
-            const onLava = pz < lavaZone.zMax && pz > lavaZone.zMin
-                && camara.position.y < 3.05; // olhos a y=0+3=3.0 na lava; 3.05 exclui superfícies elevadas
-            if (onLava) {
-                lavaDamTimer += delta;
-                if (lavaDamTimer >= 0.5) {
-                    lavaDamTimer = 0;
-                    levarDano(8);
-                }
-            } else {
-                lavaDamTimer = 0;
+            const px = camara.position.x;
+            const py = camara.position.y;
+            
+            // Zona 1: Lava Parkour original (Z: -84 a -164, altura Y < 3.05)
+            if (pz > -164 && pz < -84 && py < 3.05) {
+                onLava = true;
             }
+            // Zona 2: Corredor 3 Lava (Z: -234 a -284, altura Y < 3.05)
+            else if (pz > -284 && pz < -234 && py < 3.05) {
+                onLava = true;
+            }
+            // Zona 3: Cantos da Arena do Boss (Z: -354 a -454, |X| > 35, altura Y < 6.05)
+            else if (pz > -454 && pz < -354 && py < 6.05) {
+                const inCornerTL = px > -50 && px < -35 && pz > -454 && pz < -439;
+                const inCornerTR = px > 35 && px < 50 && pz > -454 && pz < -439;
+                const inCornerBL = px > -50 && px < -35 && pz > -369 && pz < -354;
+                const inCornerBR = px > 35 && px < 50 && pz > -369 && pz < -354;
+                if (inCornerTL || inCornerTR || inCornerBL || inCornerBR) {
+                    onLava = true;
+                }
+            }
+        } else if (salaAtual === 2 && lavaZone) {
+            const pz = camara.position.z;
+            onLava = pz < lavaZone.zMax && pz > lavaZone.zMin && camara.position.y < 3.05;
+        }
+
+        if (onLava) {
+            lavaDamTimer += delta;
+            if (lavaDamTimer >= 0.5) {
+                lavaDamTimer = 0;
+                levarDano(8);
+            }
+        } else {
+            lavaDamTimer = 0;
         }
 
         // Dano dos géiseres: verifica se o jogador está dentro do cilindro em erupção
-        if (salaAtual === 2 && lavaGeysers.length > 0) {
+        if ((salaAtual === 2 || salaAtual === 3) && lavaGeysers.length > 0) {
             const px = camara.position.x;
             const pz2 = camara.position.z;
             const pyFeet = camara.position.y - 3; // pés do jogador (olhos − altura olho)
@@ -2935,29 +3053,70 @@ function loop() {
         }
     }
 
-    // ── PICOS NO CHÃO — dano apenas quando o jogador está no chão ───────────────────
+    // ── PICOS NO CHÃO — Animação e Dano ──────────────────────────────────────────
     spikeDamageCooldown -= delta;
-    if (jogoIniciado && isLocked && estaNoChao && spikeDamageCooldown <= 0) {
-        const px = camara.position.x;
-        const pz = camara.position.z;
-        for (const zone of spikeTrapZones) {
-            if (px > zone.minX && px < zone.maxX && pz > zone.minZ && pz < zone.maxZ) {
+    const px = camara.position.x;
+    const pz = camara.position.z;
+
+    for (const zone of spikeTrapZones) {
+        // 1. Animar Picos (se a zona for animada como no Nível 3)
+        if (zone.state) {
+            zone.timer -= delta;
+            if (zone.timer <= 0) {
+                switch (zone.state) {
+                    case 'hidden':
+                        zone.state = 'warning';
+                        zone.timer = 0.5;
+                        break;
+                    case 'warning':
+                        zone.state = 'thrust';
+                        zone.timer = 1.0;
+                        for (const g of zone.meshes) g.position.y = 0; // Sobe imediatamente
+                        break;
+                    case 'thrust':
+                        zone.state = 'retract';
+                        zone.timer = 0.5;
+                        break;
+                    case 'retract':
+                        zone.state = 'hidden';
+                        zone.timer = 1.5;
+                        for (const g of zone.meshes) g.position.y = -3.0; // Esconde no chão
+                        break;
+                }
+            }
+
+            // Animação contínua de aviso e retração
+            if (zone.state === 'warning') {
+                for (const g of zone.meshes) {
+                    g.position.y = -3.0 + (Math.random() * 0.2); // Tremor suave debaixo do chão
+                }
+            } else if (zone.state === 'retract') {
+                for (const g of zone.meshes) {
+                    g.position.y -= 6.0 * delta;
+                    if (g.position.y < -3.0) g.position.y = -3.0;
+                }
+            }
+        }
+
+        // 2. Dano (apenas no chão, se estiver em 'thrust' ou for estática)
+        if (jogoIniciado && isLocked && estaNoChao && spikeDamageCooldown <= 0) {
+            const isThrusting = !zone.state || zone.state === 'thrust';
+            if (isThrusting && px > zone.minX && px < zone.maxX && pz > zone.minZ && pz < zone.maxZ) {
                 levarDano(150);
-                spikeDamageCooldown = 1.0; // 1 segundo de imunidade após o toque
-                break;
+                spikeDamageCooldown = 1.0;
             }
         }
     }
 
     // --- DEATHMATCH MANAGER UPDATE ---
-    if (jogoIniciado && isLocked && salaAtual === 3 && deathmatchManager) {
+    if (jogoIniciado && isLocked && salaAtual === 4 && deathmatchManager) {
         deathmatchManager.update(delta);
     }
 
     // --- ENEMY AI ---
     if (jogoIniciado && isLocked) {
         // Deathmatch enemies — actualizados pelo DeathmatchManager array
-        if (salaAtual === 3 && deathmatchManager) {
+        if (salaAtual === 4 && deathmatchManager) {
             for (const inimigo of deathmatchManager.enemies) {
                 const result = inimigo.update(delta, camara.position, colliderBoxes, deathmatchManager.enemies);
                 if (typeof result === 'number' && result > 0) {

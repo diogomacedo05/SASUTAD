@@ -135,6 +135,66 @@ export class Combat {
     }
 
     /**
+     * Dispara um laser amarelo rápido (Blaster).
+     * Laser fino e rápido com dano baixo por disparo mas alta cadência.
+     * Viaja a 80 u/s com duração de 0.5s (alcance ~40 unidades).
+     */
+    dispararBlaster() {
+        const direction = new THREE.Vector3();
+        this._camara.getWorldDirection(direction);
+        const shootDir = direction.clone().normalize();
+
+        const spawnPos = this._camara.position.clone()
+            .addScaledVector(shootDir, 1.0)
+            .add(new THREE.Vector3(0, -0.25, 0));
+
+        // Laser fino e alongado (octahedron fino)
+        const geometry = new THREE.OctahedronGeometry(0.08, 2);
+        const material = new THREE.MeshBasicMaterial({ color: 0xffff00, emissive: 0xffff00, emissiveIntensity: 1.2 });
+        const laser = new THREE.Mesh(geometry, material);
+        laser.position.copy(spawnPos);
+        laser.quaternion.copy(this._camara.quaternion);
+        laser.scale.set(1, 1, 2.5);  // alongado na direção de voo
+        this._cena.add(laser);
+
+        this.projeteis.push({
+            mesh: laser,
+            velocity: shootDir.clone().multiplyScalar(80.0),  // 80 u/s — muito rápido
+            lifetime: 0.5,
+            type: 'blaster_laser',
+            damage: 15,  // dano por laser
+        });
+
+        // Trail de partículas amarelas leves (opcional, visual apenas)
+        for (let p = 0; p < 3; p++) {
+            const trailGeo = new THREE.SphereGeometry(0.04, 4, 4);
+            const trailMat = new THREE.MeshBasicMaterial({
+                color: 0xffff00,
+                transparent: true,
+                opacity: 0.6,
+                depthWrite: false,
+            });
+            const trailMesh = new THREE.Mesh(trailGeo, trailMat);
+            trailMesh.position.copy(spawnPos).add(new THREE.Vector3(
+                (Math.random() - 0.5) * 0.2,
+                (Math.random() - 0.5) * 0.2,
+                (Math.random() - 0.5) * 0.2
+            ));
+            this._cena.add(trailMesh);
+            this.particulas.push({
+                mesh: trailMesh,
+                velocity: new THREE.Vector3(
+                    (Math.random() - 0.5) * 0.3,
+                    (Math.random() - 0.5) * 0.3,
+                    (Math.random() - 0.5) * 0.3
+                ),
+                lifetime: 0.3 + Math.random() * 0.2,
+                maxLifetime: 0.4,
+            });
+        }
+    }
+
+    /**
      * Shotgun hitscan — 6 chumbo com dispersão aleatória (spread).
      *
      * Para cada chumbo:
@@ -366,7 +426,7 @@ export class Combat {
 
             // Reuse pre-allocated sphere — avoids one heap alloc per projectile per frame
             _cbtSphere.center.copy(p.mesh.position);
-            _cbtSphere.radius = p.type === 'rpg' ? 0.3 : (p.type === 'enemy_fireball' ? 0.25 : 0.1);
+            _cbtSphere.radius = p.type === 'rpg' ? 0.3 : (p.type === 'enemy_fireball' ? 0.25 : (p.type === 'blaster_laser' ? 0.15 : 0.1));
             const missilSphere = _cbtSphere;
             let hit = false;
             let hitBoss = false;
@@ -453,6 +513,8 @@ export class Combat {
                 this._explosionRPG(hitPoint, inimigos, boss, bossRobot);
             } else if (p.type === 'shotgun') {
                 this._impactShotgun(hitPoint, hitBoss, p.damage, inimigos, boss, bossRobot);
+            } else if (p.type === 'blaster_laser') {
+                this._impactBlaster(hitPoint, hitBoss, p.damage, inimigos, boss, bossRobot);
             } else if (p.type === 'enemy_fireball' || p.type === 'robot_laser') {
                 this._impactFireball(hitPoint);
             }
@@ -642,6 +704,48 @@ export class Combat {
         faisca.position.copy(hitPoint);
         this._cena.add(faisca);
         this.explosioes.push({ mesh: faisca, scale: 1.0, maxScale: 0.5, lifetime: 0.1 });
+    }
+
+    /** Blaster laser direct-impact against nearby enemies / boss (similar to shotgun but single ray). */
+    _impactBlaster(hitPoint, hitBoss, damage, inimigos, boss, bossRobot) {
+        const raioImpacto = 0.8;  // ligeiramente menor que shotgun
+        let blasterFezDano = false;
+
+        for (const ini of inimigos) {
+            if (ini.state !== 'DEAD') {
+                if (ini.container.position.distanceTo(hitPoint) <= raioImpacto) {
+                    const eraVivo = ini.state !== 'DEAD';
+                    ini.takeDamage(damage);
+                    blasterFezDano = true;
+                    if (eraVivo && ini.state === 'DEAD') this._onEnemyKilled(ini, 3);  // arma 3 = blaster
+                }
+            }
+        }
+
+        if (hitBoss && boss && boss.state !== 'DEAD' && boss.isActive) {
+            const eraVivo = boss.state !== 'DEAD';
+            boss.takeDamage(damage, 'blaster');
+            blasterFezDano = true;
+            if (eraVivo && boss.state === 'DEAD') this._onBossDefeated();
+        }
+
+        if (hitBoss && bossRobot && bossRobot.state !== 'DEAD' && bossRobot.isActive) {
+            const eraVivo = bossRobot.state !== 'DEAD';
+            const blResult = bossRobot.takeDamage(damage, 'blaster');
+            if (blResult === 'phase2') showBossMessage('⚡ ROBOT FASE 2 ATIVADA! ⚡', 2.5);
+            blasterFezDano = true;
+            if (eraVivo && bossRobot.state === 'DEAD') this._onBossRobotDefeated();
+        }
+
+        if (blasterFezDano) showHitmarker();
+
+        // Yellow spark VFX (laser hit)
+        const geomFaisca = new THREE.SphereGeometry(0.12, 4, 4);
+        const matFaisca = new THREE.MeshBasicMaterial({ color: 0xffff00, emissive: 0xffff00, emissiveIntensity: 0.8, transparent: true, opacity: 0.9 });
+        const faisca = new THREE.Mesh(geomFaisca, matFaisca);
+        faisca.position.copy(hitPoint);
+        this._cena.add(faisca);
+        this.explosioes.push({ mesh: faisca, scale: 1.0, maxScale: 0.4, lifetime: 0.08 });
     }
 
     /** Enemy fireball impact VFX (damage already applied on player hit). */
