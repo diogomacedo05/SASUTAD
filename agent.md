@@ -9,6 +9,7 @@
 - `js/worlds/world_story.js` — Sala 1 + Corredor + Sala 2 + Nível 2 (Modo História)
 - `js/worlds/world_level3.js` — Nível 3 completo (5 salas + 4 corredores, ~450u de comprimento)
 - `js/worlds/world_deathmatch.js` — Arena Deathmatch
+- `js/boss_gnome.js` — Classe BossGnome: IA do boss Mentiroso (final do Nível 3, Sala 5), com IA avançada de duas fases, movimentação para o centro, ataques mistos e raio concentrado sem freezes.
 - `js/enemy.js` — Classe Enemy: máquina de estados (IDLE/PATROL/CHASE/ATTACK/DEAD), IA, A* pathfinding
 - `js/combat.js` — Sistema de combate: shotgun, RPG, blaster, projéteis, partículas
 - `js/eventBus.js` — Pub/sub singleton (`Bus`) para comunicação desacoplada entre módulos
@@ -259,6 +260,7 @@ Sem isto, portas abertas continuam a bloquear o jogador (box cacheada desatualiz
 | `dungeonprison_bars__door.glb` | Grades da prisão na salinha |
 | `psx_style_low_poly_crate_1.glb` | Caixas quebráveis no Level 3 |
 | `rust_key_level2.glb` | Chave do nível 2 |
+| `the_green_wizard_gnome_n64_style.glb` | Modelo do Boss Mentiroso (final do Level 3) |
 
 ---
 
@@ -269,6 +271,7 @@ Sem isto, portas abertas continuam a bloquear o jogador (box cacheada desatualiz
 - ✅ Mundos: Hub, Story (Nível 1+2), Level 3 (5 salas + 4 corredores), Deathmatch
 - ✅ Boss Fight: total_horror_v2, HP bar, arena com porta, portal de vitória
 - ✅ Boss Robot: Nível 2, portal pós-vitória para Level 3
+- ✅ Boss Mentiroso: Nível 3 (Mentiroso), IA de duas fases, movimentação para o centro, ataques mistos (melee/curse) e raio concentrado sem freezes
 - ✅ Câmaras: FPS + Minimap ortográfico
 - ✅ Áudio: música menu, sons de disparo/reload/pickup/morte
 - ✅ Física: movimento Quake, gravidade, salto, raycaster de chão

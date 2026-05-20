@@ -25,6 +25,7 @@ import { Enemy } from './enemy.js';
 import { StoneSentinel } from './custom_enemy.js';
 import { Boss } from './boss.js';
 import { BossRobot } from './boss_robot.js';
+import { BossGnome } from './boss_gnome.js?v=2.5';
 import {
     bossHpBar,
     updateBossHpBar,
@@ -443,6 +444,28 @@ let elevadores = [];  // plataformas móveis com userData.isUp
 let tetos = [];  // malhas de teto — excluídas do raio descendente (_rayDown) para o jogador não aterrar no teto
 let boss = null;       // instância única de Boss; null quando não há boss no mapa
 let bossRobot = null;       // instância única de BossRobot (apenas no nível 2); null se não há robot
+let bossGnome = null;       // instância única de BossGnome (boss final Nível 3 Sala 5)
+let bossGnomeModelGLTF = null;  // GLTF pré-carregado do gnomo
+let bossGnomeSpawnPos = null;   // Vector3 spawn do gnomo
+let bossGnomeDoorRef = null;    // porta da arena do gnomo
+let bossGnomeArenaMessageShown = false; // mensagem de aviso (uma vez)
+let bossGnomeArenaClosingTimer = -1;    // timer de fecho da porta
+let bossGnomeDefeated = false;  // true após matar o boss gnome (evita re-trigger)
+// Pré-criação de recursos do raio do boss Mentiroso para evitar freeze de compilação de shader durante a batalha
+const gnomeBeamGeom = new THREE.CylinderGeometry(0.8, 0.8, 80, 8);
+const gnomeBeamMat = new THREE.MeshBasicMaterial({
+    color: 0x00ff44,
+    transparent: true,
+    opacity: 0.85,
+    side: THREE.DoubleSide
+});
+// Luz global do raio pré-adicionada para evitar re-compilação dinâmica de shaders
+const gnomeFlashLight = new THREE.PointLight(0x00ff44, 0, 60);
+cena.add(gnomeFlashLight);
+// Mesh dummy pré-renderizada para forçar a GPU a compilar o material do raio no arranque
+const dummyBeam = new THREE.Mesh(gnomeBeamGeom, gnomeBeamMat);
+dummyBeam.position.set(0, -9999, 0);
+cena.add(dummyBeam);
 let bossDoorRef = null;       // referência à porta da arena do boss (para abrir/fechar)
 let keyDoorRef2 = null;       // referência à porta-chave do nível 2
 let keyCarrierEnemy = null;       // inimigo que carrega a chave (escolhido aleatoriamente)
@@ -554,6 +577,12 @@ function carregarMapa(mapId) {
     torchTriggerRef = null;
     if (boss) { cena.remove(boss.container); boss = null; }
     if (bossRobot) { cena.remove(bossRobot.container); bossRobot = null; }
+    if (bossGnome) { cena.remove(bossGnome.container); bossGnome = null; }
+    bossGnomeSpawnPos = null;
+    bossGnomeDoorRef = null;
+    bossGnomeArenaMessageShown = false;
+    bossGnomeArenaClosingTimer = -1;
+    bossGnomeDefeated = false;
     bossRobotSpawnPos = null;
     torchLights.length = 0;
     pendulums.length = 0;
@@ -637,6 +666,22 @@ function carregarMapa(mapId) {
     
     if (data.torchLights) torchLights.push(...data.torchLights);
     if (data.layout) layout = data.layout;
+
+    // ── Boss Gnome (Sala 5, Nível 3) ─────────────────────────────────────────
+    if (data.bossGnomeDoor) bossGnomeDoorRef = data.bossGnomeDoor;
+    if (data.layout?.bossGnomeSpawn) {
+        bossGnomeSpawnPos = data.layout.bossGnomeSpawn;
+        const sp = bossGnomeSpawnPos;
+        bossGnome = new BossGnome(sp.x, sp.y, sp.z, cena);
+        bossGnome.floorY = sp.y;
+        bossGnome.container.visible = false; // invisível até o jogador entrar
+        if (bossGnomeModelGLTF) bossGnome.setModel(bossGnomeModelGLTF);
+        // Definir closedY para a porta (posição actual quando fechada)
+        if (bossGnomeDoorRef) {
+            bossGnomeDoorRef.userData.closedY = bossGnomeDoorRef.position.y;
+            bossGnomeDoorRef.userData.animSpeed = 6;
+        }
+    }
 
     // ── Lazy Loading: RoomActivator do Level 3 ────────────────────────────────
     if (data.layout?.roomActivator) {
@@ -931,6 +976,12 @@ gltfLoader.load('./Models/enemy_robot_with_laser.glb', (gltf) => {
     console.log('Boss Robot model (laser) carregado!');
 }, undefined, (err) => console.warn('Erro ao carregar robot GLB:', err));
 
+gltfLoader.load('./Models/the_green_wizard_gnome_n64_style.glb', (gltf) => {
+    bossGnomeModelGLTF = gltf;
+    if (bossGnome) bossGnome.setModel(gltf);
+    console.log('[BossGnome] Modelo do Mentiroso carregado!');
+}, undefined, (err) => console.warn('[BossGnome] Erro ao carregar gnome GLB:', err));
+
 gltfLoader.load('./Models/patan_dhoka_lion_-_nepal_heritage.glb', (gltf) => {
 
     const lionL = gltf.scene;
@@ -1169,6 +1220,47 @@ function onBossDefeated() {
         markerPortal = createMinimapIcon(portalInstance.position.x, portalInstance.position.z, 'portal');
         showBossMessage('USA O PORTAL PARA IR AO NÍVEL 2!', 4.0);
     }, 2500);
+}
+
+/**
+ * Chamado quando o Boss Gnome (Sala 5, Nível 3) é derrotado.
+ * Mostra ecrã de FIM DO JOGO (nível concluído) com opção de voltar ao menu.
+ */
+function onBossGnomeDefeated() {
+    if (bossGnomeDefeated) return;
+    bossGnomeDefeated = true;
+
+    showBossMessage('⚠ O GNOMO FOI DESTRUÍDO! ⚠', 3.5);
+    bossHpBar.style.display = 'none';
+
+    // Abrir a porta da arena para o jogador sair
+    if (bossGnomeDoorRef) {
+        bossGnomeDoorRef.userData.locked = false;
+        bossGnomeDoorRef.userData.isOpen = true;
+    }
+
+    // Após 3 s: mostrar portal de fim de jogo no centro da arena
+    setTimeout(() => {
+        if (!portalInstance || !bossGnomeSpawnPos) return;
+        const floorY = bossGnomeSpawnPos.y;
+        // Portal no centro-sul da arena (entre spawn do boss e entrada)
+        portalInstance.position.set(bossGnomeSpawnPos.x, floorY, bossGnomeSpawnPos.z + 25);
+        portalInstance.rotation.y = 0;
+        portalInstance.updateMatrixWorld(true);
+        const pBox = new THREE.Box3().setFromObject(portalInstance);
+        portalInstance.position.y += (floorY - pBox.min.y) + 0.8;
+        portalInstance.visible = true;
+        atualizarPortalColliderFromPortal();
+        portalCollider.userData.active = true;
+        portalUnlocked = true;
+        removeMinimapIcon(markerPortal);
+        markerPortal = createMinimapIcon(portalInstance.position.x, portalInstance.position.z, 'portal');
+        showBossMessage('🏆 PARABÉNS! USA O PORTAL PARA TERMINAR! 🏆', 6.0);
+    }, 3000);
+
+    Bus.emit('boss:defeated');
+    Bus.emit('level:completed', { level: 3, kills, time: relogio?.elapsedTime - levelStartTime });
+    GS.reachLevel(4);
 }
 
 /**
@@ -2013,9 +2105,11 @@ const combat = new Combat({
     getInimigos: () => salaAtual === 4 && deathmatchManager ? deathmatchManager.enemies : inimigos,
     getBoss: () => boss,
     getBossRobot: () => bossRobot,
+    getBossGnome: () => bossGnome,
     onEnemyKilled,
     onBossDefeated,
     onBossRobotDefeated,
+    onBossGnomeDefeated,
     levarDano,
     onCrateHit: (hitboxMesh) => destroyCrate(hitboxMesh),
 });
@@ -2645,6 +2739,10 @@ const guiParams = {
             bossRobot.takeDamage(99999);
             onBossRobotDefeated();
         }
+        if (bossGnome && bossGnome.state !== 'DEAD' && bossGnome.isActive) {
+            bossGnome.takeDamage(99999);
+            // morte tratada pelo loop via 'explode'
+        }
     },
     'Teleporte Boss': () => {
         if (!bossSpawnPos) return;
@@ -2655,6 +2753,23 @@ const guiParams = {
         velocidadeJogador.set(0, 0, 0);
         velocidadeVertical = 0;
         estaNoChao = false;
+    },
+    'Teleporte Gnomo': () => {
+        // Teleporta para a arena do boss gnome (Sala 5, Nível 3)
+        const gnomeArenaZ = -404; // centro da arena
+        camara.position.set(0, 4, gnomeArenaZ + 40); // entrada sul da arena
+        mouseLook.yaw = Math.PI;  // virado para norte (interior da arena)
+        mouseLook.pitch = 0;
+        velocidadeJogador.set(0, 0, 0);
+        velocidadeVertical = 0;
+        estaNoChao = false;
+        // Ativar boss se ainda não ativo
+        if (bossGnome && !bossGnome.isActive) {
+            bossGnome.isActive = true;
+            bossGnome.container.visible = true;
+            bossGnomeArenaMessageShown = true;
+            bossGnome.arenaBounds = layout?.arenaBounds5 ?? { minX: -46, maxX: 46, minZ: -452, maxZ: -357 };
+        }
     },
     'Munição Máxima': () => { municaoShotgun = 999; municaoRPG = 99; atualizarHUD(); },
     'HP Máximo': () => { playerHP = 100; atualizarHUD(); },
@@ -2807,7 +2922,27 @@ document.addEventListener('keydown', (e) => {
                             document.getElementById('crosshair').style.display = 'none';
                         }
                     );
+                } else if (salaAtual === 3 && bossGnomeDefeated) {
+                    // Boss gnome derrotado — mostrar ecrã de fim de jogo (vitória)
+                    mostrarLevelComplete(
+                        {
+                            title: '🏆 PARABÉNS — JOGO CONCLUÍDO! 🏆',
+                            killsText: `O Mentiroso foi derrotado! ${kills} inimigos eliminados no total.`,
+                            mode: 'nextLevel',
+                            buttonText: 'VOLTAR AO MENU PRINCIPAL',
+                            onNextLevel: resetRunAndResume,
+                            elapsedTime: relogio.elapsedTime,
+                            levelStartTime: levelStartTime,
+                        },
+                        () => {
+                            levelCompleteAtivo = true; jogoIniciado = false; isLocked = false; document.exitPointerLock();
+                            document.getElementById('quake-hud').style.display = 'none';
+                            setMinimapVisible(false);
+                            document.getElementById('crosshair').style.display = 'none';
+                        }
+                    );
                 }
+
             } else {
                 const elevPerto = getElevadorPerto();
                 if (elevPerto) elevPerto.userData.isUp = !elevPerto.userData.isUp;
@@ -3888,11 +4023,160 @@ function loop() {
         }
     }
 
-    // Boss HP bar — mostra o boss ativo (nível 1 = O ENTERRADO, nível 2 = ROBOT ASSASSINO)
+    // ─ Boss Gnome (Sala 5, Nível 3) — porta + ativação + update ────────────────
+    if (jogoIniciado && isLocked && bossGnome && bossGnome.state !== 'DEAD' && !bossGnomeDefeated) {
+        // Fase 1 — Abrir porta quando o jogador se aproxima (z < -350)
+        if (bossGnomeDoorRef && !bossGnomeDoorRef.userData.isOpen && !bossGnomeDoorRef.userData.locked
+            && camara.position.z < -350) {
+            bossGnomeDoorRef.getWorldPosition(_tmpVec3A);
+            if (camara.position.distanceTo(_tmpVec3A) < 10) {
+                bossGnomeDoorRef.userData.isOpen = true;
+            }
+        }
+
+        // Fase 2 — Timer de fecho automático da porta após o jogador entrar
+        if (bossGnomeArenaClosingTimer > 0) {
+            bossGnomeArenaClosingTimer -= delta;
+            if (bossGnomeArenaClosingTimer <= 0) {
+                if (bossGnomeDoorRef) {
+                    bossGnomeDoorRef.userData.isOpen = false;
+                    bossGnomeDoorRef.userData.locked = true;
+                }
+                bossGnomeArenaClosingTimer = -1;
+            }
+        }
+
+        // Fase 3 — Ativar boss quando jogador entra na arena (z < -356)
+        if (!bossGnome.isActive && !bossGnomeArenaMessageShown && camara.position.z < -356) {
+            const arenaCenter = bossGnomeDoorRef?.userData.arenaCenter;
+            if (arenaCenter && camara.position.distanceTo(arenaCenter) < 60) {
+                bossGnomeArenaMessageShown = true;
+                bossGnome.isActive = true;
+                bossGnome.container.visible = true;
+                bossGnome.arenaBounds = layout?.arenaBounds5 ?? {
+                    minX: -46, maxX: 46, minZ: -452, maxZ: -357,
+                };
+                bossGnomeArenaClosingTimer = 2.5;
+                showBossMessage('⚠ MENTIROSO ACORDA — SEM SAÍDA! ⚠', 3.5);
+            }
+        }
+    }
+
+    if (jogoIniciado && bossGnome) {
+        const gnomeResult = bossGnome.update(delta, camara.position, colliderBoxes);
+
+        if (gnomeResult === 'explode') {
+            // ── Explosão de morte do Gnomo ────────────────────────────────────
+            const ex = bossGnome.container.position;
+            const expGeom = new THREE.SphereGeometry(1, 12, 12);
+            const expMat  = new THREE.MeshBasicMaterial({ color: 0x44ff44, transparent: true, opacity: 0.9 });
+            const expMesh = new THREE.Mesh(expGeom, expMat);
+            expMesh.position.set(ex.x, ex.y + bossGnome.colliderOffsetY, ex.z);
+            cena.add(expMesh);
+            combat.explosioes.push({ mesh: expMesh, scale: 1.0, maxScale: 18.0, lifetime: 1.2, totalLifetime: 1.2 });
+
+            // Anel de shockwave no chão
+            const swGeom = new THREE.RingGeometry(0.5, 18, 48);
+            const swMat  = new THREE.MeshBasicMaterial({ color: 0x00ff88, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide });
+            const sw = new THREE.Mesh(swGeom, swMat);
+            sw.rotation.x = -Math.PI / 2;
+            sw.position.set(ex.x, bossGnome.floorY + 0.15, ex.z);
+            cena.add(sw);
+            combat.explosioes.push({ mesh: sw, scale: 0.05, maxScale: 1.0, lifetime: 0.9, totalLifetime: 0.9 });
+
+            // Dano de shockwave (raio 15u, 60 HP)
+            const distExplosao = Math.hypot(
+                camara.position.x - ex.x,
+                camara.position.z - ex.z
+            );
+            if (distExplosao <= 15) levarDano(60);
+
+            onBossGnomeDefeated();
+
+        } else if (gnomeResult && typeof gnomeResult === 'object') {
+            if (gnomeResult.type === 'melee') {
+                // Hit melee do gnomo — anel de impacto verde
+                const hitRaio = 14.0;
+                const hGeom = new THREE.RingGeometry(0.2, hitRaio, 32);
+                const hMat  = new THREE.MeshBasicMaterial({ color: 0x22cc22, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
+                const hVfx  = new THREE.Mesh(hGeom, hMat);
+                hVfx.rotation.x = -Math.PI / 2;
+                hVfx.position.set(bossGnome.container.position.x, bossGnome.floorY + 0.1, bossGnome.container.position.z);
+                cena.add(hVfx);
+                combat.explosioes.push({ mesh: hVfx, scale: 0.05, maxScale: 1.0, lifetime: 0.4, totalLifetime: 0.4 });
+
+                const distMelee = Math.hypot(
+                    camara.position.x - bossGnome.container.position.x,
+                    camara.position.z - bossGnome.container.position.z
+                );
+                if (distMelee <= hitRaio) levarDano(gnomeResult.damage);
+
+            } else if (gnomeResult.type === 'projectile') {
+                // Projétil curse do gnomo — orbe verde mágico
+                const pOrigin = new THREE.Vector3(
+                    bossGnome.container.position.x,
+                    bossGnome.container.position.y + bossGnome.colliderOffsetY + 0.5,
+                    bossGnome.container.position.z
+                );
+                const pTarget = new THREE.Vector3(camara.position.x, camara.position.y - 0.5, camara.position.z);
+                const pDir = new THREE.Vector3().subVectors(pTarget, pOrigin).normalize();
+                // Ligeiro spread aleatório para tornar mais interessante
+                pDir.x += (Math.random() - 0.5) * 0.12;
+                pDir.y += (Math.random() - 0.5) * 0.06;
+                pDir.z += (Math.random() - 0.5) * 0.12;
+                pDir.normalize();
+
+                const orbGeom = new THREE.DodecahedronGeometry(0.45, 0);
+                const orbMat  = new THREE.MeshStandardMaterial({ color: 0x00ff66, emissive: 0x00cc44, emissiveIntensity: 1.5 });
+                const orb = new THREE.Mesh(orbGeom, orbMat);
+                orb.position.copy(pOrigin);
+                cena.add(orb);
+                combat.projeteis.push({ mesh: orb, velocity: pDir.multiplyScalar(18), lifetime: 4.0, type: 'enemy_fireball', damage: gnomeResult.damage });
+
+            } else if (gnomeResult.type === 'beam') {
+                // ── Raio especial (único, fase 2) — linha larga e rápida ────────
+                // O boss aponta para onde o jogador ESTAVA no momento do disparo.
+                // O jogador tem ~0.3 s para se desviar (o raio é visual mas aplica dano imediato).
+                const bOrigin = new THREE.Vector3(
+                    bossGnome.container.position.x,
+                    bossGnome.container.position.y + bossGnome.colliderOffsetY + 1.0,
+                    bossGnome.container.position.z
+                );
+                const bDir = gnomeResult.dir;
+
+                // VFX: cilindro longo orientado na direção do raio
+                const beamLength = 80;
+                const beam = new THREE.Mesh(gnomeBeamGeom, gnomeBeamMat);
+                // Posicionar o cilindro ao longo da direção
+                const beamCenter = bOrigin.clone().add(bDir.clone().multiplyScalar(beamLength / 2));
+                beam.position.copy(beamCenter);
+                // Rodar o cilindro para alinhar com bDir (Three.js cilindros são ao longo Y)
+                beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), bDir);
+                cena.add(beam);
+                combat.explosioes.push({ mesh: beam, scale: 1.0, maxScale: 1.0, lifetime: 0.55, totalLifetime: 0.55 });
+
+                // Flash ambiental verde (sem re-compilação usando luz global pré-criada)
+                gnomeFlashLight.position.copy(bOrigin);
+                gnomeFlashLight.intensity = 6;
+                setTimeout(() => { gnomeFlashLight.intensity = 0; }, 400);
+
+                // Dano: raio (raycast) ao longo de bDir — aplica dano se o jogador está na linha
+                const beamRay = new THREE.Ray(bOrigin, bDir);
+                const playerSphere = new THREE.Sphere(camara.position.clone(), 1.2);
+                if (beamRay.intersectsSphere(playerSphere)) {
+                    levarDano(gnomeResult.damage);
+                }
+            }
+        }
+    }
+
+    // Boss HP bar — mostra o boss ativo (nível 1 = O ENTERRADO, nível 2 = ROBOT ASSASSINO, nível 3 = GNOMO VERDE)
     if (boss && boss.isActive) {
         updateBossHpBar(boss.health, boss.maxHealth, boss.isActive, boss.state === 'DEAD', 'O ENTERRADO');
     } else if (bossRobot && bossRobot.isActive) {
         updateBossHpBar(bossRobot.health, bossRobot.maxHealth, bossRobot.isActive, bossRobot.state === 'DEAD', 'ROBOT ASSASSINO');
+    } else if (bossGnome && bossGnome.isActive) {
+        updateBossHpBar(bossGnome.health, bossGnome.maxHealth, bossGnome.isActive, bossGnome.state === 'DEAD', 'Mentiroso');
     } else {
         bossHpBar.style.display = 'none';
     }

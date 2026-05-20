@@ -54,9 +54,11 @@ export class Combat {
         this._getInimigos = opts.getInimigos;
         this._getBoss = opts.getBoss;
         this._getBossRobot = opts.getBossRobot;
+        this._getBossGnome = opts.getBossGnome ?? (() => null);
         this._onEnemyKilled = opts.onEnemyKilled;
         this._onBossDefeated = opts.onBossDefeated;
         this._onBossRobotDefeated = opts.onBossRobotDefeated;
+        this._onBossGnomeDefeated = opts.onBossGnomeDefeated ?? (() => {});
         this._levarDano = opts.levarDano;
         this._onCrateHit = opts.onCrateHit ?? null; // callback(hitboxMesh) para caixas quebráveis
 
@@ -236,6 +238,7 @@ export class Combat {
         const inimigos = this._getInimigos();
         const boss = this._getBoss();
         const bossRobot = this._getBossRobot();
+        const bossGnome = this._getBossGnome();
 
         for (let k = 0; k < pellets; k++) {
             // Direção do chumbo com dispersão aleatória
@@ -328,6 +331,28 @@ export class Combat {
                 }
             }
 
+            // Check raio-esfera para o boss gnome do nível 3 (sala 5)
+            if (!bestEnemy && bossGnome && bossGnome.state !== 'DEAD' && bossGnome.isActive) {
+                const gcy = bossGnome.container.position.y + bossGnome.colliderOffsetY;
+                _cbtVec3B.set(bossGnome.container.position.x, gcy, bossGnome.container.position.z);
+                const gr = bossGnome.colliderSphere?.radius ?? 2.2;
+                const goc = _cbtVec3C.subVectors(this._camara.position, _cbtVec3B);
+                const gb = goc.dot(pelletDir);
+                const gcc = goc.dot(goc) - gr * gr;
+                const gdisc = gb * gb - gcc;
+                if (gdisc >= 0) {
+                    const gtHit = -gb - Math.sqrt(gdisc);
+                    if (gtHit > 0 && gtHit < bestT) {
+                        fezHit = true;
+                        if (!primeiroHitPoint) primeiroHitPoint = this._camara.position.clone().addScaledVector(pelletDir, gtHit);
+                        const eraVivo = bossGnome.state !== 'DEAD';
+                        const dmgResult = bossGnome.takeDamage(pelletDamage, 'shotgun');
+                        if (dmgResult === 'phase2') showBossMessage('🌿 GNOMO FASE 2 — ELE ENRAIVECEU! 🌿', 3.0);
+                        if (eraVivo && bossGnome.state === 'DEAD') { /* morte tratada via update() */ }
+                    }
+                }
+            }
+
             if (bestEnemy) {
                 fezHit = true;
                 if (!primeiroHitPoint) {
@@ -409,6 +434,7 @@ export class Combat {
         const inimigos = this._getInimigos();
         const boss = this._getBoss();
         const bossRobot = this._getBossRobot();
+        const bossGnome = this._getBossGnome();
 
         for (let i = this.projeteis.length - 1; i >= 0; i--) {
             const p = this.projeteis[i];
@@ -505,6 +531,18 @@ export class Combat {
                             hitBoss = true;
                         }
                     }
+                    // BossGnome hit check
+                    if (!hit && bossGnome && bossGnome.state !== 'DEAD' && bossGnome.isActive) {
+                        bossGnome.colliderSphere.center.set(
+                            bossGnome.container.position.x,
+                            bossGnome.container.position.y + bossGnome.colliderOffsetY,
+                            bossGnome.container.position.z
+                        );
+                        if (bossGnome.colliderSphere.intersectsSphere(missilSphere)) {
+                            hit = true;
+                            hitBoss = true;
+                        }
+                    }
                 }
             }
 
@@ -512,11 +550,11 @@ export class Combat {
 
             // --- Handle impact by projectile type ---
             if (p.type === 'rpg') {
-                this._explosionRPG(hitPoint, inimigos, boss, bossRobot);
+                this._explosionRPG(hitPoint, inimigos, boss, bossRobot, bossGnome);
             } else if (p.type === 'shotgun') {
-                this._impactShotgun(hitPoint, hitBoss, p.damage, inimigos, boss, bossRobot);
+                this._impactShotgun(hitPoint, hitBoss, p.damage, inimigos, boss, bossRobot, bossGnome);
             } else if (p.type === 'blaster_laser') {
-                this._impactBlaster(hitPoint, hitBoss, p.damage, inimigos, boss, bossRobot);
+                this._impactBlaster(hitPoint, hitBoss, p.damage, inimigos, boss, bossRobot, bossGnome);
             } else if (p.type === 'enemy_fireball' || p.type === 'robot_laser') {
                 this._impactFireball(hitPoint);
             }
@@ -582,7 +620,7 @@ export class Combat {
      * Não faz raycasting de linha de visão (a explosão atravessa paredes finas,
      * à semelhança do Quake original).
      */
-    _explosionRPG(hitPoint, inimigos, boss, bossRobot) {
+    _explosionRPG(hitPoint, inimigos, boss, bossRobot, bossGnome) {
         const raioExplosao = 4.0;
         let rpgFezDano = false;
 
@@ -635,6 +673,21 @@ export class Combat {
             }
         }
 
+        // BossGnome RPG damage
+        if (bossGnome && bossGnome.state !== 'DEAD' && bossGnome.isActive) {
+            _cbtVec3A.set(
+                bossGnome.container.position.x,
+                bossGnome.container.position.y + bossGnome.colliderOffsetY,
+                bossGnome.container.position.z
+            );
+            if (_cbtVec3A.distanceTo(hitPoint) <= raioExplosao) {
+                const gnResult = bossGnome.takeDamage(45, 'rpg');
+                if (gnResult === 'phase2') showBossMessage('🌿 GNOMO FASE 2 — ELE ENRAIVECEU! 🌿', 3.0);
+                rpgFezDano = true;
+                // Morte tratada pelo loop update() em app.js via 'explode'
+            }
+        }
+
         if (rpgFezDano) showHitmarker();
 
         // Shockwave VFX
@@ -668,7 +721,7 @@ export class Combat {
     }
 
     /** Shotgun direct-impact against nearby enemies / boss. */
-    _impactShotgun(hitPoint, hitBoss, damage, inimigos, boss, bossRobot) {
+    _impactShotgun(hitPoint, hitBoss, damage, inimigos, boss, bossRobot, bossGnome) {
         const raioImpacto = 1.0;
         let shotgunFezDano = false;
 
@@ -699,6 +752,12 @@ export class Combat {
             if (eraVivo && bossRobot.state === 'DEAD') this._onBossRobotDefeated();
         }
 
+        if (hitBoss && bossGnome && bossGnome.state !== 'DEAD' && bossGnome.isActive) {
+            const gnResult = bossGnome.takeDamage(damage, 'shotgun');
+            if (gnResult === 'phase2') showBossMessage('🌿 GNOMO FASE 2 — ELE ENRAIVECEU! 🌿', 3.0);
+            shotgunFezDano = true;
+        }
+
         if (shotgunFezDano) showHitmarker();
 
         // Spark VFX
@@ -711,7 +770,7 @@ export class Combat {
     }
 
     /** Blaster laser direct-impact against nearby enemies / boss (similar to shotgun but single ray). */
-    _impactBlaster(hitPoint, hitBoss, damage, inimigos, boss, bossRobot) {
+    _impactBlaster(hitPoint, hitBoss, damage, inimigos, boss, bossRobot, bossGnome) {
         // Raio maior — hitPoint é posição do laser no momento do impacto (pode ser na borda da esfera do inimigo)
         // Compara contra o centro da esfera do inimigo (container.y + colliderOffsetY) para evitar falhas
         const raioImpacto = 2.0;
@@ -745,6 +804,12 @@ export class Combat {
             if (blResult === 'phase2') showBossMessage('⚡ ROBOT FASE 2 ATIVADA! ⚡', 2.5);
             blasterFezDano = true;
             if (eraVivo && bossRobot.state === 'DEAD') this._onBossRobotDefeated();
+        }
+
+        if (hitBoss && bossGnome && bossGnome.state !== 'DEAD' && bossGnome.isActive) {
+            const gnResult = bossGnome.takeDamage(damage, 'blaster');
+            if (gnResult === 'phase2') showBossMessage('🌿 GNOMO FASE 2 — ELE ENRAIVECEU! 🌿', 3.0);
+            blasterFezDano = true;
         }
 
         if (blasterFezDano) showHitmarker();

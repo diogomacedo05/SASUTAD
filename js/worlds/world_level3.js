@@ -652,10 +652,26 @@ export function buildLevel3(scene) {
     addWall(1, 24, s5D, -s5W/2, 15.0, s5Z, matWall); // Oeste
     addWall(1, 24, s5D, s5W/2, 15.0, s5Z, matWall); // Este
     
-    // Parede Sul com porta de 8
-    addWall((s5W - 8)/2, 24, 1, -(s5W+8)/4, 15.0, s5Z + s5D/2, matWall);
-    addWall((s5W - 8)/2, 24, 1, (s5W+8)/4, 15.0, s5Z + s5D/2, matWall);
-    addWall(8, 24 - 8, 1, 0, 3.0 + 8 + (24-8)/2, s5Z + s5D/2, matWall);
+    // Parede Sul — metades + porta controlada pelo boss (8u de largura, 8u de altura)
+    addWall((s5W - 8)/2, 24, 1, -(s5W+8)/4, 15.0, s5Z + s5D/2, matWall);  // SW
+    addWall((s5W - 8)/2, 24, 1,  (s5W+8)/4, 15.0, s5Z + s5D/2, matWall);  // SE
+    addWall(8, 24 - 8, 1, 0, 3.0 + 8 + (24-8)/2, s5Z + s5D/2, matWall);   // Topo da porta
+
+    // ── PORTA DA ARENA DO BOSS GNOME ─────────────────────────────────────────
+    const bossGnomeDoorMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(8, 8, 1),
+        matWall
+    );
+    bossGnomeDoorMesh.position.set(0, 3.0 + 4, s5Z + s5D/2);
+    bossGnomeDoorMesh.userData.isOpen   = false;
+    bossGnomeDoorMesh.userData.locked   = false;
+    bossGnomeDoorMesh.userData.openY    = 3.0 + 8 + 4;
+    bossGnomeDoorMesh.userData.arenaCenter = new THREE.Vector3(0, 3.0, s5Z);
+    bossGnomeDoorMesh.receiveShadow = true;
+    _getTarget().add(bossGnomeDoorMesh);
+    _addCollider(bossGnomeDoorMesh);
+    portas.push(bossGnomeDoorMesh);
+    const bossGnomeDoor = bossGnomeDoorMesh;
 
     // Poços de Lava nos 4 cantos (Y=0, tamanho 15x15)
     // lp1: Noroeste
@@ -688,11 +704,13 @@ export function buildLevel3(scene) {
     addWall(6, 24, 6, -20, 15.0, -424, matWall);
     addWall(6, 24, 6,  20, 15.0, -424, matWall);
 
-    // Tochas contra as paredes reais da arena (oeste x=-49.8, este x=49.8)
-    createWallTorch( -s5W/2 + 0.2, 8, -404, Math.PI/2 );
-    createWallTorch(  s5W/2 - 0.2, 8, -404, -Math.PI/2 );
-    createWallTorch( -45, 8, -452, Math.PI );
-    createWallTorch(  45, 8, -452, Math.PI );
+    // Tochas — arena do boss tem mais atmosfera (verde emissivo nos cantos)
+    createWallTorch( -s5W/2 + 0.2, 8, -384, Math.PI/2,  0x44ff44 );
+    createWallTorch(  s5W/2 - 0.2, 8, -384, -Math.PI/2, 0x44ff44 );
+    createWallTorch( -s5W/2 + 0.2, 8, -424, Math.PI/2,  0x44ff44 );
+    createWallTorch(  s5W/2 - 0.2, 8, -424, -Math.PI/2, 0x44ff44 );
+    createWallTorch( -45, 8, -452, Math.PI, 0xff8833 );
+    createWallTorch(  45, 8, -452, Math.PI, 0xff8833 );
 
     loadBreakableCrate([
         [-30, 3.0, -374, 0],
@@ -717,10 +735,13 @@ export function buildLevel3(scene) {
         breakableCrates,
         lavaTexture: texLava,
         lavaZone: { zMin: -164, zMax: -84 },
+        // ── Boss Gnome (Sala 5) ───────────────────────────────────────────────────
+        bossGnomeSpawn:  new THREE.Vector3(0, 3.0, -430),   // fundo da arena, virado para sul
+        arenaBounds5: { minX: -46, maxX: 46, minZ: -452, maxZ: -357 },
         // ── Lazy loading ──────────────────────────────────────────────────────────
         // app.js chama roomActivator.update(camara.position.z, colliders) no loop
         roomActivator,
     };
 
-    return { worldGroup, colliders, portas, tetos, torchLights, objetosAnimados, layout, elevadores: [] };
+    return { worldGroup, colliders, portas, tetos, torchLights, objetosAnimados, layout, elevadores: [], bossGnomeDoor };
 }
