@@ -2771,7 +2771,7 @@ const guiParams = {
             bossGnome.arenaBounds = layout?.arenaBounds5 ?? { minX: -46, maxX: 46, minZ: -452, maxZ: -357 };
         }
     },
-    'Munição Máxima': () => { municaoShotgun = 999; municaoRPG = 99; atualizarHUD(); },
+    'Munição Máxima': () => { municaoShotgun = 999; municaoRPG = 99; municaoBlaster = 999; atualizarHUD(); },
     'HP Máximo': () => { playerHP = 100; atualizarHUD(); },
 };
 
