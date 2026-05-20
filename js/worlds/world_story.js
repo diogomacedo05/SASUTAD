@@ -233,15 +233,21 @@ export function buildStoryMap(scene) {
     addWall(room1W, roomHeight, 1, room1X, roomHeight / 2, room1Z - room1D / 2, matWall);
     addWall(1, roomHeight, room1D, room1X - room1W / 2, roomHeight / 2, room1Z, matWall);
     addWall(1, roomHeight, room1D, room1X + room1W / 2, roomHeight / 2, room1Z, matWall);
-    addWall(room1W / 2 - 2, roomHeight, 1, room1X - (room1W / 4 + 1), roomHeight / 2, room1Z + room1D / 2, matWall);
-    addWall(room1W / 2 - 2, roomHeight, 1, room1X + (room1W / 4 + 1), roomHeight / 2, room1Z + room1D / 2, matWall);
+
+    // Declarar corridorW aqui para estar disponível na parede sul (antes estava depois dos pilares — TDZ)
+    const corridorW = 6, corridorD = 15;
+
+    // Parede sul de room1: gap = corridorW (6u) para alinhar com o corredor
+    // (antes era 4u, o que bloqueava inimigos na entrada do corredor)
+    const r1SideW = room1W / 2 - corridorW / 2; // 17u cada segmento
+    addWall(r1SideW, roomHeight, 1, room1X - corridorW / 2 - r1SideW / 2, roomHeight / 2, room1Z + room1D / 2, matWall);
+    addWall(r1SideW, roomHeight, 1, room1X + corridorW / 2 + r1SideW / 2, roomHeight / 2, room1Z + room1D / 2, matWall);
 
     createPillar(-10, -8, roomHeight);
     createPillar(10, -8, roomHeight);
     createPillar(-10, 8, roomHeight);
     createPillar(10, 8, roomHeight);
 
-    const corridorW = 6, corridorD = 15;
     const corridorX = room1X, corridorZ = room1Z + room1D / 2 + corridorD / 2;
     worldGroup.add(createFloor(corridorW, corridorD, corridorX, 0, corridorZ, matFloor));
     worldGroup.add(createCeiling(corridorW, corridorD, corridorX, roomHeight, corridorZ, matCeiling));
@@ -507,7 +513,7 @@ export function buildStoryMap(scene) {
     createWallTorch(bcX - bcW / 2 + 0.2, roomHeight + 3.0, bcCZ, Math.PI / 2, 0xff8833, true);
 
     // --- ARENA DO BOSS ---
-    const baW = 36, baD = 36;
+    const baW = 54, baD = 54;
     const baX = bcX;
     const baCZ = bcEndZ + baD / 2;            // centro da arena (=163)
 
@@ -1063,9 +1069,14 @@ export function buildStoryMap(scene) {
     addWall(1, bossRoomH, bossRoomD, srX + bossRoomW / 2, bossWallCY, bossRoomZc, matWall);
 
     // Parede sul: dois segmentos com abertura de stairOpenW para a escadaria
-    const bsSideW = (bossRoomW - stairOpenW) / 2; // 26u
+    const bsSideW = (bossRoomW - stairOpenW) / 2;
     addWall(bsSideW, bossRoomH, 1, srX - stairOpenW / 2 - bsSideW / 2, bossWallCY, bossRoomZS, matWall);
     addWall(bsSideW, bossRoomH, 1, srX + stairOpenW / 2 + bsSideW / 2, bossWallCY, bossRoomZS, matWall);
+
+    // Fecho do void abaixo do chão do boss na entrada da escadaria (y=0 → bossFloorY=6)
+    // Sem estas paredes, olhando da salinha vê-se o mundo escuro por baixo do chão do boss.
+    addWall(bsSideW, bossFloorY, 1, srX - stairOpenW / 2 - bsSideW / 2, bossFloorY / 2, bossRoomZS, matWall);
+    addWall(bsSideW, bossFloorY, 1, srX + stairOpenW / 2 + bsSideW / 2, bossFloorY / 2, bossRoomZS, matWall);
 
     // Pilares de cobertura (4 pilares interiores — cover para o boss fight)
     for (const [px, pz] of [
@@ -1300,23 +1311,39 @@ export function buildStoryMap(scene) {
         const plasma = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 14), matEnergy); plasma.position.z = 0.72; group.add(plasma);
         group.position.set(x, y, z); scene.add(group); return group;
     }
+    /**
+     * Munição do lança-mísseis — aspeto de foguete pequeno para se distinguir
+     * claramente da célula de energia do blaster (cúbica, ciano).
+     * Corpo: cilindro verde-escuro; nariz: cone vermelho; aletas: 3 triângulos.
+     */
     function createAmmoCrate(x, y, z) {
         const group = new THREE.Group();
-        const len = 0.42, r = 0.14;
-        const matCap = new THREE.MeshBasicMaterial({ color: 0x282828 });
-        const matDark = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
-        const matGlass = new THREE.MeshStandardMaterial({ color: 0x221100, transparent: true, opacity: 0.30, side: THREE.DoubleSide });
-        const matCore = new THREE.MeshStandardMaterial({ color: 0xff8800, emissive: new THREE.Color(0xff4400), emissiveIntensity: 8.0 });
-        for (const yOff of [r, -r]) {
-            const core = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.52, r * 0.52, len, 12), matCore); core.rotation.x = Math.PI / 2; core.position.y = yOff; group.add(core);
-            const shell = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 16), matGlass); shell.rotation.x = Math.PI / 2; shell.position.y = yOff; group.add(shell);
-            for (const ze of [len / 2, -len / 2]) {
-                const sign = ze > 0 ? 1 : -1;
-                const cap = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.35, r * 1.35, 0.08, 14), matCap); cap.rotation.x = Math.PI / 2; cap.position.set(0, yOff, ze + sign * 0.04); group.add(cap);
-                const innerRing = new THREE.Mesh(new THREE.TorusGeometry(r * 0.75, 0.018, 8, 16), matDark); innerRing.position.set(0, yOff, ze + sign * 0.09); innerRing.rotation.y = Math.PI / 2; group.add(innerRing);
-                const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.38, r * 0.50, 0.04, 10), matDark); nozzle.rotation.x = Math.PI / 2; nozzle.position.set(0, yOff, ze + sign * 0.115); group.add(nozzle);
-            }
+        const matBody  = new THREE.MeshStandardMaterial({ color: 0x3a5f1a, roughness: 0.6, metalness: 0.4 });
+        const matNose  = new THREE.MeshStandardMaterial({ color: 0xcc2200, emissive: 0x661100, emissiveIntensity: 0.6 });
+        const matFin   = new THREE.MeshStandardMaterial({ color: 0x1e3a0a, roughness: 0.8 });
+        const matNozzle= new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.9, roughness: 0.2 });
+
+        // Corpo principal do foguete (vertical, Y para cima)
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.45, 10), matBody);
+        body.position.y = 0; group.add(body);
+
+        // Cone do nariz (vermelho, no topo)
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.15, 10), matNose);
+        nose.position.y = 0.30; group.add(nose);
+
+        // Bocal de saída (escuro, na base)
+        const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.055, 0.06, 8), matNozzle);
+        nozzle.position.y = -0.255; group.add(nozzle);
+
+        // 3 aletas pequenas igualmente espaçadas
+        for (let i = 0; i < 3; i++) {
+            const fin = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.10, 0.08), matFin);
+            const angle = (i / 3) * Math.PI * 2;
+            fin.position.set(Math.cos(angle) * 0.07, -0.17, Math.sin(angle) * 0.07);
+            fin.rotation.y = -angle;
+            group.add(fin);
         }
+
         group.position.set(x, y, z); scene.add(group); return group;
     }
 

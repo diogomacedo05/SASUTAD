@@ -293,9 +293,9 @@ export function buildPathGrid(mapId, colliders) {
     // Limites aproximados por mapa (devem cobrir toda a área navegável + margem)
     const limits = {
         'hub':       { minX: -200, maxX:  0,   minZ: -20,  maxZ:  80  },
-        'story':     { minX:  100, maxX:  200,  minZ: -160, maxZ:  30  },
+        'story':     { minX:  -50, maxX:  210,  minZ: -200, maxZ:  70  },
         'level3':    { minX: -60,  maxX:  60,   minZ: -480, maxZ:  20  },
-        'deathmatch':{ minX: -40,  maxX:  40,   minZ: -40,  maxZ:  40  },
+        'deathmatch':{ minX: -50,  maxX:  50,   minZ: -50,  maxZ:  50  },
     };
 
     const lim = limits[mapId] ?? { minX: -200, maxX: 200, minZ: -480, maxZ: 80 };

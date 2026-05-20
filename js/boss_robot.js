@@ -212,19 +212,25 @@ export class BossRobot {
             return;
         }
 
-        // Flash vermelho
+        // Flash vermelho — verificar tipo antes de aceder a .emissive
         if (this.model) {
             this.model.traverse(child => {
-                if (child.isMesh && child.material?.emissive !== undefined) {
-                    child.userData.origEmissive ??= child.material.emissive.clone();
-                    child.material.emissive.setHex(0xff2200);
+                if (!child.isMesh || !child.material) return;
+                const mat = child.material;
+                const hasEmissive = mat.isMeshStandardMaterial || mat.isMeshPhongMaterial || mat.isMeshLambertMaterial;
+                if (hasEmissive) {
+                    child.userData.origEmissive ??= mat.emissive.clone();
+                    mat.emissive.setHex(0xff2200);
                 }
             });
             setTimeout(() => {
                 if (!this.model) return;
                 this.model.traverse(child => {
-                    if (child.isMesh && child.material?.emissive && child.userData.origEmissive) {
-                        child.material.emissive.copy(child.userData.origEmissive);
+                    if (!child.isMesh || !child.material) return;
+                    const mat = child.material;
+                    const hasEmissive = mat.isMeshStandardMaterial || mat.isMeshPhongMaterial || mat.isMeshLambertMaterial;
+                    if (hasEmissive && child.userData.origEmissive) {
+                        mat.emissive.copy(child.userData.origEmissive);
                     }
                 });
             }, 180);

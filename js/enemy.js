@@ -101,19 +101,25 @@ export class Enemy {
         this.health -= amount;
 
         // EFEITO VISUAL: Piscar a vermelho
+        // Usa flags de tipo para não aceder a .emissive em MeshBasicMaterial
+        // (Three.js lança um warning mesmo ao ler a propriedade nesses materiais).
         if (this.model) {
             this.model.traverse((child) => {
                 if (child.isMesh && child.material) {
-                    if (child.material.emissive !== undefined) {
+                    const mat = child.material;
+                    const supportsEmissive = mat.isMeshStandardMaterial
+                        || mat.isMeshPhongMaterial
+                        || mat.isMeshLambertMaterial;
+                    if (supportsEmissive) {
                         if (child.userData.origEmissive === undefined) {
-                            child.userData.origEmissive = child.material.emissive.clone();
+                            child.userData.origEmissive = mat.emissive.clone();
                         }
-                        child.material.emissive.setHex(0xff0000);
-                    } else if (child.material.color !== undefined) {
+                        mat.emissive.setHex(0xff0000);
+                    } else if (mat.color) {
                         if (child.userData.origColor === undefined) {
-                            child.userData.origColor = child.material.color.clone();
+                            child.userData.origColor = mat.color.clone();
                         }
-                        child.material.color.setHex(0xff0000);
+                        mat.color.setHex(0xff0000);
                     }
                 }
             });
@@ -122,10 +128,14 @@ export class Enemy {
                 if (this.model && this.state !== 'DEAD') {
                     this.model.traverse((child) => {
                         if (child.isMesh && child.material) {
-                            if (child.material.emissive && child.userData.origEmissive) {
-                                child.material.emissive.copy(child.userData.origEmissive);
-                            } else if (child.material.color && child.userData.origColor) {
-                                child.material.color.copy(child.userData.origColor);
+                            const mat = child.material;
+                            const supportsEmissive = mat.isMeshStandardMaterial
+                                || mat.isMeshPhongMaterial
+                                || mat.isMeshLambertMaterial;
+                            if (supportsEmissive && child.userData.origEmissive) {
+                                mat.emissive.copy(child.userData.origEmissive);
+                            } else if (mat.color && child.userData.origColor) {
+                                mat.color.copy(child.userData.origColor);
                             }
                         }
                     });
@@ -148,10 +158,14 @@ export class Enemy {
             if (this.model) {
                 this.model.traverse((child) => {
                     if (child.isMesh && child.material) {
-                        if (child.material.emissive && child.userData.origEmissive) {
-                            child.material.emissive.copy(child.userData.origEmissive);
-                        } else if (child.material.color && child.userData.origColor) {
-                            child.material.color.copy(child.userData.origColor);
+                        const mat = child.material;
+                        const supportsEmissive = mat.isMeshStandardMaterial
+                            || mat.isMeshPhongMaterial
+                            || mat.isMeshLambertMaterial;
+                        if (supportsEmissive && child.userData.origEmissive) {
+                            mat.emissive.copy(child.userData.origEmissive);
+                        } else if (mat.color && child.userData.origColor) {
+                            mat.color.copy(child.userData.origColor);
                         }
                     }
                 });
@@ -288,6 +302,7 @@ export class Enemy {
     checkCollision(x, z, colliderBoxes) {
         this.colliderSphere.center.set(x, this.container.position.y + this.colliderOffsetY, z);
         for (const box of colliderBoxes) {
+            if (!box) continue; // PlaneGeometry / invisible meshes podem gerar box null
             if (box.intersectsSphere(this.colliderSphere)) {
                 return true;
             }
@@ -311,6 +326,7 @@ export class Enemy {
             r
         );
         for (const box of colliderBoxes) {
+            if (!box) continue; // PlaneGeometry / invisible meshes podem gerar box null
             if (box.intersectsSphere(sphere)) return true;
         }
         return false;
@@ -342,6 +358,7 @@ export class Enemy {
         this.raycaster.set(origin, dir);
 
         for (const box of colliderBoxes) {
+            if (!box) continue; // PlaneGeometry / invisible meshes podem gerar box null
             const intersectionPoint = new THREE.Vector3();
             if (this.raycaster.ray.intersectBox(box, intersectionPoint)) {
                 const distToWall = origin.distanceTo(intersectionPoint);

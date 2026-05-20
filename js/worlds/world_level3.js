@@ -342,10 +342,11 @@ export function buildLevel3(scene) {
 
     // Pêndulos no corredor 1 (Espaçados por grandes zonas seguras)
     // Coordenadas Z: -34, -54, -74
-    // amplitude π/8 ≈ 22° — blade fica dentro das paredes (corridorHW=4, rod=10.5 → max 0.39 rad)
-    pendulums.push(createPendulum(0, -34, h - 1.5, 5.5, 1.4, 0.0, Math.PI/8));
-    pendulums.push(createPendulum(0, -54, h - 1.5, 5.5, 1.4, Math.PI, Math.PI/8));
-    pendulums.push(createPendulum(0, -74, h - 1.5, 5.5, 1.4, 0.0, Math.PI/8));
+    // amplitude PI/12 (≈15°) — blade centre máx = 10.7*sin(15°) = 2.77u < 3.5u (parede interior)
+    // → folga de 0.73u, visualmente claro. bladeW=4.0 (era 5.5) para ser mais estreita.
+    pendulums.push(createPendulum(0, -34, h - 1.5, 4.0, 1.4, 0.0,    Math.PI / 12));
+    pendulums.push(createPendulum(0, -54, h - 1.5, 4.0, 1.4, Math.PI, Math.PI / 12));
+    pendulums.push(createPendulum(0, -74, h - 1.5, 4.0, 1.4, 0.0,    Math.PI / 12));
     
     // Degraus de ligação: fim do Corredor 1 (y=0) → primeira plataforma da Arena de Lava (topo y=3.5)
     // O corredor termina em z=-84; o primeiro pilar começa em z=-82. Os degraus ficam dentro do corredor.
@@ -608,8 +609,9 @@ export function buildLevel3(scene) {
     // Pêndulos no Corredor 4 (pivot no teto Y=15.0, comprimento da haste 7.0 para swing perfeito a Y=3.0)
     // createPendulum(cx, cz, rodLen, bladeW, freq, phase, amplitude)
     // amplitude π/5 ≈ 36° — rod=7 → max deslocamento 7*sin(36°)=4.1 ≈ corridorHW=4 (seguro)
-    pendulums.push(createPendulum(0, -324, 7.0, 5.5, 1.5, 0.0, Math.PI/5));
-    pendulums.push(createPendulum(0, -344, 7.0, 5.5, 1.5, Math.PI, Math.PI/5));
+    // amplitude PI/7 (≈25.7°) — blade centre ≤ 3.1u, parede interior em 3.5u → sem clipping
+    pendulums.push(createPendulum(0, -324, 7.0, 5.5, 1.5, 0.0,    Math.PI / 7));
+    pendulums.push(createPendulum(0, -344, 7.0, 5.5, 1.5, Math.PI, Math.PI / 7));
 
     // Espetos do chão no Corredor 4 (Y=3.0, corredor 8u de largura)
     const wallW4 = c4W / 2; // 4

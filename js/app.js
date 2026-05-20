@@ -96,7 +96,7 @@ const fogSize = 400;  // dimensão em unidades do mundo que o plano cobre
 const fowSystem = new FogOfWar({
     worldSize:    fogSize,
     canvasSize:   1024,
-    revealRadius: 70,
+    revealRadius: 60,
     persistent:   true,
 });
 
@@ -360,6 +360,44 @@ let mixer = null;
 
 const gltfLoader = new GLTFLoader();
 
+// ── Modelo RPG persistente para câmara (deathmatch — sem pickup no mapa) ──────
+// Criado uma vez, nunca destruído. Sempre visible=false para que trocar(2) passe.
+const _rpgCamModel = (() => {
+    // IDÊNTICO ao createWeaponPickup de world_story.js — o lança-mísseis sci-fi do nível 1
+    const g = new THREE.Group();
+    const matBody   = new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.7, roughness: 0.3 });
+    const matDark   = new THREE.MeshStandardMaterial({ color: 0x444444, metalness: 0.8, roughness: 0.2 });
+    const matOrange = new THREE.MeshStandardMaterial({ color: 0xff5500, metalness: 0.3, roughness: 0.5 });
+    const matEnergy = new THREE.MeshStandardMaterial({ color: 0xff8800, emissive: new THREE.Color(0xff6600), emissiveIntensity: 3.0, roughness: 0.0, metalness: 0.0 });
+    const matGlow   = new THREE.MeshStandardMaterial({ color: 0xffaa00, emissive: new THREE.Color(0xff5500), emissiveIntensity: 2.0, transparent: true, opacity: 0.7 });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.4, 8), matBody);
+    body.rotation.x = Math.PI / 2; g.add(body);
+    const capBack = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.18, 8), matDark);
+    capBack.rotation.x = Math.PI / 2; capBack.position.z = -0.79; g.add(capBack);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.10, 1.2), matDark);
+    rail.position.set(0, 0.28, -0.1); g.add(rail);
+    for (const pz of [-0.3, 0.3]) {
+        const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.12, 6), matOrange);
+        bolt.position.set(0, 0.34, pz); g.add(bolt);
+    }
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.38, 0.28), matDark);
+    grip.position.set(0, -0.34, -0.2); g.add(grip);
+    for (const side of [-1, 1]) {
+        const vent = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.55), matOrange);
+        vent.position.set(side * 0.25, 0.05, 0.1); g.add(vent);
+    }
+    const muzzleRing = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.07, 8, 20), matDark);
+    muzzleRing.rotation.x = Math.PI / 2; muzzleRing.position.z = 0.72; g.add(muzzleRing);
+    const glowRing = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.04, 8, 20), matGlow);
+    glowRing.rotation.x = Math.PI / 2; glowRing.position.z = 0.74; g.add(glowRing);
+    const plasma = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 14), matEnergy);
+    plasma.position.z = 0.72; g.add(plasma);
+    g.visible = false; // "apanhado" por defeito → desbloqueia trocar(2)
+    return g;
+})();
+
+let crateModelGLTF = null; // modelo de caixa pré-carregado para o deathmatch
+
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
@@ -427,6 +465,7 @@ let bossRobotSpawnPos = null;       // Vector3 com o ponto de spawn do robot (n�
 let bossRobotModelGLTF = null;       // GLTF pré-carregado do robot (nível 2)
 let gruntModelGLTF = null;       // GLTF pré-carregado do mutant_grunt (partilhado com deathmatch)
 let deathmatchManager = null;     // instância do DeathmatchManager (ativo só no modo deathmatch)
+let lavaDMCorners = [];           // zonas de lava nos cantos da arena deathmatch
 let bossArenaMessageShown = false; // garante que a mensagem de aviso só aparece uma vez
 let bossArenaClosingTimer = -1;    // segundos até a porta da arena fechar após abrir
 // Robot boss door (nível 2 — sala do boss acima da salinha)
@@ -471,11 +510,15 @@ const worldManager = new WorldManager(cena);
 // Configuração do Fog of War por mapa — worldSize cobre toda a área jogável,
 // centerX/centerZ é o centro geográfico do mapa, revealRadius em píxeis do canvas.
 const FOG_MAP_CONFIG = {
-    hub:        { worldSize: 340, centerX: -100, centerZ:  30, revealRadius: 100 },
-    story:      { worldSize: 380, centerX:  150, centerZ: -65, revealRadius:  90 },
-    level3:     { worldSize: 560, centerX:    0, centerZ:-230, revealRadius:  80 },
-    deathmatch: { worldSize: 160, centerX:    0, centerZ: -15, revealRadius: 120 },
+    hub:        { worldSize: 340, centerX: -100, centerZ:  30, revealRadius:  65 },
+    story:      { worldSize: 380, centerX:  150, centerZ: -65, revealRadius:  60 },
+    level3:     { worldSize: 560, centerX:    0, centerZ:-230, revealRadius:  55 },
+    deathmatch: { worldSize: 200, centerX:    0, centerZ:   0, revealRadius:  80 },
 };
+
+// Drops soltos na cena (munições, armas). Declarado antes de carregarMapa
+// porque a função limpa este array na inicialização do hub.
+const extraAmmoPickups = [];
 
 function carregarMapa(mapId) {
     worldManager.unload();
@@ -490,6 +533,7 @@ function carregarMapa(mapId) {
 
     // Parar o deathmatch manager quando sair do modo deathmatch
     if (deathmatchManager) { deathmatchManager.stop(); deathmatchManager = null; }
+    lavaDMCorners = [];
 
     // Limpar todas as referências do mapa anterior (length = 0 reutiliza o mesmo array)
     objetosAnimados.length = 0;
@@ -529,6 +573,14 @@ function carregarMapa(mapId) {
     lavaHealthPickups = [];
     breakableCrates.length = 0;
     crateDebris.length = 0;
+
+    // Remover da cena todos os drops soltos (munições, armas) do mapa anterior.
+    // São adicionados a cena diretamente (não ao worldGroup) por isso não são
+    // destruídos automaticamente pelo worldManager.unload().
+    for (const p of extraAmmoPickups) {
+        if (p && p.parent) p.parent.remove(p);
+    }
+    extraAmmoPickups.length = 0;
 
     const data = worldManager.load(mapId);
     if (!data) return;
@@ -601,11 +653,16 @@ function carregarMapa(mapId) {
     // via o array global entretanto).
     setTimeout(() => {
         spatialHash.rebuild(colliders, colliderBoxes);
+        // Portas são colisores físicos para inimigos (bloqueiam quando fechadas).
+        // Não nullificar — o pathfinding já as exclui (colliders.filter isDoor).
     }, 0);
 
     // ── Path Grid — reconstruir para o novo mapa ──────────────────────────────
     setTimeout(() => {
-        pathGrid = buildPathGrid(mapId, colliders);
+        // Excluir portas da grelha de pathfinding para que inimigos possam
+        // navegar através de corredores com portas (abertas ou fechadas).
+        const pathColliders = colliders.filter(c => !c?.userData?.isDoor);
+        pathGrid = buildPathGrid(mapId, pathColliders);
     }, 50); // 50ms depois do spatial hash para não sobrecarregar o mesmo frame
 
     // Emitir evento de mapa carregado (para GameState auto-save, etc.)
@@ -618,6 +675,7 @@ function carregarMapa(mapId) {
     if (layout?.torchTrigger) torchTriggerRef = layout.torchTrigger;
     if (layout?.pendulums) pendulums.push(...layout.pendulums);
     if (layout?.spikeTrapZones) spikeTrapZones.push(...layout.spikeTrapZones);
+    if (layout?.lavaDMCorners) lavaDMCorners.push(...layout.lavaDMCorners);
 
     // Ícones fixos de armadilhas no minimap (não desaparecem — as armadilhas são permanentes)
     if (layout?.pendulums) {
@@ -635,7 +693,10 @@ function carregarMapa(mapId) {
 
     // Iniciar DeathmatchManager quando o mapa é 'deathmatch'
     if (mapId === 'deathmatch') {
+        _dmCrateSpawnIdx = 0; // repor rotação dos pontos de spawn de caixas
         deathmatchManager = new DeathmatchManager(cena, colliders, gruntModelGLTF);
+        // Callback chamado no fim de cada wave — spawna 4 caixas destruíveis
+        deathmatchManager._onWaveComplete = () => spawnDeathmatchCrates(4);
         deathmatchManager.start();
     }
 
@@ -840,6 +901,14 @@ gltfLoader.load('./Models/mutant_grunt.glb', (gltf) => {
     console.error('[SASUTAD] Falha ao carregar mutant_grunt.glb:', err);
     showBossMessage('⚠ Erro: modelo de inimigo não carregou', 5.0);
 });
+
+// Caixa destruível — pré-carregada para o deathmatch (spawnar após cada wave)
+gltfLoader.load('./ObjetosExportados/psx_style_low_poly_crate_1.glb', (gltf) => {
+    gltf.scene.traverse(child => {
+        if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; }
+    });
+    crateModelGLTF = gltf;
+}, undefined, () => { /* ignorar erro — caixa fica sem modelo visual */ });
 
 // Chave do nível 2 — carregada para ser clonada quando o portador morre
 gltfLoader.load('./ObjetosExportados/rust_key_level2.glb', (gltf) => {
@@ -1223,6 +1292,12 @@ function avancarSala() {
                 if (ini?.container?.userData?.level === 4) ini.reset();
                 else { ini.container.visible = false; ini.state = 'DEAD'; }
             }
+            // Dar arsenal completo ao entrar no Deathmatch
+            municaoShotgun = Math.max(municaoShotgun, 50);
+            municaoRPG     = Math.max(municaoRPG,     20);
+            municaoBlaster = Math.max(municaoBlaster, 100);
+            _unlockRPGForDeathmatch();
+            trocarArma(1);
         }
         camara.rotation.set(0, Math.PI, 0);
         mouseLook.yaw = Math.PI;
@@ -1321,6 +1396,12 @@ window.startLevel = function (level) {
             if (ini?.container?.userData?.level === 4) ini.reset();
             else { ini.container.visible = false; ini.state = 'DEAD'; }
         }
+        // Arsenal completo no Deathmatch
+        municaoShotgun = Math.max(municaoShotgun, 50);
+        municaoRPG     = Math.max(municaoRPG,     20);
+        municaoBlaster = Math.max(municaoBlaster, 100);
+        _unlockRPGForDeathmatch();
+        trocarArma(1);
     }
 
     camara.rotation.set(0, Math.PI, 0);
@@ -1474,20 +1555,103 @@ function criarInstanciaMedkit() {
  * Cria um drop de munição para o blaster (célula de energia amarela/azul).
  * Usada por inimigos mortos com o blaster e por caixas quebráveis no Nível 3.
  */
+/**
+ * Drop de munição do blaster — cubo de energia ciano/azul elétrico.
+ * Visual intencionalmente CÚBICO para se distinguir do foguete (cilíndrico) do RPG.
+ */
 function criarDropBlaster(x, z) {
     const g = new THREE.Group();
-    const matCell = new THREE.MeshStandardMaterial({ color: 0xffcc00, emissive: 0xffaa00, emissiveIntensity: 1.0 });
-    const matCap  = new THREE.MeshStandardMaterial({ color: 0x88ccff, emissive: 0x4488ff, emissiveIntensity: 0.8 });
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.4, 8), matCell);
-    g.add(body);
-    const cap1 = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 6), matCap);
-    cap1.position.y = 0.2; g.add(cap1);
-    const cap2 = cap1.clone(); cap2.position.y = -0.2; g.add(cap2);
+    // Cubo principal (ciano brilhante)
+    const matCore = new THREE.MeshStandardMaterial({
+        color: 0x00ffee, emissive: 0x00aacc, emissiveIntensity: 2.0,
+        roughness: 0.1, metalness: 0.8
+    });
+    // Arestas escuras para realçar forma cúbica
+    const matEdge = new THREE.MeshStandardMaterial({
+        color: 0x002244, emissive: 0x001122, emissiveIntensity: 0.3,
+        roughness: 0.8, metalness: 0.2
+    });
+    // Cubo central
+    const cube = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.28), matCore);
+    g.add(cube);
+    // 4 barras de canto (eixo Y) para reforçar aspeto de célula de energia
+    for (const [sx, sz] of [[1,1],[1,-1],[-1,1],[-1,-1]]) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.36, 0.04), matEdge);
+        bar.position.set(sx * 0.12, 0, sz * 0.12);
+        g.add(bar);
+    }
+    // Pulsação visual: símbolo de raio (pequeno plano emissivo ao centro)
+    const matBolt = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x88ffff, emissiveIntensity: 4.0, side: THREE.DoubleSide });
+    const bolt = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.18), matBolt);
+    bolt.rotation.y = Math.PI / 4;  // 45° para ser visível de vários ângulos
+    g.add(bolt);
+
     snapObjectToFloor(g, x, z);
     g.position.y += 0.6;
     g.userData = { active: true, pickupType: 'blaster', respawnTimer: 0, isExtraPickup: true, level: 3, isDrop: true };
     cena.add(g);
     objetosAnimados.push(g);
+    extraAmmoPickups.push(g);
+}
+
+/**
+ * Drop de munição de shotgun — usa o modelo exportado shotgunshells.glb (shellsModel).
+ * Chamado pelos drops de caixas destruíveis quando ammoShotgunModel não está disponível.
+ */
+function criarDropShotgunAmmo(x, z) {
+    const g = new THREE.Group();
+    if (shellsModel) {
+        const clone = shellsModel.clone(true);
+        clone.position.y = 0.1;
+        g.add(clone);
+    } else {
+        // Fallback visual: cilindro amarelo (shell)
+        const mat = new THREE.MeshStandardMaterial({ color: 0xffcc00, metalness: 0.7, roughness: 0.3 });
+        const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.18, 8), mat);
+        g.add(shell);
+    }
+    snapObjectToFloor(g, x, z);
+    g.position.y += 0.6;
+    g.userData = { active: true, pickupType: 'shotgun', respawnTimer: 0, isExtraPickup: true, level: salaAtual, isDrop: true };
+    cena.add(g);
+    extraAmmoPickups.push(g);
+}
+
+/**
+ * Drop de munição de RPG — geometria idêntica ao createAmmoCrate de world_story.js
+ * (foguete verde-escuro com cone vermelho e 3 aletas), criado de forma autónoma.
+ */
+function criarDropAmmoRPG(x, z) {
+    const g = new THREE.Group();
+    // Tentar usar um clone do modelo da história se disponível
+    const base = ammoRPGModel ?? savedAmmoRPGModel;
+    if (base) {
+        const clone = base.clone(true);
+        g.add(clone);
+    } else {
+        // Recriar geometria idêntica ao createAmmoCrate de world_story.js
+        const matBody  = new THREE.MeshStandardMaterial({ color: 0x3a5f1a, roughness: 0.6, metalness: 0.4 });
+        const matNose  = new THREE.MeshStandardMaterial({ color: 0xcc2200, emissive: new THREE.Color(0x661100), emissiveIntensity: 0.6 });
+        const matFin   = new THREE.MeshStandardMaterial({ color: 0x1e3a0a, roughness: 0.8 });
+        const matNozzle= new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.9, roughness: 0.2 });
+        const body   = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.45, 10), matBody);
+        body.position.y = 0; g.add(body);
+        const nose   = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.15, 10), matNose);
+        nose.position.y = 0.30; g.add(nose);
+        const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.055, 0.06, 8), matNozzle);
+        nozzle.position.y = -0.255; g.add(nozzle);
+        for (let i = 0; i < 3; i++) {
+            const fin = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.10, 0.08), matFin);
+            const angle = (i / 3) * Math.PI * 2;
+            fin.position.set(Math.cos(angle) * 0.07, -0.17, Math.sin(angle) * 0.07);
+            fin.rotation.y = -angle;
+            g.add(fin);
+        }
+    }
+    snapObjectToFloor(g, x, z);
+    g.position.y += 0.6;
+    g.userData = { active: true, pickupType: 'rpg', respawnTimer: 0, isExtraPickup: true, level: salaAtual, isDrop: true };
+    cena.add(g);
     extraAmmoPickups.push(g);
 }
 
@@ -1517,7 +1681,8 @@ function onEnemyKilled(enemy, weaponKilled) {
     }
     // Todos os inimigos dropam vida (medkit)
     droparMedkit(enemy);
-    // Nível 3: também dropar munição do blaster ao lado do medkit
+    // Nível 3 (apenas): dropar munição do blaster ao lado do medkit
+    // Deathmatch não dropa blaster — tem respawn de caixas após cada wave
     if (salaAtual === 3) {
         criarDropBlaster(
             enemy.container.position.x + 1.0,
@@ -1532,39 +1697,39 @@ function onEnemyKilled(enemy, weaponKilled) {
     }
 
     if (weaponKilled) {
-        let base = null;
-        let pType = null;
-        if (weaponKilled === 1 && ammoShotgunModel) { base = ammoShotgunModel; pType = 'shotgun'; }
-        else if (weaponKilled === 2 && ammoRPGModel) { base = ammoRPGModel; pType = 'rpg'; }
+        const ex = enemy.container.position.x + 1.2;
+        const ez = enemy.container.position.z + 1.2;
 
-        if (base) {
-            const clone = base.clone(true);
-            const x = enemy.container.position.x + 1.2;
-            const z = enemy.container.position.z + 1.2;
-            // snapObjectToFloor encontra a superfície real via raycast (plataforma ou chão)
-            // colocarNoChaoPorBBox usava sempre chaoY=0, caindo dentro das plataformas
-            snapObjectToFloor(clone, x, z);
-            clone.position.y += 0.6; // flutuar acima do chão/plataforma
+        if (weaponKilled === 1 && ammoShotgunModel) {
+            // Munição shotgun — modelo da história (shells)
+            const clone = ammoShotgunModel.clone(true);
+            snapObjectToFloor(clone, ex, ez);
+            clone.position.y += 0.6;
             clone.visible = true;
-            clone.userData = {
-                active: true,
-                pickupType: pType,
-                respawnTimer: 0,
-                isExtraPickup: true,
-                level: enemy.container.userData.level || 1,
-                isDrop: true,
-            };
+            clone.userData = { active: true, pickupType: 'shotgun', respawnTimer: 0, isExtraPickup: true, level: enemy.container.userData.level || salaAtual, isDrop: true };
             cena.add(clone);
             objetosAnimados.push(clone);
             extraAmmoPickups.push(clone);
-        }
 
-        // Blaster (arma 3) — drop de célula de energia no Nível 3
-        if (weaponKilled === 3) {
-            criarDropBlaster(
-                enemy.container.position.x + 1.2,
-                enemy.container.position.z + 1.2
-            );
+        } else if (weaponKilled === 2) {
+            // Munição RPG — foguete do nivel 1 (model salvo) ou recriado igual ao nivel 1
+            if (ammoRPGModel) {
+                const clone = ammoRPGModel.clone(true);
+                snapObjectToFloor(clone, ex, ez);
+                clone.position.y += 0.6;
+                clone.visible = true;
+                clone.userData = { active: true, pickupType: 'rpg', respawnTimer: 0, isExtraPickup: true, level: enemy.container.userData.level || salaAtual, isDrop: true };
+                cena.add(clone);
+                objetosAnimados.push(clone);
+                extraAmmoPickups.push(clone);
+            } else {
+                // Deathmatch: recriar foguete verde igual ao nivel 1
+                criarDropAmmoRPG(ex, ez);
+            }
+
+        } else if (weaponKilled === 3 && salaAtual !== 4) {
+            // Blaster — célula de energia; NÃO dropar no deathmatch (caixas fazem isso)
+            criarDropBlaster(ex, ez);
         }
     }
 
@@ -1613,7 +1778,7 @@ let municaoShotgun = 30;
 let municaoRPG = 0;
 let municaoBlaster = 0;
 const AMMO_RESPAWN_TIME = 10.0;
-const extraAmmoPickups = [];
+// extraAmmoPickups declarado antes de carregarMapa (linha ~519) para evitar TDZ.
 let extraPickupsCriados = false;
 
 let modeloArmaCamera = null;
@@ -1624,14 +1789,22 @@ let ammoShotgunModel = null;
 let ammoBlasterModel = null;
 let shellsModel = null;
 let modeloBlaster = null;
+// Referências persistentes que sobrevivem à troca de mapa
+let savedWeaponPickup  = null; // lança-mísseis (weapon1 do nivel 1)
+let savedAmmoRPGModel  = null; // munição RPG (rocket do nivel 1)
+let savedAmmoShotgunModel = null; // munição shotgun (shells do nivel 1)
 
 function atualizarReferenciasPickups() {
     // Não usar índices fixos — no nível 3 objetosAnimados[0] é o blasterPickupGroup
     // e não o weaponPickupModel (RPG). Filtrar por exclusão.
     const nonBlaster = objetosAnimados.filter(o => !o?.userData?.isBlasterPickup);
     weaponPickupModel   = nonBlaster.length > 0 ? nonBlaster[0] : null;
+    // Guardar referências persistentes para usar no deathmatch (sobrevivem à troca de mapa)
+    if (weaponPickupModel) savedWeaponPickup = weaponPickupModel;
     ammoRPGModel        = nonBlaster.length > 1 ? nonBlaster[1] : null;
     ammoShotgunModel    = nonBlaster.length > 2 ? nonBlaster[2] : null;
+    if (ammoRPGModel)     savedAmmoRPGModel      = ammoRPGModel;
+    if (ammoShotgunModel) savedAmmoShotgunModel  = ammoShotgunModel;
     
     // Blaster pickup em level 3 (índice diferente dependendo do mapa)
     // Procura primeiro item com userData.isBlasterPickup
@@ -1784,9 +1957,13 @@ gltfLoader.load('./ObjetosExportados/medical_container.glb', (gltf) => {
 const wm = new WeaponManager({
     camara,
     getModelos: () => ({
-        shotgun:       modeloShotgun,
-        weaponPickup:  weaponPickupModel,
-        blaster:       modeloBlaster,
+        shotgun:      modeloShotgun,
+        // No deathmatch (salaAtual===4) usar o RPG da história como fallback,
+        // depois o modelo de câmara procedural. Noutros níveis é o pickup normal.
+        weaponPickup: salaAtual === 4
+            ? (weaponPickupModel ?? savedWeaponPickup ?? _rpgCamModel)
+            : weaponPickupModel,
+        blaster:      modeloBlaster,
     }),
     getAmmo: () => ({
         shotgun: municaoShotgun,
@@ -1800,6 +1977,17 @@ const wm = new WeaponManager({
     },
     onHudUpdate: atualizarHUD,
 });
+
+/**
+ * Esconde o modelo de RPG para que o WeaponManager o reconheça como "apanhado".
+ * Usa o pickup real da história se disponível; caso contrário o modelo de câmara.
+ * NUNCA deve ser chamado fora do contexto do deathmatch (salaAtual === 4).
+ */
+function _unlockRPGForDeathmatch() {
+    // Prioridade: pickup actual → ref guardada → modelo procedural
+    const ref = weaponPickupModel ?? savedWeaponPickup ?? _rpgCamModel;
+    if (ref) ref.visible = false;
+}
 
 /** Thin wrapper — mantém variáveis locais sincronizadas com o WeaponManager. */
 function trocarArma(id) {
@@ -1956,48 +2144,110 @@ function destroyCrate(hitboxMesh) {
         });
     }
 
-    // Loot aleatório depende do nível atual:
-    // Nível 3 → medkit / shotgun ammo / blaster ammo (sem RPG)
-    // Outros → medkit / shotgun ammo / RPG ammo
+    // Loot aleatório — 5 resultados com ~20% de probabilidade cada:
+    //   0–20%: medkit | 20–40%: shotgun | 40–60%: RPG | 60–80%: blaster | 80–100%: nada
+    // Usa sempre modelos 3D reais: shotgunshells.glb, rocket do nivel 1, cyan energy cell.
     const roll = Math.random();
-    const isLvl3 = salaAtual === 3;
     setTimeout(() => {
-        if (roll < 0.30) {
-            // Medkit
+        if (roll < 0.20) {
+            // Medkit (medical_container.glb via droparMedkit)
             const fakeEnemy = { container: { position: pos.clone() } };
             droparMedkit(fakeEnemy);
-        } else if (roll < 0.55) {
-            // Shotgun ammo
+        } else if (roll < 0.40) {
+            // Munição Shotgun — modelo shotgunshells.glb (criarDropShotgunAmmo)
             if (ammoShotgunModel) {
+                // Se o modelo do nivel 1 estiver na cena, clonar diretamente
                 const clone = ammoShotgunModel.clone(true);
-                clone.position.set(pos.x, ammoShotgunModel.position.y, pos.z);
-                colocarNoChaoPorBBox(clone, entry.py);
-                clone.position.y += 0.6;
+                clone.position.set(pos.x, pos.y + 0.6, pos.z);
                 clone.visible = true;
                 clone.userData = { active: true, pickupType: 'shotgun', respawnTimer: 0, isExtraPickup: true, level: salaAtual, isDrop: true };
                 cena.add(clone);
-                objetosAnimados.push(clone);
                 extraAmmoPickups.push(clone);
+            } else {
+                // Standalone: usa shellsModel (sempre disponível após arranque)
+                criarDropShotgunAmmo(pos.x, pos.z);
             }
-        } else if (roll < 0.80) {
-            if (isLvl3) {
-                // Nível 3: célula de energia do blaster
-                criarDropBlaster(pos.x, pos.z);
-            } else if (ammoRPGModel) {
-                // Outros níveis: munição RPG
+        } else if (roll < 0.60) {
+            // Munição RPG — foguete verde do nivel 1 (criarDropAmmoRPG)
+            if (ammoRPGModel) {
                 const clone = ammoRPGModel.clone(true);
-                clone.position.set(pos.x, ammoRPGModel.position.y, pos.z);
-                colocarNoChaoPorBBox(clone, entry.py);
-                clone.position.y += 0.6;
+                clone.position.set(pos.x, pos.y + 0.6, pos.z);
                 clone.visible = true;
                 clone.userData = { active: true, pickupType: 'rpg', respawnTimer: 0, isExtraPickup: true, level: salaAtual, isDrop: true };
                 cena.add(clone);
-                objetosAnimados.push(clone);
                 extraAmmoPickups.push(clone);
+            } else {
+                // Standalone: recria geometria do foguete (idêntica ao nivel 1)
+                criarDropAmmoRPG(pos.x, pos.z);
+            }
+        } else if (roll < 0.80) {
+            // Munição Blaster — célula de energia ciano; só no nivel 3 e deathmatch
+            if (salaAtual === 3 || salaAtual === 4) {
+                criarDropBlaster(pos.x, pos.z);
+            } else {
+                // Story (nivel 1/2): mais shotgun em vez de blaster
+                criarDropShotgunAmmo(pos.x, pos.z);
             }
         }
-        // else: nada (~20% probabilidade)
+        // else (20%): nada
     }, 0);
+}
+
+/**
+ * Spawna `count` caixas destruíveis na arena do deathmatch após cada wave.
+ * Posições fixas perto dos pilares internos, fora da lava e da plataforma central.
+ */
+const _DM_CRATE_POSITIONS = [
+    [15, 0, 15], [-15, 0, 15], [15, 0, -15], [-15, 0, -15],
+    [25, 0,  0], [-25, 0,  0], [ 0, 0,  25], [  0, 0, -25],
+];
+let _dmCrateSpawnIdx = 0;
+function spawnDeathmatchCrates(count = 4) {
+    if (salaAtual !== 4) return;
+
+    // Escala baseada no modelo original (igual ao level 3)
+    const scale = 0.85;
+    const HW = 0.7;
+
+    for (let c = 0; c < count; c++) {
+        const [px, py, pz] = _DM_CRATE_POSITIONS[_dmCrateSpawnIdx % _DM_CRATE_POSITIONS.length];
+        _dmCrateSpawnIdx++;
+
+        // Hitbox invisível (colisão imediata)
+        const hitbox = new THREE.Mesh(
+            new THREE.BoxGeometry(HW * 2, HW * 2, HW * 2),
+            new THREE.MeshBasicMaterial({ visible: false })
+        );
+        hitbox.position.set(px, py + HW, pz);
+        hitbox.userData.isBreakableCrate = true;
+        hitbox.userData.broken = false;
+        const entry = { hitbox, mesh: null, broken: false, px, py, pz, rotY: Math.random() * Math.PI * 2 };
+        hitbox.userData.crateEntry = entry;
+        cena.add(hitbox);
+        colliders.push(hitbox);
+        breakableCrates.push(entry);
+
+        // Modelo visual (assíncrono — pode aparecer um frame depois)
+        if (crateModelGLTF) {
+            const mesh = crateModelGLTF.scene.clone(true);
+            mesh.scale.setScalar(scale);
+            mesh.updateMatrixWorld(true);
+            const bbox0 = new THREE.Box3().setFromObject(mesh);
+            const sz    = bbox0.getSize(new THREE.Vector3());
+            const yOff  = -bbox0.min.y;
+            mesh.position.set(px, py + yOff, pz);
+            mesh.rotation.y = entry.rotY;
+            mesh.traverse(ch => {
+                if (ch.isMesh) { ch.castShadow = true; ch.receiveShadow = true; ch.frustumCulled = false; }
+            });
+            cena.add(mesh);
+            entry.mesh = mesh;
+            // Afinar hitbox ao tamanho real
+            hitbox.geometry.dispose();
+            hitbox.geometry = new THREE.BoxGeometry(sz.x, sz.y, sz.z);
+            hitbox.position.set(px, py + sz.y / 2, pz);
+        }
+    }
 }
 
 function levarDano(dano) {
@@ -2886,7 +3136,13 @@ function loop() {
                     mouseLook.yaw = Math.PI;
                     mouseLook.pitch = 0;
                     velocidadeJogador.set(0, 0, 0);
-                    salaAtual = 3;
+                    salaAtual = 4;
+                    // Arsenal completo no Deathmatch
+                    municaoShotgun = Math.max(municaoShotgun, 50);
+                    municaoRPG     = Math.max(municaoRPG,     20);
+                    municaoBlaster = Math.max(municaoBlaster, 100);
+                    _unlockRPGForDeathmatch();
+                    trocarArma(1);
                     document.getElementById('quake-hud').style.display = 'flex';
                     document.getElementById('crosshair').style.display = 'block';
                     jogoIniciado = true;
@@ -3113,16 +3369,28 @@ function loop() {
         } else if (salaAtual === 2 && lavaZone) {
             const pz = camara.position.z;
             onLava = pz < lavaZone.zMax && pz > lavaZone.zMin && camara.position.y < 3.05;
+        } else if (salaAtual === 4 && lavaDMCorners.length > 0) {
+            // Deathmatch: cantos com lava nos 4 ângulos da arena
+            const px = camara.position.x;
+            const pz = camara.position.z;
+            const py = camara.position.y;
+            for (const zone of lavaDMCorners) {
+                if (px > zone.minX && px < zone.maxX && pz > zone.minZ && pz < zone.maxZ && py < zone.maxY) {
+                    onLava = true; break;
+                }
+            }
         }
 
         if (onLava) {
-            lavaDamTimer += delta;
-            if (lavaDamTimer >= 0.5) {
-                lavaDamTimer = 0;
-                levarDano(8);
+            // Dano direto: ao tocar lava o dano é imediato; repete a cada 0.5s
+            if (lavaDamTimer <= 0) {
+                lavaDamTimer = 0.5;
+                levarDano(12);
+            } else {
+                lavaDamTimer -= delta;
             }
         } else {
-            lavaDamTimer = 0;
+            lavaDamTimer = 0; // repor a zero → próximo contacto causa dano imediatamente
         }
 
         // Dano dos géiseres: verifica se o jogador está dentro do cilindro em erupção
@@ -3239,7 +3507,10 @@ function loop() {
             torch.flameMesh.scale.x = 0.9 + 0.1 * Math.sin(t * 9.0);
         }
         if (torch.emberMesh && torch.emberMesh.material) {
-            torch.emberMesh.material.emissiveIntensity = 1.5 + 0.8 * Math.sin(t * 8.5 + pz);
+            const em = torch.emberMesh.material;
+            if (em.isMeshStandardMaterial || em.isMeshPhongMaterial || em.isMeshLambertMaterial) {
+                em.emissiveIntensity = 1.5 + 0.8 * Math.sin(t * 8.5 + pz);
+            }
         }
     }
 
@@ -3348,6 +3619,7 @@ function loop() {
     if (jogoIniciado && isLocked && salaAtual === 4 && deathmatchManager) {
         deathmatchManager.update(delta);
     }
+
 
     // --- ENEMY AI ---
     if (jogoIniciado && isLocked) {
@@ -3607,7 +3879,7 @@ function loop() {
                 const target = new THREE.Vector3(camara.position.x, camara.position.y - 0.5, camara.position.z);
                 const dir = new THREE.Vector3().subVectors(target, origin).normalize();
                 const geom = new THREE.OctahedronGeometry(0.4, 0);
-                const mat = new THREE.MeshBasicMaterial({ color: 0xff3333, emissive: 0xff0000 });
+                const mat = new THREE.MeshStandardMaterial({ color: 0xff3333, emissive: 0xff0000, emissiveIntensity: 1.0 });
                 const laser = new THREE.Mesh(geom, mat);
                 laser.position.copy(origin);
                 cena.add(laser);
