@@ -37,6 +37,15 @@ import {
 import { Combat } from './combat.js';
 import { DeathmatchManager } from './deathmatch.js';
 
+// ── NOVOS MÓDULOS DE ARQUITECTURA ────────────────────────────────────────────
+import { Bus }          from './eventBus.js';       // 2. EventBus
+import { GS }           from './gameState.js';       // 1. GameState + 8. Saves
+import { WeaponManager } from './weaponManager.js';  // 3. WeaponManager
+import { SpatialHash }  from './spatialHash.js';     // 4. Spatial Hashing
+import { ObjectPool }   from './objectPool.js';      // 5. Object Pooling
+import { FogOfWar }     from './fogOfWar.js';        // 9. Fog of War Persistente
+import { buildPathGrid } from './pathfinding.js';    // 7. A* Pathfinding
+
 // -------------------------------------------------------------------
 // 1. SCENE, CAMERA, RENDERER
 // -------------------------------------------------------------------
@@ -79,45 +88,46 @@ camaraOrtografica.up.set(0, 0, -1);
 
 let camaraAtiva = camara;
 
-// --- FOG OF WAR (minimap) ---
-// O fog-of-war do minimap é implementado com um canvas 2D sobreposto como plano 3D.
-// O canvas começa completamente preto; a cada frame, usamos 'destination-out' (apaga pixels)
-// com um gradiente radial centrado na posição do jogador para "revelar" a área visitada.
-// Este plano fica apenas na layer 1, por isso a câmara principal (layer 0) nunca o renderiza.
+// --- FOG OF WAR PERSISTENTE (minimap) ────────────────────────────────────────
+// Substituído pelo módulo FogOfWar (fogOfWar.js) que mantém um stampCanvas
+// com os pixels visitados — áreas já exploradas ficam sempre reveladas mesmo
+// quando o jogador se afasta. O fogPlane continua na layer 1 (só minimap).
 const fogSize = 400;  // dimensão em unidades do mundo que o plano cobre
-const fogRes = 1024; // resolução do canvas em píxeis
-const fogCanvas = document.createElement('canvas');
-fogCanvas.width = fogRes;
-fogCanvas.height = fogRes;
-const fogCtx = fogCanvas.getContext('2d');
-fogCtx.fillStyle = 'black';
-fogCtx.fillRect(0, 0, fogRes, fogRes);
+const fowSystem = new FogOfWar({
+    worldSize:    fogSize,
+    canvasSize:   1024,
+    revealRadius: 70,
+    persistent:   true,
+});
 
-const fogTexture = new THREE.Texture(fogCanvas);
-fogTexture.needsUpdate = true;
-fogTexture.magFilter = THREE.LinearFilter;
-fogTexture.minFilter = THREE.LinearFilter;
-
-// depthWrite:false evita que o plano corte objetos 3D abaixo dele no minimap.
-const fogMat = new THREE.MeshBasicMaterial({ map: fogTexture, transparent: true, opacity: 0.98, depthWrite: false });
+// Criar o fogPlane usando a texture do novo sistema
+const fogMat = new THREE.MeshBasicMaterial({
+    map: fowSystem.texture,
+    transparent: true,
+    opacity: 0.98,
+    depthWrite: false,
+});
 const fogPlane = new THREE.Mesh(new THREE.PlaneGeometry(fogSize, fogSize), fogMat);
 fogPlane.rotation.x = -Math.PI / 2;
-fogPlane.position.y = 8; // ligeiramente acima do chão para ser o último a renderizar
-// layer 1 = visível só pelo minimap; a câmara principal está na layer 0 (default)
+fogPlane.position.y = 8;
 fogPlane.layers.set(1);
 camaraOrtografica.layers.enable(1);
 cena.add(fogPlane);
+fowSystem.attachToScene(cena, fogPlane);
+
+// Alias de compatibilidade — fogCanvas/fogCtx/fogTexture ainda usados em poucos sítios
+const fogCanvas  = fowSystem.fogCanvas;
+const fogCtx     = fowSystem.fogCtx;
+const fogTexture = fowSystem.texture;
 
 /**
  * Preenche o canvas do fog-of-war a negro, ocultando toda a área do mapa.
  * Chamado ao mudar de mapa para que o jogador descubra novamente o espaço.
  */
 function resetFogOfWar() {
-    if (fogCtx) {
-        fogCtx.globalCompositeOperation = 'source-over';
-        fogCtx.fillStyle = 'black';
-        fogCtx.fillRect(0, 0, fogRes, fogRes);
-        fogTexture.needsUpdate = true;
+    fowSystem.reset();
+    {  // bloco vazio para compatibilidade sintáctica com o código antigo
+        const _ = true;
     }
 }
 
@@ -337,6 +347,8 @@ document.addEventListener('keydown', (e) => {
 let salaAtual = 0;
 let portalInstance = null;   // referência ao modelo GLB do portal de saída
 let portalUnlocked = false;  // true quando todos os inimigos do nível atual estão mortos
+/** RoomActivator do Level 3 — null noutros mapas. Declarado cedo porque carregarMapa() é chamada antes da secção de optimizações. */
+let roomActivator = null;
 
 // Posições de spawn padrão; atualizadas depois do mapa ser carregado via layout.
 let sala1Spawn = new THREE.Vector3(0, 3, 0);
@@ -456,8 +468,23 @@ const worldManager = new WorldManager(cena);
  *
  * @param {string} mapId - Identificador do mapa ('hub' | 'story' | 'deathmatch')
  */
+// Configuração do Fog of War por mapa — worldSize cobre toda a área jogável,
+// centerX/centerZ é o centro geográfico do mapa, revealRadius em píxeis do canvas.
+const FOG_MAP_CONFIG = {
+    hub:        { worldSize: 340, centerX: -100, centerZ:  30, revealRadius: 100 },
+    story:      { worldSize: 380, centerX:  150, centerZ: -65, revealRadius:  90 },
+    level3:     { worldSize: 560, centerX:    0, centerZ:-230, revealRadius:  80 },
+    deathmatch: { worldSize: 160, centerX:    0, centerZ: -15, revealRadius: 120 },
+};
+
 function carregarMapa(mapId) {
     worldManager.unload();
+
+    // Configurar fog do novo mapa ANTES do reset, para que o canvas use as coords correctas
+    const fogCfg = FOG_MAP_CONFIG[mapId] ?? FOG_MAP_CONFIG.hub;
+    fowSystem.configure(fogCfg.worldSize, fogCfg.centerX, fogCfg.centerZ);
+    fowSystem.revealRadius = fogCfg.revealRadius;
+
     resetFogOfWar();
     clearMinimapMarkers();  // limpar marcadores do mapa anterior
 
@@ -505,6 +532,9 @@ function carregarMapa(mapId) {
 
     const data = worldManager.load(mapId);
     if (!data) return;
+
+    // Reset do RoomActivator do Level 3 (null para outros mapas)
+    roomActivator = null;
 
     // Preencher as listas globais com os dados do novo mapa
     if (data.objetosAnimados) {
@@ -555,6 +585,32 @@ function carregarMapa(mapId) {
     
     if (data.torchLights) torchLights.push(...data.torchLights);
     if (data.layout) layout = data.layout;
+
+    // ── Lazy Loading: RoomActivator do Level 3 ────────────────────────────────
+    if (data.layout?.roomActivator) {
+        roomActivator = data.layout.roomActivator;
+        // Activar todas as salas inicialmente (jogador começa na Sala 1)
+        // O activator irá desactivar as distantes no primeiro update do loop
+        roomActivator.activateAll(colliders);
+        console.log(`[LazyLevel] RoomActivator pronto: ${roomActivator.totalCount} salas.`);
+    }
+
+    // ── Spatial Hash — reconstruir após carregar todos os colliders ───────────
+    // Feito num setTimeout(0) para não bloquear o frame de carregamento;
+    // o hash estará pronto no próximo frame (colisões continuam a funcionar
+    // via o array global entretanto).
+    setTimeout(() => {
+        spatialHash.rebuild(colliders, colliderBoxes);
+    }, 0);
+
+    // ── Path Grid — reconstruir para o novo mapa ──────────────────────────────
+    setTimeout(() => {
+        pathGrid = buildPathGrid(mapId, colliders);
+    }, 50); // 50ms depois do spatial hash para não sobrecarregar o mesmo frame
+
+    // Emitir evento de mapa carregado (para GameState auto-save, etc.)
+    GS.salaAtual = salaAtual;
+    Bus.emit('map:loaded', { mapId });
 
     // Trigger de regresso da sala secreta — guardado para deteção no loop
     if (layout?.returnTrigger) returnTriggerRef = layout.returnTrigger;
@@ -872,6 +928,42 @@ let levelCompleteAtivo = false;
 let levelSelectAtivo = false;
 let levelStartTime = 0;
 
+// ── GameState — sincronização inicial ────────────────────────────────────────
+// O GS é o objecto de estado centralizado. As variáveis locais (kills, playerHP,
+// etc.) continuam a existir por compatibilidade com o código existente; o GS
+// mantém-se em sincronismo através dos eventos e chamadas explícitas abaixo.
+// Tentar carregar save existente ao iniciar (só aplica dados se houver save)
+if (GS.hasSaveData()) {
+    console.log('[GameState] Save detectado:', GS.getSaveSummary());
+}
+
+// ── Sistemas globais de optimização ──────────────────────────────────────────
+/** Spatial Hash para colisões — reconstruído em carregarMapa(). */
+const spatialHash = new SpatialHash(12);
+
+/** PathGrid para IA de inimigos — reconstruído em carregarMapa(). */
+let pathGrid = null;
+
+/** ObjectPool para projéteis de inimigos (fireballs) — reutiliza meshes. */
+const _fireballPool = new ObjectPool(
+    () => {
+        const mesh = new THREE.Mesh(
+            new THREE.DodecahedronGeometry(0.35, 0),
+            new THREE.MeshBasicMaterial({ color: 0x44aa44 })
+        );
+        mesh.frustumCulled = false;
+        mesh.visible = false;
+        mesh.position.set(0, -9999, 0);
+        cena.add(mesh);
+        return mesh;
+    },
+    (mesh) => {
+        mesh.visible = false;
+        mesh.position.set(0, -9999, 0);
+    },
+    40
+);
+
 // -------------------------------------------------------------------
 // UTILITY FUNCTIONS
 // -------------------------------------------------------------------
@@ -1072,13 +1164,17 @@ function pickKeyCarrier() {
 
 function avancarSala() {
     if (salaAtual === 1) {
+        Bus.emit('level:completed', { level: 1, kills, time: relogio.elapsedTime - levelStartTime });
         salaAtual = 2;
+        GS.salaAtual = 2;
+        GS.reachLevel(2);
         // Usar a sala de spawn dedicada se existir; caso contrário, centro da arena
         const spawnL2 = layout?.level2PlayerSpawn ?? (layout?.level2 ? new THREE.Vector3(layout.level2.x, 3, layout.level2.z) : level2Spawn);
         camara.position.copy(spawnL2);
         velocidadeVertical = 0;
         estaNoChao = false;
         levelStartTime = relogio.elapsedTime;
+        Bus.emit('level:started', { level: 2 });
 
         if (portalInstance) portalInstance.visible = false;
         portalCollider.userData.active = false;
@@ -1095,11 +1191,15 @@ function avancarSala() {
         }
         pickKeyCarrier();
     } else if (salaAtual === 2) {
+        Bus.emit('level:completed', { level: 2, kills, time: relogio.elapsedTime - levelStartTime });
         if (bossRobotPortalActive) {
             // Portal pós-robot → Nível 3
             carregarMapa('level3');
             atualizarReferenciasPickups();  // ← ADICIONADO: atualizar pickups incluindo blaster
             salaAtual = 3;
+            GS.salaAtual = 3;
+            GS.reachLevel(3);
+            Bus.emit('level:started', { level: 3 });
             const spawn = layout?.spawn ? layout.spawn.clone() : new THREE.Vector3(0, 3, 4);
             camara.position.copy(spawn);
             for (const ini of inimigos) {
@@ -1116,6 +1216,7 @@ function avancarSala() {
             // Portal normal nível 2 → Deathmatch (pit room)
             carregarMapa('deathmatch');
             salaAtual = 4;
+            GS.salaAtual = 4;
             const spawn = layout?.spawn ? layout.spawn.clone() : new THREE.Vector3(0, 3, -25);
             camara.position.copy(spawn);
             for (const ini of inimigos) {
@@ -1153,6 +1254,10 @@ window.startLevel = function (level) {
     kills = 0;
     municaoShotgun = 30;
     municaoRPG = 0;
+    GS.reset();
+    GS.playerHP = playerHP;
+    GS.kills = kills;
+    GS.municaoShotgun = municaoShotgun;
     trocarArma(1);
 
     if (level === 1 || level === 2) {
@@ -1193,6 +1298,7 @@ window.startLevel = function (level) {
 
     } else if (level === 3) {
         carregarMapa('level3');
+        atualizarReferenciasPickups();  // ← essencial para ammoBlasterModel ser encontrado
         salaAtual = 3;
         const spawn = layout?.spawn ? layout.spawn.clone() : new THREE.Vector3(0, 3, 4);
         camara.position.copy(spawn);
@@ -1203,7 +1309,7 @@ window.startLevel = function (level) {
         // Arsenal cheio para o nível 3
         municaoShotgun = 50;
         municaoRPG = 20;
-        if (weaponPickupModel) weaponPickupModel.visible = false;
+        // weaponPickupModel é null no nível 3 (sem RPG no mapa) — não esconder
         removeMinimapIcon(markerWeapon); markerWeapon = null;
         trocarArma(1);
     } else if (level === 4) {
@@ -1250,6 +1356,10 @@ function resetRunAndResume() {
 
     salaAtual = 0;
     portalUnlocked = false;
+    GS.reset();
+    GS.playerHP = playerHP;
+    GS.kills = kills;
+    GS.salaAtual = 0;
 
     carregarMapa('hub');
     const spawn = layout?.hub ? new THREE.Vector3(layout.hub.x, layout.hub.y || 3, layout.hub.z) : new THREE.Vector3(-150, 3, 0);
@@ -1360,6 +1470,27 @@ function criarInstanciaMedkit() {
     return mesh;
 }
 
+/**
+ * Cria um drop de munição para o blaster (célula de energia amarela/azul).
+ * Usada por inimigos mortos com o blaster e por caixas quebráveis no Nível 3.
+ */
+function criarDropBlaster(x, z) {
+    const g = new THREE.Group();
+    const matCell = new THREE.MeshStandardMaterial({ color: 0xffcc00, emissive: 0xffaa00, emissiveIntensity: 1.0 });
+    const matCap  = new THREE.MeshStandardMaterial({ color: 0x88ccff, emissive: 0x4488ff, emissiveIntensity: 0.8 });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.4, 8), matCell);
+    g.add(body);
+    const cap1 = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 6), matCap);
+    cap1.position.y = 0.2; g.add(cap1);
+    const cap2 = cap1.clone(); cap2.position.y = -0.2; g.add(cap2);
+    snapObjectToFloor(g, x, z);
+    g.position.y += 0.6;
+    g.userData = { active: true, pickupType: 'blaster', respawnTimer: 0, isExtraPickup: true, level: 3, isDrop: true };
+    cena.add(g);
+    objetosAnimados.push(g);
+    extraAmmoPickups.push(g);
+}
+
 function droparMedkit(enemy) {
     if (!enemy || !enemy.container) return;
     const mk = criarInstanciaMedkit();
@@ -1374,12 +1505,25 @@ function droparMedkit(enemy) {
 
 function onEnemyKilled(enemy, weaponKilled) {
     kills++;
+    // Sincronizar com GameState (addKill usa o seu próprio contador interno;
+    // aqui sincronizamos apenas o record e emitimos o evento)
+    GS.kills = kills;
+    if (kills > GS.bestKills) GS.bestKills = kills;
+    Bus.emit('enemy:killed', { kills });
     atualizarHUD();
     if (somMorte.buffer) {
         if (somMorte.isPlaying) somMorte.stop();
         somMorte.play();
     }
+    // Todos os inimigos dropam vida (medkit)
     droparMedkit(enemy);
+    // Nível 3: também dropar munição do blaster ao lado do medkit
+    if (salaAtual === 3) {
+        criarDropBlaster(
+            enemy.container.position.x + 1.0,
+            enemy.container.position.z + 1.0
+        );
+    }
 
     // Marcador vermelho no minimap onde o inimigo caiu
     // Útil para localizar drops de munição que o inimigo largou
@@ -1413,6 +1557,14 @@ function onEnemyKilled(enemy, weaponKilled) {
             cena.add(clone);
             objetosAnimados.push(clone);
             extraAmmoPickups.push(clone);
+        }
+
+        // Blaster (arma 3) — drop de célula de energia no Nível 3
+        if (weaponKilled === 3) {
+            criarDropBlaster(
+                enemy.container.position.x + 1.2,
+                enemy.container.position.z + 1.2
+            );
         }
     }
 
@@ -1572,10 +1724,10 @@ function criarArmaPrimeiraPessoa(sourceModel) {
         modeloArmaCamera.rotation.set(0, Math.PI, 0);
         modeloArmaCamera.scale.set(0.45, 0.45, 0.45);
     } else if (armaAtual === 3) {
-        // Blaster rifle
-        modeloArmaCamera.position.set(0.2, -0.2, -0.9);
-        modeloArmaCamera.rotation.set(0, Math.PI / 2.5, 0);
-        modeloArmaCamera.scale.set(0.4, 0.4, 0.4);
+        // Blaster rifle — modelo tem unidades grandes (scale reduzido ao mínimo para 1ª pessoa)
+        modeloArmaCamera.position.set(0.18, -0.22, -0.40);
+        modeloArmaCamera.rotation.set(0, -Math.PI / 2, 0);
+        modeloArmaCamera.scale.set(0.004, 0.004, 0.004);
     }
 
     camara.add(modeloArmaCamera);
@@ -1628,25 +1780,34 @@ gltfLoader.load('./ObjetosExportados/medical_container.glb', (gltf) => {
     console.log('Medkit (medical_container.glb) carregado.');
 }, undefined, (err) => console.warn('Erro ao carregar medical_container.glb', err));
 
+// ── WeaponManager: instanciado após as variáveis de munição estarem definidas ──
+const wm = new WeaponManager({
+    camara,
+    getModelos: () => ({
+        shotgun:       modeloShotgun,
+        weaponPickup:  weaponPickupModel,
+        blaster:       modeloBlaster,
+    }),
+    getAmmo: () => ({
+        shotgun: municaoShotgun,
+        rpg:     municaoRPG,
+        blaster: municaoBlaster,
+    }),
+    setAmmo: (type, value) => {
+        if      (type === 'shotgun') municaoShotgun = value;
+        else if (type === 'rpg')    municaoRPG     = value;
+        else if (type === 'blaster') municaoBlaster = value;
+    },
+    onHudUpdate: atualizarHUD,
+});
+
+/** Thin wrapper — mantém variáveis locais sincronizadas com o WeaponManager. */
 function trocarArma(id) {
-    if (id === 1 && modeloShotgun) {
-        armaAtual = 1;
-        temArma = true;
-        criarArmaPrimeiraPessoa(modeloShotgun);
-    } else if (id === 2 && weaponPickupModel && !weaponPickupModel.visible) {
-        armaAtual = 2;
-        temArma = true;
-        criarArmaPrimeiraPessoa(weaponPickupModel);
-    } else if (id === 3 && modeloBlaster && municaoBlaster >= 0) {
-        armaAtual = 3;
-        temArma = true;
-        criarArmaPrimeiraPessoa(modeloBlaster);
-    } else {
-        armaAtual = 0;
-        temArma = false;
-        if (modeloArmaCamera) { camara.remove(modeloArmaCamera); modeloArmaCamera = null; }
-    }
-    atualizarHUD();
+    wm.trocar(id);
+    // Sincronizar estado local para código legado que lê directamente estas vars
+    armaAtual       = wm.armaAtual;
+    temArma         = wm.temArma;
+    modeloArmaCamera = wm.modeloCamera;
 }
 
 // -------------------------------------------------------------------
@@ -1671,41 +1832,23 @@ const combat = new Combat({
     onCrateHit: (hitboxMesh) => destroyCrate(hitboxMesh),
 });
 
-// Estado de recuo da arma — lerped no loop para criar animação suave de kick-back
-let weaponRecoilCurrent = 0;
-let weaponRecoilTarget = 0;
-let weaponBaseZ = -0.8; // posição Z "em repouso" da arma em espaço de câmara
-let canShoot = true; // falso durante o cooldown de disparo (evita auto-fire)
-
 // Weapon scroll — troca entre shotgun (1) e RPG (2) com a roda do rato
-// Só troca se o RPG já foi apanhado (weaponPickupModel não visível = apanhado)
 document.addEventListener('wheel', (e) => {
-    if (!jogoIniciado || !isLocked || !temArma) return;
-    const temRPG = weaponPickupModel && !weaponPickupModel.visible;
-    if (temRPG && e.deltaY !== 0) {
-        if (armaAtual === 1) trocarArma(2);
-        else if (armaAtual === 2) trocarArma(1);
+    if (!jogoIniciado || !isLocked || !wm.temArma) return;
+    if (e.deltaY !== 0) {
+        wm.toggleRPG();
+        armaAtual        = wm.armaAtual;
+        temArma          = wm.temArma;
+        modeloArmaCamera = wm.modeloCamera;
     }
 });
 
 // Fire
 document.addEventListener('mousedown', (e) => {
-    if (e.button !== 0 || !jogoIniciado || !isLocked || !temArma || !canShoot) return;
+    if (e.button !== 0 || !jogoIniciado || !isLocked || !wm.temArma) return;
 
-    let temBalasParaAtirar = false;
-    if (armaAtual === 1 && municaoShotgun > 0) { municaoShotgun--; temBalasParaAtirar = true; }
-    else if (armaAtual === 2 && municaoRPG > 0) { municaoRPG--; temBalasParaAtirar = true; }
-    else if (armaAtual === 3 && municaoBlaster > 0) { municaoBlaster--; temBalasParaAtirar = true; }
-    if (!temBalasParaAtirar) return;
-
-    atualizarHUD();
-    canShoot = false;
-
-    if (modeloArmaCamera) {
-        const kickZ = armaAtual === 2 ? 0.22 : (armaAtual === 3 ? 0.04 : 0.06);
-        weaponRecoilTarget = kickZ;
-        setTimeout(() => { weaponRecoilTarget = 0; }, armaAtual === 2 ? 180 : (armaAtual === 3 ? 60 : 120));
-    }
+    // consumirBala() verifica cooldown, decrementa munição e inicia recoil no WeaponManager
+    if (!wm.consumirBala()) return;
 
     // Detetar disparo na tocha da spawn room → teleporte para as backrooms
     if (salaAtual === 2 && torchTriggerRef) {
@@ -1746,8 +1889,6 @@ document.addEventListener('mousedown', (e) => {
         if (hitPoint) combat.spawnShotgunShards(hitPoint, direction);
         else if (worldImpact) combat.spawnShotgunShards(worldImpact, worldDir);
 
-        setTimeout(() => { canShoot = true; }, 800);
-
     } else if (armaAtual === 2) {
         // RPG
         if (somTiroRPG.buffer) {
@@ -1755,7 +1896,6 @@ document.addEventListener('mousedown', (e) => {
             somTiroRPG.play();
         }
         combat.dispararRPG();
-        setTimeout(() => { canShoot = true; }, 1200);
     } else if (armaAtual === 3) {
         // BLASTER — laser rápido amarelo
         if (somTiroRPG.buffer) {  // usa o mesmo som do RPG (temporário)
@@ -1763,7 +1903,6 @@ document.addEventListener('mousedown', (e) => {
             somTiroRPG.play();
         }
         combat.dispararBlaster();
-        setTimeout(() => { canShoot = true; }, 60);  // cadência rápida
     }
 });
 
@@ -1817,11 +1956,14 @@ function destroyCrate(hitboxMesh) {
         });
     }
 
-    // Loot aleatório: 30% nada, 30% medkit, 20% shotgun ammo, 20% RPG ammo
+    // Loot aleatório depende do nível atual:
+    // Nível 3 → medkit / shotgun ammo / blaster ammo (sem RPG)
+    // Outros → medkit / shotgun ammo / RPG ammo
     const roll = Math.random();
+    const isLvl3 = salaAtual === 3;
     setTimeout(() => {
         if (roll < 0.30) {
-            // Medkit — usa droparMedkit com um enemy-like fake object
+            // Medkit
             const fakeEnemy = { container: { position: pos.clone() } };
             droparMedkit(fakeEnemy);
         } else if (roll < 0.55) {
@@ -1830,20 +1972,23 @@ function destroyCrate(hitboxMesh) {
                 const clone = ammoShotgunModel.clone(true);
                 clone.position.set(pos.x, ammoShotgunModel.position.y, pos.z);
                 colocarNoChaoPorBBox(clone, entry.py);
-                clone.position.y += 0.6; // flutuar acima da superfície
+                clone.position.y += 0.6;
                 clone.visible = true;
                 clone.userData = { active: true, pickupType: 'shotgun', respawnTimer: 0, isExtraPickup: true, level: salaAtual, isDrop: true };
                 cena.add(clone);
                 objetosAnimados.push(clone);
                 extraAmmoPickups.push(clone);
             }
-        } else if (roll < 0.75) {
-            // RPG ammo
-            if (ammoRPGModel) {
+        } else if (roll < 0.80) {
+            if (isLvl3) {
+                // Nível 3: célula de energia do blaster
+                criarDropBlaster(pos.x, pos.z);
+            } else if (ammoRPGModel) {
+                // Outros níveis: munição RPG
                 const clone = ammoRPGModel.clone(true);
                 clone.position.set(pos.x, ammoRPGModel.position.y, pos.z);
                 colocarNoChaoPorBBox(clone, entry.py);
-                clone.position.y += 0.6; // flutuar acima da superfície
+                clone.position.y += 0.6;
                 clone.visible = true;
                 clone.userData = { active: true, pickupType: 'rpg', respawnTimer: 0, isExtraPickup: true, level: salaAtual, isDrop: true };
                 cena.add(clone);
@@ -1851,7 +1996,7 @@ function destroyCrate(hitboxMesh) {
                 extraAmmoPickups.push(clone);
             }
         }
-        // else: nada (25% probabilidade)
+        // else: nada (~20% probabilidade)
     }, 0);
 }
 
@@ -1860,6 +2005,9 @@ function levarDano(dano) {
     if (godMode) return;
     if (modoViagemAtivo) return;
     playerHP -= dano;
+    playerHP = Math.max(0, playerHP);
+    GS.playerHP = playerHP;   // sincronizar com GameState
+    Bus.emit('player:damaged', { amount: dano, hp: playerHP });
     atualizarHUD();
 
     dmgFlash.style.opacity = '0.5';
@@ -1931,12 +2079,26 @@ function levarDano(dano) {
 function colideComMundo(x, z) {
     jogadorSphere.center.set(x, camara.position.y - 0.8, z);
 
-    for (let i = 0; i < colliders.length; i++) {
-        const c = colliders[i];
+    // Usar spatial hash para candidatos próximos (O(1) em vez de O(n) sobre todos os colliders)
+    const candidates = spatialHash.query(x, z, jogadorRaio + 1.5);
+    for (const { collider: c, box } of candidates) {
         if (c?.userData?.active === false) continue;
-        if (!colliderBoxes[i]) colliderBoxes[i] = new THREE.Box3();
-        colliderBoxes[i].setFromObject(c);
-        if (colliderBoxes[i].intersectsSphere(jogadorSphere)) return true;
+        // Portas e elevadores movem-se — recalcular a box em tempo real para não usar valor cacheado
+        const testBox = (c.userData.isOpen !== undefined || c.userData.isElevator)
+            ? new THREE.Box3().setFromObject(c)
+            : box;
+        if (testBox.intersectsSphere(jogadorSphere)) return true;
+    }
+
+    // Fallback: se o spatial hash ainda não foi construído, usar array completo
+    if (candidates.length === 0 && colliders.length > 0) {
+        for (let i = 0; i < colliders.length; i++) {
+            const c = colliders[i];
+            if (c?.userData?.active === false) continue;
+            if (!colliderBoxes[i]) colliderBoxes[i] = new THREE.Box3();
+            colliderBoxes[i].setFromObject(c);
+            if (colliderBoxes[i].intersectsSphere(jogadorSphere)) return true;
+        }
     }
 
     for (const inimigo of inimigos) {
@@ -2646,14 +2808,32 @@ function loop() {
     _tmpEuler.setFromQuaternion(camara.quaternion, 'YXZ');
     playerMesh.rotation.y = _tmpEuler.y;
 
+    // ── FOG OF WAR PERSISTENTE ────────────────────────────────────────────────
+    // Revelar área em torno do jogador e mover o fogPlane para o seguir.
+    // O FogOfWar stampa pixels visitados num canvas separado que nunca é apagado,
+    // garantindo que salas exploradas permanecem visíveis no minimap.
+    if (jogoIniciado) {
+        fowSystem.reveal(camara.position.x, camara.position.z);
+        fowSystem.syncTexture();
+        // O fogPlane fica fixo no centro do mapa (configure() posicionou-o)
+        // followPlayer não é chamado — coordenadas fixas garantem persistência correcta
+    }
+
+    // ── LAZY LOADING — actualizar visibilidade de salas do Level 3 ───────────
+    // O RoomActivator desactiva salas a > 130u do jogador (em Z) e
+    // remove/readiciona os seus colliders do array global — reduz draw calls e
+    // colisões de O(n_total) para O(n_próximas).
+    if (salaAtual === 3 && roomActivator) {
+        roomActivator.update(camara.position.z, colliders);
+    }
+
+    // ── PATH GRID — actualizar timer interno do A* ────────────────────────────
+    if (pathGrid && jogoIniciado) pathGrid.tick(delta);
+
     // --- PICKUPS AND COMBAT ---
     if (jogoIniciado && isLocked) {
-        // Weapon recoil lerp
-        if (modeloArmaCamera) {
-            const speed = weaponRecoilTarget > weaponRecoilCurrent ? 30 : 10;
-            weaponRecoilCurrent = THREE.MathUtils.lerp(weaponRecoilCurrent, weaponRecoilTarget, speed * delta);
-            modeloArmaCamera.position.z = weaponBaseZ + weaponRecoilCurrent;
-        }
+        // Weapon recoil — delegado ao WeaponManager
+        wm.update(delta);
 
         // Animate pickups
         for (const obj of objetosAnimados) {
@@ -2750,6 +2930,7 @@ function loop() {
                 console.log('[✓ APANHADO] Blaster Adquirido!');
                 ammoBlasterModel.userData.active = false;
                 ammoBlasterModel.visible = false;
+                if (ammoBlasterModel.parent) ammoBlasterModel.parent.remove(ammoBlasterModel);
                 municaoBlaster = 50;  // munição inicial do blaster
                 temArma = true;  // permite usar imediatamente
                 trocarArma(3);  // muda para o blaster automaticamente
@@ -2818,6 +2999,7 @@ function loop() {
             if (distanciaHorizontal(camara.position, p.position) < 2.6
                 && Math.abs(camara.position.y - p.position.y) < 3.5) {
                 if (p.userData.pickupType === 'shotgun') municaoShotgun += 15;
+                else if (p.userData.pickupType === 'blaster') municaoBlaster += 10;
                 else municaoRPG += 5;
                 atualizarHUD();
                 if (somAmmo.buffer) somAmmo.play();
@@ -2835,6 +3017,8 @@ function loop() {
             if (!mk) { medkitsNoChao.splice(i, 1); continue; }
             if (distanciaHorizontal(camara.position, mk.position) < 2.2) {
                 playerHP = Math.min(100, playerHP + MEDKIT_HEAL);
+                GS.playerHP = playerHP;
+                Bus.emit('player:healed', { amount: MEDKIT_HEAL });
                 atualizarHUD();
                 removeMinimapIcon(mk.userData.minimapMarker);
                 cena.remove(mk);
@@ -2857,6 +3041,8 @@ function loop() {
             if (distanciaHorizontal(camara.position, hp.mesh.position) < 2.5) {
                 if (playerHP < 100) {
                     playerHP = Math.min(100, playerHP + 30);
+                    GS.playerHP = playerHP;
+                    Bus.emit('player:healed', { amount: 30 });
                     atualizarHUD();
                     if (somAmmo.buffer) { if (somAmmo.isPlaying) somAmmo.stop(); somAmmo.play(); }
                     hp.active = false;
@@ -3062,7 +3248,7 @@ function loop() {
     // Estrutura hierárquica: a lâmina (filho) herda a rotação do grupo pai (pivot no teto).
     pendulumHitCooldown -= delta;
     for (const pg of pendulums) {
-        pg.rotation.x = Math.sin(t * pg.userData.freq + pg.userData.phase) * pg.userData.amplitude;
+        pg.rotation.z = Math.sin(t * pg.userData.freq + pg.userData.phase) * pg.userData.amplitude;
         if (jogoIniciado && isLocked && pendulumHitCooldown <= 0) {
             const bladePos = new THREE.Vector3();
             pg.userData.blade.getWorldPosition(bladePos);
@@ -3096,7 +3282,8 @@ function loop() {
                             // Espetos de parede: mover para posição de ataque em X
                             for (const sg of zone.sideGroups) sg.mesh.position.x = sg.thrustPos;
                         } else {
-                            for (const g of zone.meshes) g.position.y = 0; // Sobe imediatamente
+                            const fy = zone.floorY ?? 0;
+                            for (const g of zone.meshes) g.position.y = fy; // Sobe ao nível do chão
                         }
                         break;
                     case 'thrust':
@@ -3109,7 +3296,8 @@ function loop() {
                         if (isWallSpike) {
                             for (const sg of zone.sideGroups) sg.mesh.position.x = sg.hiddenPos;
                         } else {
-                            for (const g of zone.meshes) g.position.y = -3.0; // Esconde no chão
+                            const fy = zone.floorY ?? 0;
+                            for (const g of zone.meshes) g.position.y = fy - 3.0; // Esconde abaixo do chão
                         }
                         break;
                 }
@@ -3132,14 +3320,15 @@ function loop() {
                     }
                 }
             } else {
+                const fy = zone.floorY ?? 0;
                 if (zone.state === 'warning') {
                     for (const g of zone.meshes) {
-                        g.position.y = -3.0 + (Math.random() * 0.2); // Tremor suave debaixo do chão
+                        g.position.y = (fy - 3.0) + (Math.random() * 0.2); // Tremor suave debaixo do chão
                     }
                 } else if (zone.state === 'retract') {
                     for (const g of zone.meshes) {
                         g.position.y -= 6.0 * delta;
-                        if (g.position.y < -3.0) g.position.y = -3.0;
+                        if (g.position.y < fy - 3.0) g.position.y = fy - 3.0;
                     }
                 }
             }
@@ -3177,11 +3366,10 @@ function loop() {
                     const target = new THREE.Vector3(camara.position.x, camara.position.y - 0.5, camara.position.z);
                     const dir = new THREE.Vector3().subVectors(target, origin).normalize();
 
-                    const geom = new THREE.DodecahedronGeometry(0.35, 0);
-                    const mat = new THREE.MeshBasicMaterial({ color: 0x44aa44 });
-                    const fireball = new THREE.Mesh(geom, mat);
+                    // ObjectPool: reutilizar fireball
+                    const fireball = _fireballPool.get();
                     fireball.position.copy(origin);
-                    cena.add(fireball);
+                    fireball.visible = true;
 
                     combat.projeteis.push({
                         mesh: fireball,
@@ -3189,6 +3377,7 @@ function loop() {
                         lifetime: 5.0,
                         type: 'enemy_fireball',
                         damage: result.damage,
+                        _pool: _fireballPool,
                     });
                 }
             }
@@ -3196,7 +3385,8 @@ function loop() {
 
         for (const inimigo of inimigos) {
             if ((inimigo?.container?.userData?.level ?? salaAtual) !== salaAtual) continue;
-            const result = inimigo.update(delta, camara.position, colliderBoxes, inimigos);
+            // Passar pathGrid ao inimigo para que possa usar A* se disponível
+            const result = inimigo.update(delta, camara.position, colliderBoxes, inimigos, pathGrid);
             if (typeof result === 'number' && result > 0) {
                 levarDano(result);
             } else if (typeof result === 'object' && result.type === 'shoot') {
@@ -3208,11 +3398,10 @@ function loop() {
                 const target = new THREE.Vector3(camara.position.x, camara.position.y - 0.5, camara.position.z);
                 const dir = new THREE.Vector3().subVectors(target, origin).normalize();
 
-                const geom = new THREE.DodecahedronGeometry(0.35, 0);
-                const mat = new THREE.MeshBasicMaterial({ color: 0x44aa44 });
-                const fireball = new THREE.Mesh(geom, mat);
+                // ── ObjectPool: reutilizar fireball em vez de criar novo Mesh ──
+                const fireball = _fireballPool.get();
                 fireball.position.copy(origin);
-                cena.add(fireball);
+                fireball.visible = true;
 
                 combat.projeteis.push({
                     mesh: fireball,
@@ -3220,6 +3409,7 @@ function loop() {
                     lifetime: 5.0,
                     type: 'enemy_fireball',
                     damage: result.damage,
+                    _pool: _fireballPool,  // referência para release no impacto
                 });
             }
         }
@@ -3374,12 +3564,13 @@ function loop() {
                 const sz = bossRobot.container.position.z;
                 const sy = bossRobot.floorY || 0;
 
-                const robo1 = new StoneSentinel(sx - 12, sy, sz + 5, cena, 1, 5.0);
+                // Nascem no centro da sala (posição do boss ± offset pequeno) para não saírem da arena
+                const robo1 = new StoneSentinel(sx - 4, sy, sz, cena, 1, 5.0);
                 robo1.container.userData.level = salaAtual;
                 inimigos.push(robo1);
                 bossRobotPhase2Enemies.push(robo1);
 
-                const robo2 = new StoneSentinel(sx + 12, sy, sz + 5, cena, 1, 5.0);
+                const robo2 = new StoneSentinel(sx + 4, sy, sz, cena, 1, 5.0);
                 robo2.container.userData.level = salaAtual;
                 inimigos.push(robo2);
                 bossRobotPhase2Enemies.push(robo2);
@@ -3444,25 +3635,7 @@ function loop() {
         camaraOrtografica.position.z = camara.position.z;
         camaraOrtografica.lookAt(camara.position.x, 0, camara.position.z);
 
-        // Converter posição mundo → coordenadas pixel do canvas do fog
-        const px = Math.floor((camara.position.x + fogSize / 2) / fogSize * fogRes);
-        const py = Math.floor((camara.position.z + fogSize / 2) / fogSize * fogRes);
-
-        if (fogCtx) {
-            // 'destination-out' apaga os pixels existentes no canvas onde o gradiente é opaco
-            fogCtx.globalCompositeOperation = 'destination-out';
-            const raioFog = 35; // raio de visão revelada em píxeis do canvas
-            const gradient = fogCtx.createRadialGradient(px, py, 0, px, py, raioFog);
-            gradient.addColorStop(0, 'rgba(0, 0, 0, 1)');   // centro: totalmente revelado
-            gradient.addColorStop(0.6, 'rgba(0, 0, 0, 0.5)'); // zona intermédia: semitransparente
-            gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');   // borda: não apaga nada
-            fogCtx.fillStyle = gradient;
-            fogCtx.beginPath();
-            fogCtx.arc(px, py, raioFog, 0, Math.PI * 2);
-            fogCtx.fill();
-            fogCtx.globalCompositeOperation = 'source-over'; // repor modo normal
-            fogTexture.needsUpdate = true; // forçar upload da textura ao GPU
-        }
+        // Fog of War — gerido pelo fowSystem (reveal/syncTexture/followPlayer no game loop acima)
     }
 
     // --- MAIN RENDER ---

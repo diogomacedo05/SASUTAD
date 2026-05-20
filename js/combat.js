@@ -415,7 +415,9 @@ export class Combat {
             p.lifetime -= delta;
 
             if (p.lifetime <= 0) {
-                this._cena.remove(p.mesh);
+                // Se o projétil veio do ObjectPool, devolver ao pool em vez de remover da cena
+                if (p._pool) { p._pool.release(p.mesh); }
+                else { this._cena.remove(p.mesh); }
                 this.projeteis.splice(i, 1);
                 continue;
             }
@@ -519,7 +521,9 @@ export class Combat {
                 this._impactFireball(hitPoint);
             }
 
-            this._cena.remove(p.mesh);
+            // Devolver ao pool se aplicável, senão remover da cena
+            if (p._pool) { p._pool.release(p.mesh); }
+            else { this._cena.remove(p.mesh); }
             this.projeteis.splice(i, 1);
         }
     }
@@ -708,12 +712,18 @@ export class Combat {
 
     /** Blaster laser direct-impact against nearby enemies / boss (similar to shotgun but single ray). */
     _impactBlaster(hitPoint, hitBoss, damage, inimigos, boss, bossRobot) {
-        const raioImpacto = 0.8;  // ligeiramente menor que shotgun
+        // Raio maior — hitPoint é posição do laser no momento do impacto (pode ser na borda da esfera do inimigo)
+        // Compara contra o centro da esfera do inimigo (container.y + colliderOffsetY) para evitar falhas
+        const raioImpacto = 2.0;
         let blasterFezDano = false;
 
         for (const ini of inimigos) {
             if (ini.state !== 'DEAD') {
-                if (ini.container.position.distanceTo(hitPoint) <= raioImpacto) {
+                const offsetY = ini.colliderOffsetY ?? 1.0;
+                const dx = ini.container.position.x - hitPoint.x;
+                const dy = (ini.container.position.y + offsetY) - hitPoint.y;
+                const dz = ini.container.position.z - hitPoint.z;
+                if (Math.sqrt(dx * dx + dy * dy + dz * dz) <= raioImpacto) {
                     const eraVivo = ini.state !== 'DEAD';
                     ini.takeDamage(damage);
                     blasterFezDano = true;

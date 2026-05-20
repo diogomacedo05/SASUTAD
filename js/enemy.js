@@ -366,7 +366,7 @@ export class Enemy {
      *   number>0 — dano melee aplicado diretamente ao jogador
      *   {type:'shoot'} — atirador quer disparar; app.js cria o projétil
      */
-    update(delta, playerPos, colliderBoxes, todosInimigos) {
+    update(delta, playerPos, colliderBoxes, todosInimigos, pathGrid = null) {
         if (this.mixer) this.mixer.update(delta);
 
         if (this.state === 'DEAD') {
@@ -446,7 +446,13 @@ export class Enemy {
                             this.patrolTarget.copy(playerPos);
                             this.state = 'PATROL';
                         } else {
-                            targetMovePos = playerPos;
+                            // A* pathfinding: navegar à volta de obstáculos quando disponível
+                            if (pathGrid) {
+                                const astarPath = pathGrid.findPath(this.container.position, playerPos);
+                                targetMovePos = (astarPath && astarPath.length > 1) ? astarPath[1] : playerPos;
+                            } else {
+                                targetMovePos = playerPos;
+                            }
                         }
                     } else if (this.aiType === 2) {
                         // Emboscada: sem LoS, volta a IDLE (não segue às cegas)

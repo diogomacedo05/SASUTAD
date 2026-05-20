@@ -882,7 +882,7 @@ export function buildStoryMap(scene) {
     createWallTorch(l2X - l2W / 2 + 0.2, 5.0, northWallZ - 32, Math.PI / 2, 0xff4400, false);
     createWallTorch(l2X + l2W / 2 - 0.2, 5.0, northWallZ - 44, -Math.PI / 2, 0xff4400, false);
     createWallTorch(l2X - l2W / 2 + 0.2, 5.0, northWallZ - 56, Math.PI / 2, 0xff4400, true);
-    createWallTorch(l2X + l2W / 2 - 0.2, 5.0, northWallZ - 68, -Math.PI / 2, 0xff4400, false);
+    // Nota: northWallZ-68 = z=-92 fica além da parede norte da extensão (extN=-84) — tocha removida para não flutuar
 
     // Luzes de lava — 2 PointLights para cobrir as 60u de profundidade
     const lavaLight1 = new THREE.PointLight(0xff3300, 3.5, 40);
@@ -928,8 +928,8 @@ export function buildStoryMap(scene) {
 
     // ── CELA DE PRISÃO (canto nordeste da salinha) ────────────────────────────
     // Separada por uma parede de bloco a oeste e com grades (GLB) na face sul.
-    const cellX = srX + srW / 2 - 1;       // parede este = parede da salinha (x=158)
-    const cellWallX = srX + srW / 2 - 7;    // parede de separação oeste da cela (x=151)
+    const cellX = srX + srW / 2;            // parede este real da salinha (x=158)
+    const cellWallX = srX + srW / 2 - 7;   // parede de separação oeste da cela (x=151)
     const cellZS = srN + 9;                  // face sul da cela (z=-64), visível da sala
     const cellZN = srN;                      // face norte = parede norte da salinha (z=-73)
     const cellDepth = cellZS - cellZN;       // 9u
@@ -959,7 +959,18 @@ export function buildStoryMap(scene) {
             // Rodar 90° em Y: o modelo tem a largura ao longo de Z → fica paralelo ao eixo X
             bars.rotation.y = Math.PI / 2;
             bars.updateMatrixWorld(true);
-            const bbox = new THREE.Box3().setFromObject(bars);
+            let bbox = new THREE.Box3().setFromObject(bars);
+            const bboxSize = bbox.getSize(new THREE.Vector3());
+
+            // Auto-escalar em Z (que após rotação vira largura em X) para preencher a cela
+            // Usamos -1u de margem (0.5u de cada lado) para as grades não penetrarem as paredes
+            const targetWidth = cellX - cellWallX - 1.0; // 6u (7u - 1u de folga)
+            if (bboxSize.x > 0) {
+                bars.scale.z *= targetWidth / bboxSize.x;
+                bars.updateMatrixWorld(true);
+                bbox = new THREE.Box3().setFromObject(bars); // recompute após scale
+            }
+
             const center = new THREE.Vector3();
             bbox.getCenter(center);
             // Centrar em X e Z, assentar o fundo no chão (Y)
@@ -976,7 +987,6 @@ export function buildStoryMap(scene) {
                 }
             });
             worldGroup.add(bars);
-            console.log('[world_story] prison bars | bbox size (after rot):', bbox.getSize(new THREE.Vector3()));
         }, undefined, err => console.warn('[world_story] dungeonprison_bars__door.glb:', err));
     }
 
@@ -989,7 +999,7 @@ export function buildStoryMap(scene) {
     const totalStairH = numStairSteps * stairStepH;  // 6u (chão do boss room em y=6)
     const stairStartZ = srN;                          // z=-73
 
-    const matStair = new THREE.MeshStandardMaterial({ map: texFloor, color: 0x888888, roughness: 0.95 });
+    const matStair = new THREE.MeshStandardMaterial({ map: texFloor, color: 0xdddddd, roughness: 0.85 });
     for (let si = 0; si < numStairSteps; si++) {
         const sh = (si + 1) * stairStepH;          // altura acumulada do degrau
         const stepZ = stairStartZ - si * stairStepD - stairStepD / 2;
@@ -1014,13 +1024,19 @@ export function buildStoryMap(scene) {
 
     // Paredes laterais da escadaria (contêm o jogador e estendem-se até ao teto do boss room)
     const stairwallH = totalStairH + 14 + 1;   // cobre desde y=0 até ao teto do boss room
-    const stairwallZc = stairStartZ - totalStairD / 2; // centro z = -79
+    const stairwallZc = stairStartZ - totalStairD / 2; // centro z
     addWall(1, stairwallH, totalStairD, srX - stairOpenW / 2, stairwallH / 2, stairwallZc, matWall);
     addWall(1, stairwallH, totalStairD, srX + stairOpenW / 2, stairwallH / 2, stairwallZc, matWall);
 
-    // Teto do corredor da escadaria — fecha o void negro acima das escadas
-    // (ao mesmo nível do teto da salinha, y=l2H=10; o boss room fica acima em y=20)
-    worldGroup.add(createCeiling(stairOpenW, totalStairD, srX, l2H, stairwallZc, matCeiling));
+    // Tochas nas paredes laterais da escadaria para iluminar os degraus
+    createWallTorch(srX - stairOpenW / 2 + 0.2, 4.0, stairStartZ - 3, Math.PI / 2, 0xffcc55, true);
+    createWallTorch(srX + stairOpenW / 2 - 0.2, 4.0, stairStartZ - 9, -Math.PI / 2, 0xffcc55, true);
+
+    // Teto do corredor da escadaria — elevado ao mesmo nível do boss room (y=20)
+    // para o jogador conseguir ver a porta do boss na totalidade ao subir as escadas.
+    // (bossFloorY=6 + bossRoomH=14 = 20)
+    const stairCeilY = totalStairH + 14; // = 20, alinhado com o teto do boss room
+    worldGroup.add(createCeiling(stairOpenW, totalStairD, srX, stairCeilY, stairwallZc, matCeiling));
 
     // ── SALA DO BOSS ──────────────────────────────────────────────────────────
     // Grande sala elevada (y=6) acessível pelo topo da escadaria.
