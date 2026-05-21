@@ -63,6 +63,18 @@ const camara = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerH
 camara.position.set(-150, 6, -17);
 cena.add(camara);
 
+// --- WEAPON SCENE (cena de armas em 1ª pessoa) ---
+// Cena separada com câmara de FOV fixo (75°) para que a arma não se deforme
+// quando o jogador altera o FOV. Renderizada após a cena principal com clearDepth.
+const weaponScene = new THREE.Scene();
+const weaponCamera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 10);
+weaponScene.add(weaponCamera);
+// Iluminação própria da weapon scene (independente da cena principal)
+weaponScene.add(new THREE.AmbientLight(0xffffff, 1.2));
+const _wepDirLight = new THREE.DirectionalLight(0xffffff, 0.7);
+_wepDirLight.position.set(0.5, 1.0, 0.5).normalize();
+weaponScene.add(_wepDirLight);
+
 // --- PLAYER PHYSICS BODY ---
 // A cápsula representa o corpo físico do jogador visível no minimap e noclip.
 // Não tem lógica própria — é movida manualmente no loop para seguir a câmara.
@@ -110,7 +122,9 @@ const fogMat = new THREE.MeshBasicMaterial({
 });
 const fogPlane = new THREE.Mesh(new THREE.PlaneGeometry(fogSize, fogSize), fogMat);
 fogPlane.rotation.x = -Math.PI / 2;
-fogPlane.position.y = 8;
+// y=30 garante que o plano fica acima do teto mais alto do jogo (boss robot room ≈20u)
+// e não é ocultado por geometria opaca na câmara ortográfica (minimap)
+fogPlane.position.y = 30;
 fogPlane.layers.set(1);
 camaraOrtografica.layers.enable(1);
 cena.add(fogPlane);
@@ -1248,12 +1262,17 @@ function onBossRobotDefeated() {
     bossHpBar.style.display = 'none';
     bossRobotPortalActive = true;
 
-    // Matar os inimigos invocados na fase 2
+    // Matar e remover permanentemente os inimigos invocados na fase 2
     for (const e of bossRobotPhase2Enemies) {
-        if (e && e.state !== 'DEAD') {
-            e.state = 'DEAD';
-            e.container.visible = false;
-        }
+        if (!e) continue;
+        // Marcar como morto e esconder
+        e.state = 'DEAD';
+        e.container.visible = false;
+        // Remover da cena (container foi adicionado directamente à cena pelo constructor)
+        if (e.container.parent) e.container.parent.remove(e.container);
+        // Remover do array global de inimigos para que não ressuscitem num retry
+        const idx = inimigos.indexOf(e);
+        if (idx !== -1) inimigos.splice(idx, 1);
     }
     bossRobotPhase2Enemies = [];   // portal leva ao nível 3 (placeholder), não ao deathmatch
 
@@ -1310,6 +1329,9 @@ function avancarSala() {
         estaNoChao = false;
         levelStartTime = relogio.elapsedTime;
         Bus.emit('level:started', { level: 2 });
+
+        // Repor fog of war ao entrar no nível 2 (nova área, deve começar completamente coberta)
+        resetFogOfWar();
 
         if (portalInstance) portalInstance.visible = false;
         portalCollider.userData.active = false;
@@ -1447,10 +1469,15 @@ window.startLevel = function (level) {
             if (ini?.container?.userData?.level === 3) ini.reset();
             else { ini.container.visible = false; ini.state = 'DEAD'; }
         }
-        // Arsenal cheio para o nível 3
+        // Armas dos níveis anteriores: shotgun + RPG (nível 1 e 2)
+        // O Jak Blaster NÃO é concedido aqui — o jogador tem de o apanhar do pedestal no nível 3
         municaoShotgun = 50;
         municaoRPG = 20;
-        // weaponPickupModel é null no nível 3 (sem RPG no mapa) — não esconder
+        municaoBlaster = 0;
+        // Desbloquear RPG (simula pickup feito no nível 1)
+        _unlockRPG();
+        // Garantir que o pickup do blaster está visível (pedestal no nível 3)
+        if (ammoBlasterModel) ammoBlasterModel.visible = true;
         removeMinimapIcon(markerWeapon); markerWeapon = null;
         trocarArma(1);
     } else if (level === 4) {
@@ -1519,7 +1546,7 @@ function resetRunAndResume() {
     municaoRPG = 0;
     trocarArma(1);
 
-    if (modeloArmaCamera) { camara.remove(modeloArmaCamera); modeloArmaCamera = null; }
+    if (modeloArmaCamera) { weaponCamera.remove(modeloArmaCamera); modeloArmaCamera = null; }
     if (weaponPickupModel) weaponPickupModel.visible = true;
     // Limpar inimigos invocados dinamicamente na fase 2 do boss robot
     for (const e of bossRobotPhase2Enemies) {
@@ -1531,7 +1558,13 @@ function resetRunAndResume() {
 
     for (const inimigo of inimigos) {
         inimigo.reset();
-        inimigo.container.visible = false;
+        // Repor o estado inicial: inimigos de níveis futuros ficam ocultos/mortos
+        // (igual ao setup inicial após carregarMapa) — inimigos do nível 1 ficam activos
+        const lvl = inimigo.container?.userData?.level ?? 1;
+        if (lvl > 1) {
+            inimigo.container.visible = false;
+            inimigo.state = 'DEAD';
+        }
     }
 
     if (portalInstance) {
@@ -2029,7 +2062,7 @@ gltfLoader.load('./ObjetosExportados/medical_container.glb', (gltf) => {
 
 // ── WeaponManager: instanciado após as variáveis de munição estarem definidas ──
 const wm = new WeaponManager({
-    camara,
+    camara: weaponCamera,
     getModelos: () => ({
         shotgun:      modeloShotgun,
         // No deathmatch (salaAtual===4) usar o RPG da história como fallback,
@@ -2069,6 +2102,9 @@ function trocarArma(id) {
     armaAtual       = wm.armaAtual;
     temArma         = wm.temArma;
     modeloArmaCamera = wm.modeloCamera;
+    // Re-actualizar HUD com o armaAtual já sincronizado (wm.trocar dispara onHudUpdate
+    // antes desta sincronização, pelo que a contagem de munição ficava da arma anterior)
+    atualizarHUD();
 }
 
 // -------------------------------------------------------------------
@@ -2103,6 +2139,8 @@ document.addEventListener('wheel', (e) => {
         armaAtual        = wm.armaAtual;
         temArma          = wm.temArma;
         modeloArmaCamera = wm.modeloCamera;
+        // Re-sincronizar HUD após actualizar vars locais (igual a trocarArma)
+        atualizarHUD();
     }
 });
 
@@ -2705,6 +2743,12 @@ const guiParams = {
     'Modo Deus': false,
     'Noclip': false,
     'Matar Todos': () => {
+        // Modo Deathmatch: usar o gestor dedicado para matar todos e avançar para a próxima wave
+        if (salaAtual === 4 && deathmatchManager) {
+            deathmatchManager.killAllEnemies();
+            return;
+        }
+        // Restantes modos: matar inimigos normais e boss do nível actual
         for (const ini of inimigos) {
             if (!ini || ini.state === 'DEAD') continue;
             if ((ini?.container?.userData?.level ?? salaAtual) !== salaAtual) continue;
@@ -3025,6 +3069,8 @@ const velocidadeJogador = new THREE.Vector3();
 window.addEventListener('resize', () => {
     camara.aspect = window.innerWidth / window.innerHeight;
     camara.updateProjectionMatrix();
+    weaponCamera.aspect = window.innerWidth / window.innerHeight;
+    weaponCamera.updateProjectionMatrix();
 
     const aspetoNovo = window.innerWidth / window.innerHeight;
     camaraOrtografica.left = -tamanhoMapa * aspetoNovo / 2;
@@ -4179,6 +4225,18 @@ function loop() {
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
     renderer.render(cena, camaraAtiva);
+
+    // --- WEAPON RENDER (cena separada, FOV fixo 75°) ---
+    // Renderizado após a cena principal com autoClear=false para preservar a imagem.
+    // clearDepth garante que a arma aparece sempre à frente da geometria do mundo.
+    // Só renderiza quando a câmara activa é a câmara de jogo (não o mapa overhead).
+    if (jogoIniciado && camaraAtiva === camara && wm.modeloCamera) {
+        weaponCamera.quaternion.copy(camara.quaternion);
+        renderer.autoClear = false;
+        renderer.clearDepth();
+        renderer.render(weaponScene, weaponCamera);
+        renderer.autoClear = true;
+    }
 
     // --- MINIMAP RENDER (canto superior direito) ---
     // O minimap é renderizado na mesma canvas do renderer principal usando scissor/viewport.

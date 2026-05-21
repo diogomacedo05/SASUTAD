@@ -151,6 +151,25 @@ export class DeathmatchManager {
         this._spawnQueue = [];
     }
 
+    /**
+     * Mata todos os inimigos da wave actual e força o início da contagem para a próxima wave.
+     * Usado pelo botão "Matar Todos" no painel de administração.
+     */
+    killAllEnemies() {
+        if (!this._active || this._inBetween) return;
+
+        // Matar todos os inimigos ainda na cena e remover imediatamente
+        for (const e of this._enemies) {
+            if (e.state !== 'DEAD') e.takeDamage(99999);
+            this._scene.remove(e.container);
+        }
+        this._enemies.length = 0;
+        this._spawnQueue     = [];
+
+        // Iniciar contagem para a próxima wave
+        this._beginBetweenWaves();
+    }
+
     get enemies()   { return this._enemies; }
     get wave()      { return this._wave; }
     get score()     { return this._score; }

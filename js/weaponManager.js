@@ -51,7 +51,7 @@ const WEAPON_CONFIG = {
     3: { // Blaster
         pos:    [0.18, -0.22, -0.40],
         rot:    [0, -Math.PI / 2, 0],
-        scale:  [0.004, 0.004, 0.004],
+        scale:  [0.0028, 0.0028, 0.0028],
         recoilKick: 0.04,
         recoilTime: 60,
         cooldown:   60,
@@ -257,8 +257,9 @@ export class WeaponManager {
             child.receiveShadow = false;
         });
 
-        clone.renderOrder = 999;
-        clone.onBeforeRender = (r) => r.clearDepth();
+        // renderOrder e onBeforeRender/onAfterRender já não são necessários:
+        // a arma é renderizada numa cena separada (weaponScene) com a sua própria
+        // câmara de FOV fixo; o clearDepth é feito pelo render loop em app.js.
 
         const cfg = WEAPON_CONFIG[id];
         if (cfg) {
