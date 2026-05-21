@@ -1012,24 +1012,6 @@ gltfLoader.load('./Models/patan_dhoka_lion_-_nepal_heritage.glb', (gltf) => {
     showBossMessage('⚠ Erro ao carregar modelo (patan_dhoka_lion_-_nepal_heritage.glb)', 5.0);
 });
 
-gltfLoader.load('./ObjetosExportados/low_poly_skeleton_in_cage.glb', (gltf) => {
-    const cageL = gltf.scene;
-    cageL.traverse((child) => {
-        if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; }
-    });
-
-    const scale = 1.0;
-    const yPos = 5;
-
-    const cage1 = cageL.clone(); cage1.position.set(-15, yPos, -15); cage1.scale.setScalar(scale); cage1.rotation.y = Math.PI / 4; cena.add(cage1);
-    const cage2 = cageL.clone(); cage2.position.set(15, yPos, -15); cage2.scale.setScalar(scale); cage2.rotation.y = -Math.PI / 4; cena.add(cage2);
-    const cage3 = cageL.clone(); cage3.position.set(-15, yPos, 15); cage3.scale.setScalar(scale); cage3.rotation.y = Math.PI * 0.75; cena.add(cage3);
-    const cage4 = cageL.clone(); cage4.position.set(15, yPos, 15); cage4.scale.setScalar(scale); cage4.rotation.y = -Math.PI * 0.75; cena.add(cage4);
-
-    console.log('Modelos das Gaiolas carregados e pendurados na Sala 1!');
-}, undefined, (error) => {
-    console.warn('Ficheiro da gaiola ainda não existe. Guarda-o como low_poly_skeleton_in_cage.glb', error);
-});
 
 // -------------------------------------------------------------------
 // PLAYER HEALTH
@@ -1134,7 +1116,7 @@ function distanciaHorizontal(a, b) {
 function getPortalPerto() {
     if (!portalInstance || !portalUnlocked) return null;
     if (!portalInstance.visible) return null;
-    if (salaAtual !== 1 && salaAtual !== 2) return null;
+    if (salaAtual < 1 || salaAtual > 3) return null;
     const box = new THREE.Box3().setFromObject(portalCollider);
     const distancia = distanciaHorizontalAABB(camara.position, box);
     const alcance = portalInstance.userData?.interactDistance ?? 3.0;
@@ -1208,10 +1190,7 @@ function onBossDefeated() {
         // Colocar o portal à frente do ponto de spawn do boss
         portalInstance.position.set(bossSpawnPos.x, bossFloorY, bossSpawnPos.z - 3);
         portalInstance.rotation.y = 0;
-        portalInstance.updateMatrixWorld(true);
-        const pBox = new THREE.Box3().setFromObject(portalInstance);
-        // Ajustar Y para que o pé do portal fique no chão (+ 0.8 de margem visual)
-        portalInstance.position.y += (bossFloorY - pBox.min.y) + 0.8;
+        colocarNoChaoPorBBox(portalInstance, bossFloorY);
         portalInstance.visible = true;
         atualizarPortalColliderFromPortal();
         portalCollider.userData.active = true;
@@ -1246,9 +1225,7 @@ function onBossGnomeDefeated() {
         // Portal no centro-sul da arena (entre spawn do boss e entrada)
         portalInstance.position.set(bossGnomeSpawnPos.x, floorY, bossGnomeSpawnPos.z + 25);
         portalInstance.rotation.y = 0;
-        portalInstance.updateMatrixWorld(true);
-        const pBox = new THREE.Box3().setFromObject(portalInstance);
-        portalInstance.position.y += (floorY - pBox.min.y) + 0.8;
+        colocarNoChaoPorBBox(portalInstance, floorY);
         portalInstance.visible = true;
         atualizarPortalColliderFromPortal();
         portalCollider.userData.active = true;
@@ -1286,10 +1263,7 @@ function onBossRobotDefeated() {
         // Colocar o portal no centro da sala (à frente do spawn do robot)
         portalInstance.position.set(bossRobotSpawnPos.x, robotFloorY, bossRobotSpawnPos.z + 20);
         portalInstance.rotation.y = 0;
-        portalInstance.updateMatrixWorld(true);
-        const pBox = new THREE.Box3().setFromObject(portalInstance);
-        // Ajustar Y para que o pé do portal fique no chão (+ 0.8 de margem visual)
-        portalInstance.position.y += (robotFloorY - pBox.min.y) + 0.8;
+        colocarNoChaoPorBBox(portalInstance, robotFloorY);
         portalInstance.visible = true;
         atualizarPortalColliderFromPortal();
         portalCollider.userData.active = true;
@@ -1388,7 +1362,7 @@ function avancarSala() {
             municaoShotgun = Math.max(municaoShotgun, 50);
             municaoRPG     = Math.max(municaoRPG,     20);
             municaoBlaster = Math.max(municaoBlaster, 100);
-            _unlockRPGForDeathmatch();
+            _unlockRPG();
             trocarArma(1);
         }
         camara.rotation.set(0, Math.PI, 0);
@@ -1492,7 +1466,7 @@ window.startLevel = function (level) {
         municaoShotgun = Math.max(municaoShotgun, 50);
         municaoRPG     = Math.max(municaoRPG,     20);
         municaoBlaster = Math.max(municaoBlaster, 100);
-        _unlockRPGForDeathmatch();
+        _unlockRPG();
         trocarArma(1);
     }
 
@@ -1547,9 +1521,17 @@ function resetRunAndResume() {
 
     if (modeloArmaCamera) { camara.remove(modeloArmaCamera); modeloArmaCamera = null; }
     if (weaponPickupModel) weaponPickupModel.visible = true;
+    // Limpar inimigos invocados dinamicamente na fase 2 do boss robot
+    for (const e of bossRobotPhase2Enemies) {
+        if (e?.container) cena.remove(e.container);
+        const idx = inimigos.indexOf(e);
+        if (idx !== -1) inimigos.splice(idx, 1);
+    }
+    bossRobotPhase2Enemies = [];
+
     for (const inimigo of inimigos) {
-        if ((inimigo?.container?.userData?.level ?? 0) === salaAtual) inimigo.reset();
-        else inimigo.container.visible = false;
+        inimigo.reset();
+        inimigo.container.visible = false;
     }
 
     if (portalInstance) {
@@ -2052,7 +2034,7 @@ const wm = new WeaponManager({
         shotgun:      modeloShotgun,
         // No deathmatch (salaAtual===4) usar o RPG da história como fallback,
         // depois o modelo de câmara procedural. Noutros níveis é o pickup normal.
-        weaponPickup: salaAtual === 4
+        weaponPickup: salaAtual >= 3
             ? (weaponPickupModel ?? savedWeaponPickup ?? _rpgCamModel)
             : weaponPickupModel,
         blaster:      modeloBlaster,
@@ -2073,10 +2055,9 @@ const wm = new WeaponManager({
 /**
  * Esconde o modelo de RPG para que o WeaponManager o reconheça como "apanhado".
  * Usa o pickup real da história se disponível; caso contrário o modelo de câmara.
- * NUNCA deve ser chamado fora do contexto do deathmatch (salaAtual === 4).
+ * Usado nos níveis 3 e 4 (entrada directa via seleção de níveis).
  */
-function _unlockRPGForDeathmatch() {
-    // Prioridade: pickup actual → ref guardada → modelo procedural
+function _unlockRPG() {
     const ref = weaponPickupModel ?? savedWeaponPickup ?? _rpgCamModel;
     if (ref) ref.visible = false;
 }
@@ -2114,11 +2095,11 @@ const combat = new Combat({
     onCrateHit: (hitboxMesh) => destroyCrate(hitboxMesh),
 });
 
-// Weapon scroll — troca entre shotgun (1) e RPG (2) com a roda do rato
+// Weapon scroll — cicla por todos os slots desbloqueados com a roda do rato
 document.addEventListener('wheel', (e) => {
     if (!jogoIniciado || !isLocked || !wm.temArma) return;
     if (e.deltaY !== 0) {
-        wm.toggleRPG();
+        wm.cycleWeapon(Math.sign(e.deltaY));
         armaAtual        = wm.armaAtual;
         temArma          = wm.temArma;
         modeloArmaCamera = wm.modeloCamera;
@@ -2709,7 +2690,7 @@ function rebuildHitboxHelpers(show) {
         if (!ini?.container) continue;
         addSphere(ini.container, ini.colliderSphere?.radius ?? 0.8, ini.colliderOffsetY ?? 1.0, 0xff2222);
     }
-    if (boss?.container) addSphere(boss.container, boss.colliderSphere?.radius ?? 2.8, boss.colliderOffsetY ?? 3.5, 0xff8800);
+    // boss 1 usa cilindro — sem helper de esfera
 }
 
 const guiParams = {
@@ -3276,7 +3257,7 @@ function loop() {
                     municaoShotgun = Math.max(municaoShotgun, 50);
                     municaoRPG     = Math.max(municaoRPG,     20);
                     municaoBlaster = Math.max(municaoBlaster, 100);
-                    _unlockRPGForDeathmatch();
+                    _unlockRPG();
                     trocarArma(1);
                     document.getElementById('quake-hud').style.display = 'flex';
                     document.getElementById('crosshair').style.display = 'block';
@@ -3923,7 +3904,7 @@ function loop() {
             }
         }
     } else if (jogoIniciado && boss) {
-        if (boss.mixer) boss.mixer.update(delta);
+        boss.update(delta, camara.position, colliderBoxes);
     }
 
     // ─ Robot do nível 2 — porta + ativação (espelho da bossDoor do nível 1) ─────────
@@ -3958,7 +3939,7 @@ function loop() {
                     minZ: bossRobotSpawnPos.z - 10, maxZ: bossRobotSpawnPos.z + 50,
                 };
                 bossRobotArenaClosingTimer = 2.5;
-                showBossMessage('⚠ ROBOT DETECTADO — SEM SAÍDA! ⚠', 3.5);
+                showBossMessage('⚠ CAPOTO ⚠', 3.5);
             }
         }
     }
@@ -4171,12 +4152,12 @@ function loop() {
     }
 
     // Boss HP bar — mostra o boss ativo (nível 1 = O ENTERRADO, nível 2 = ROBOT ASSASSINO, nível 3 = GNOMO VERDE)
-    if (boss && boss.isActive) {
-        updateBossHpBar(boss.health, boss.maxHealth, boss.isActive, boss.state === 'DEAD', 'O ENTERRADO');
-    } else if (bossRobot && bossRobot.isActive) {
-        updateBossHpBar(bossRobot.health, bossRobot.maxHealth, bossRobot.isActive, bossRobot.state === 'DEAD', 'ROBOT ASSASSINO');
-    } else if (bossGnome && bossGnome.isActive) {
-        updateBossHpBar(bossGnome.health, bossGnome.maxHealth, bossGnome.isActive, bossGnome.state === 'DEAD', 'Mentiroso');
+    if (boss && boss.isActive && boss.state !== 'DEAD') {
+        updateBossHpBar(boss.health, boss.maxHealth, boss.isActive, false, 'O ENTERRADO');
+    } else if (bossRobot && bossRobot.isActive && bossRobot.state !== 'DEAD') {
+        updateBossHpBar(bossRobot.health, bossRobot.maxHealth, bossRobot.isActive, false, 'O CAPOTO');
+    } else if (bossGnome && bossGnome.isActive && bossGnome.state !== 'DEAD') {
+        updateBossHpBar(bossGnome.health, bossGnome.maxHealth, bossGnome.isActive, false, 'O MENTIROSO');
     } else {
         bossHpBar.style.display = 'none';
     }

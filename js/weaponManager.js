@@ -136,14 +136,24 @@ export class WeaponManager {
     }
 
     /**
-     * Alterna entre shotgun (1) e RPG (2).
+     * Cicla pelas armas disponíveis na direcção dada (dir>0 = próxima, dir<0 = anterior).
+     * Inclui todos os slots desbloqueados: 1=shotgun, 2=RPG, 3=blaster.
      * Chamado pelo scroll do rato em app.js.
      */
-    toggleRPG() {
+    cycleWeapon(dir) {
         const modelos = this.getModelos();
-        const temRPG  = modelos.weaponPickup && !modelos.weaponPickup.visible;
-        if (!temRPG) return;
-        this.trocar(this.armaAtual === 1 ? 2 : 1);
+        const ammo    = this.getAmmo();
+
+        const available = [1]; // shotgun sempre disponível
+        if (modelos.weaponPickup && !modelos.weaponPickup.visible) available.push(2);
+        if (modelos.blaster && ammo.blaster > 0) available.push(3);
+
+        if (available.length <= 1) return;
+
+        const curIdx = available.indexOf(this.armaAtual);
+        const base   = curIdx === -1 ? 0 : curIdx;
+        const next   = ((base + (dir > 0 ? 1 : -1)) + available.length) % available.length;
+        this.trocar(available[next]);
     }
 
     // ── DISPARO ───────────────────────────────────────────────────────────────────

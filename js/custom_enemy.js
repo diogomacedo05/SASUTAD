@@ -258,10 +258,10 @@ export class StoneSentinel extends Enemy {
         this.model = root;
         this.container.add(root);
 
-        // Hitbox correcta — setModel() é no-op portanto temos de definir manualmente
-        // (a classe base deixa radius=0.6 e offsetY=1.0 que são demasiado pequenos)
-        this.colliderSphere.radius = 0.85;
-        this.colliderOffsetY = 1.25;
+        // Hitbox do corpo completo: pés (y≈-0.3) até cabeça (y≈2.05).
+        // offsetY=1.35 centra a esfera no torso; radius=1.1 cobre cabeça + tronco + ombros.
+        this.colliderSphere.radius = 1.1;
+        this.colliderOffsetY = 1.35;
     }
 
     // ────────────────────────────────────────────────────────────────────────────

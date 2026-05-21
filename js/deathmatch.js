@@ -214,6 +214,16 @@ export class DeathmatchManager {
         }
 
         if (this._gruntGLTF) enemy.setModel(this._gruntGLTF);
+
+        // setModel() calcula a hitbox do modelo base (escala 1.4).
+        // Para elites, o container está escalado 1.5× ou 2×, mas a hitbox fica
+        // com o tamanho de um grunt normal — escalar manualmente para corresponder.
+        if (isElite) {
+            const eliteScale = this._wave >= 10 ? 2.0 : 1.5;
+            enemy.colliderSphere.radius *= eliteScale;
+            enemy.colliderOffsetY       *= eliteScale;
+        }
+
         this._enemies.push(enemy);
     }
 

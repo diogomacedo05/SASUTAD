@@ -94,7 +94,7 @@ export function buildStoryMap(scene) {
         const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.55, roomHeight - 0.6, 8), matPillar); shaft.position.y = roomHeight / 2 + 0.1; shaft.castShadow = shaft.receiveShadow = true; group.add(shaft);
         const capital = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.52, 0.55, 8), matCapital); capital.position.y = roomHeight - 0.15; group.add(capital);
         group.position.set(x, 0, z);
-        scene.add(group); colliders.push(shaft);
+        worldGroup.add(group); colliders.push(shaft);
         return group;
     }
 
@@ -517,8 +517,10 @@ export function buildStoryMap(scene) {
     const baX = bcX;
     const baCZ = bcEndZ + baD / 2;            // centro da arena (=163)
 
-    // Piso da arena do boss — usa matFloor para consistência visual com os outros pisos
-    const baFloor = new THREE.Mesh(new THREE.PlaneGeometry(baW, baD), matFloor);
+    // Piso da arena do boss — textura de terra
+    const texTerra = loadRetroTexture('./Images/terra.png', 6, 6);
+    const matTerra = new THREE.MeshStandardMaterial({ map: texTerra, roughness: 0.95, metalness: 0.0 });
+    const baFloor = new THREE.Mesh(new THREE.PlaneGeometry(baW, baD), matTerra);
     baFloor.rotation.x = -Math.PI / 2;
     baFloor.position.set(baX, roomHeight, baCZ);
     baFloor.receiveShadow = true;
@@ -919,6 +921,9 @@ export function buildStoryMap(scene) {
     // Parede norte: dois segmentos com gap central para a escadaria
     addWall(srSideW, l2H, 1, srX - stairOpenW / 2 - srSideW / 2, l2H / 2, srN, matWall);
     addWall(srSideW, l2H, 1, srX + stairOpenW / 2 + srSideW / 2, l2H / 2, srN, matWall);
+    // Fecho do gap acima da abertura da escadaria (y=10 → teto do corredor y=20)
+    // totalStairH=6, stairCeilY=20 — valores fixos calculados da escadaria abaixo
+    addWall(stairOpenW, 10, 1, srX, 15, srN, matWall);
 
     // Chão e teto da salinha
     worldGroup.add(createFloor(srW, srD, srX, 0, srZ, matFloor));
@@ -993,6 +998,20 @@ export function buildStoryMap(scene) {
                 }
             });
             worldGroup.add(bars);
+
+            // Preencher o espaço vazio acima das grades até ao teto
+            const barsWorldH = bbox.max.y - bbox.min.y;
+            const gapH = l2H - barsWorldH;
+            if (gapH > 0.05) {
+                const gapMesh = new THREE.Mesh(
+                    new THREE.BoxGeometry(targetWidth + 1.0, gapH, 0.4),
+                    matWall
+                );
+                gapMesh.position.set(barsTargetX, barsWorldH + gapH / 2, barsTargetZ);
+                gapMesh.castShadow = gapMesh.receiveShadow = true;
+                worldGroup.add(gapMesh);
+                colliders.push(gapMesh);
+            }
         }, undefined, err => console.warn('[world_story] dungeonprison_bars__door.glb:', err));
     }
 
@@ -1309,7 +1328,7 @@ export function buildStoryMap(scene) {
         const muzzleRing = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.07, 8, 20), matDark); muzzleRing.rotation.x = Math.PI / 2; muzzleRing.position.z = 0.72; group.add(muzzleRing);
         const glowRing = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.04, 8, 20), matGlow); glowRing.rotation.x = Math.PI / 2; glowRing.position.z = 0.74; group.add(glowRing);
         const plasma = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 14), matEnergy); plasma.position.z = 0.72; group.add(plasma);
-        group.position.set(x, y, z); scene.add(group); return group;
+        group.position.set(x, y, z); worldGroup.add(group); return group;
     }
     /**
      * Munição do lança-mísseis — aspeto de foguete pequeno para se distinguir
@@ -1344,7 +1363,7 @@ export function buildStoryMap(scene) {
             group.add(fin);
         }
 
-        group.position.set(x, y, z); scene.add(group); return group;
+        group.position.set(x, y, z); worldGroup.add(group); return group;
     }
 
     // Pickups: lanca-missel no cantinho logo após sair da sala dos inimigos (célula 1,1)
@@ -1355,7 +1374,7 @@ export function buildStoryMap(scene) {
     // ammoShotgun: grupo vazio — o visual e definido pelo shotgunshells.glb carregado em app.js
     const ammoShotgunGroup = new THREE.Group();
     ammoShotgunGroup.position.set(room1X + 12, 0.5, room1Z + 5);
-    scene.add(ammoShotgunGroup);
+    worldGroup.add(ammoShotgunGroup);
     const ammoShotgun = ammoShotgunGroup;
 
     // ── Props decorativos GLB ─────────────────────────────────────────────────────
@@ -1504,6 +1523,11 @@ export function buildStoryMap(scene) {
     loadDecorProp('./ObjetosExportados/skull.glb', [
         [room3X + room3W / 2 - 1.5, 0, room3Z - 3.0, Math.PI / 2],
     ], 0.4);
+
+    // Lápide do boss 1 (O Enterrado) — parede sul da arena (entrada), virada para o interior
+    loadDecorProp('./ObjetosExportados/ps1_gravestone.glb', [
+        [baX, roomHeight, baCZ + 22, Math.PI],
+    ], 5.0);
 
     scene.add(worldGroup);
 

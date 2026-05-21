@@ -28,6 +28,51 @@ const _cbtVec3A = new THREE.Vector3();
 const _cbtVec3B = new THREE.Vector3();
 const _cbtVec3C = new THREE.Vector3();
 const _cbtSphere = new THREE.Sphere();
+
+/**
+ * Interseção raio → cilindro vertical (eixo Y).
+ * Retorna o menor t positivo onde o raio entra no cilindro, ou Infinity se não há hit.
+ * @param {THREE.Vector3} ro  Origem do raio
+ * @param {THREE.Vector3} rd  Direção do raio (normalizada)
+ * @param {number} cx,cz      Centro do cilindro em XZ
+ * @param {number} yBot,yTop  Limites verticais (world space)
+ * @param {number} r          Raio do cilindro
+ */
+function _rayCylinder(ro, rd, cx, cz, yBot, yTop, r) {
+    const ocx = ro.x - cx, ocz = ro.z - cz;
+    const a = rd.x * rd.x + rd.z * rd.z;
+    if (a < 1e-10) return Infinity;          // raio paralelo ao eixo Y
+    const b = rd.x * ocx + rd.z * ocz;
+    const c = ocx * ocx + ocz * ocz - r * r;
+    const disc = b * b - a * c;
+    if (disc < 0) return Infinity;
+    const sq = Math.sqrt(disc);
+    for (const t of [(-b - sq) / a, (-b + sq) / a]) {
+        if (t <= 0) continue;
+        const hy = ro.y + t * rd.y;
+        if (hy >= yBot && hy <= yTop) return t;
+    }
+    return Infinity;
+}
+
+/**
+ * Verifica se uma esfera (centro p, raio sr) intersecta um cilindro vertical.
+ */
+function _sphereCylinder(px, py, pz, sr, cx, cz, yBot, yTop, r) {
+    if (py + sr < yBot || py - sr > yTop) return false;
+    const dx = px - cx, dz = pz - cz;
+    return (dx * dx + dz * dz) <= (r + sr) * (r + sr);
+}
+
+/**
+ * Verifica se um ponto está dentro da zona de explosão de um cilindro.
+ * Usa a distância ao segmento do eixo clamped entre yBot e yTop.
+ */
+function _pointNearCylinder(px, py, pz, cx, cz, yBot, yTop, r, blastR) {
+    const cy = Math.max(yBot, Math.min(yTop, py));   // Y clampado ao cilindro
+    const dx = px - cx, dy = py - cy, dz = pz - cz;
+    return (dx * dx + dy * dy + dz * dz) <= (r + blastR) * (r + blastR);
+}
 const _cbtBox3 = new THREE.Box3();
 
 export class Combat {
@@ -286,26 +331,22 @@ export class Combat {
                 }
             }
 
-            // Mesmo check raio-esfera analítico para o boss do nível 1
+            // Cilindro vertical do boss nível 1
             if (!bestEnemy && boss && boss.state !== 'DEAD' && boss.isActive) {
-                const bcy = boss.container.position.y + boss.colliderOffsetY;
-                _cbtVec3B.set(boss.container.position.x, bcy, boss.container.position.z);
-                const bc = _cbtVec3B;
-                const br = boss.colliderSphere?.radius ?? 1.2;
-                const boc = _cbtVec3C.subVectors(this._camara.position, bc);
-                const bb = boc.dot(pelletDir);
-                const bcc = boc.dot(boc) - br * br;
-                const bdisc = bb * bb - bcc;
-                if (bdisc >= 0) {
-                    const btHit = -bb - Math.sqrt(bdisc);
-                    if (btHit > 0 && btHit < bestT) {
-                        fezHit = true;
-                        if (!primeiroHitPoint) primeiroHitPoint = this._camara.position.clone().addScaledVector(pelletDir, btHit);
-                        const eraVivo = boss.state !== 'DEAD';
-                        const dmgResult = boss.takeDamage(pelletDamage, 'shotgun');
-                        if (dmgResult === 'phase2') showBossMessage('☠ O ENTERRADO ACORDA — A TERRA TREME! ☠', 3.0);
-                        if (eraVivo && boss.state === 'DEAD') this._onBossDefeated();
-                    }
+                const bBase = boss.container.position.y;
+                const btHit = _rayCylinder(
+                    this._camara.position, pelletDir,
+                    boss.container.position.x, boss.container.position.z,
+                    bBase + (boss.cylBottom ?? 0.1), bBase + (boss.cylTop ?? 5.8),
+                    boss.cylRadius ?? 1.4
+                );
+                if (btHit < bestT) {
+                    fezHit = true;
+                    if (!primeiroHitPoint) primeiroHitPoint = this._camara.position.clone().addScaledVector(pelletDir, btHit);
+                    const eraVivo = boss.state !== 'DEAD';
+                    const dmgResult = boss.takeDamage(pelletDamage, 'shotgun');
+                    if (dmgResult === 'phase2') showBossMessage('bad_to_the_bone.mp3', 3.0);
+                    if (eraVivo && boss.state === 'DEAD') this._onBossDefeated();
                 }
             }
 
@@ -325,7 +366,7 @@ export class Combat {
                         if (!primeiroHitPoint) primeiroHitPoint = this._camara.position.clone().addScaledVector(pelletDir, rtHit);
                         const eraVivo = bossRobot.state !== 'DEAD';
                         const dmgResult = bossRobot.takeDamage(pelletDamage, 'shotgun');
-                        if (dmgResult === 'phase2') showBossMessage('⚡ ROBOT FASE 2 ATIVADA! ⚡', 2.5);
+                        if (dmgResult === 'phase2') showBossMessage('stonger.mp3', 2.5);
                         if (eraVivo && bossRobot.state === 'DEAD') this._onBossRobotDefeated();
                     }
                 }
@@ -507,17 +548,15 @@ export class Combat {
                             }
                         }
                     }
-                    // Boss hit check
+                    // Boss hit check — cilindro vertical
                     if (!hit && boss && boss.state !== 'DEAD' && boss.isActive) {
-                        boss.colliderSphere.center.set(
-                            boss.container.position.x,
-                            boss.container.position.y + boss.colliderOffsetY,
-                            boss.container.position.z
-                        );
-                        if (boss.colliderSphere.intersectsSphere(missilSphere)) {
-                            hit = true;
-                            hitBoss = true;
-                        }
+                        const bBase = boss.container.position.y;
+                        if (_sphereCylinder(
+                            missilSphere.center.x, missilSphere.center.y, missilSphere.center.z, missilSphere.radius,
+                            boss.container.position.x, boss.container.position.z,
+                            bBase + (boss.cylBottom ?? 0.1), bBase + (boss.cylTop ?? 5.8),
+                            boss.cylRadius ?? 1.4
+                        )) { hit = true; hitBoss = true; }
                     }
                     // BossRobot hit check
                     if (!hit && bossRobot && bossRobot.state !== 'DEAD' && bossRobot.isActive) {
@@ -642,13 +681,13 @@ export class Combat {
         }
 
         if (boss && boss.state !== 'DEAD' && boss.isActive) {
-            // Reuse pre-allocated vector for boss center
-            _cbtVec3C.set(
-                boss.container.position.x,
-                boss.container.position.y + boss.colliderOffsetY,
-                boss.container.position.z
-            );
-            if (_cbtVec3C.distanceTo(hitPoint) <= raioExplosao) {
+            const bBase = boss.container.position.y;
+            if (_pointNearCylinder(
+                hitPoint.x, hitPoint.y, hitPoint.z,
+                boss.container.position.x, boss.container.position.z,
+                bBase + (boss.cylBottom ?? 0.1), bBase + (boss.cylTop ?? 5.8),
+                boss.cylRadius ?? 1.4, raioExplosao
+            )) {
                 const eraVivo = boss.state !== 'DEAD';
                 const rpgResult = boss.takeDamage(45, 'rpg');
                 if (rpgResult === 'phase2') showBossMessage('☠ O ENTERRADO ACORDA — A TERRA TREME! ☠', 3.0);

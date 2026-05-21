@@ -66,9 +66,12 @@ export class Boss {
         // Posição inicial (para reset)
         this.initialPos = new THREE.Vector3(x, y, z);
 
-        // Colisão — valores manuais, atualizados por setModel()
-        this.colliderSphere  = new THREE.Sphere(new THREE.Vector3(), 2.8);
-        this.colliderOffsetY = 3.5;
+        // Colisão — cilindro vertical (corpo todo, pés → cabeça)
+        this.colliderSphere  = new THREE.Sphere(new THREE.Vector3(), 1.4); // mantido para RPG legacy
+        this.colliderOffsetY = 3.0;   // fallback centro (não usado no cilindro)
+        this.cylRadius = 1.4;   // raio lateral
+        this.cylBottom = 0.1;   // offset dos pés (relativo a container.position.y)
+        this.cylTop    = 5.8;   // offset do topo da cabeça
 
         // Temporizador de morte
         this.deathTimer = 0;
@@ -138,10 +141,11 @@ export class Boss {
         this.model.position.set(0, 0, 0);
         this.container.add(this.model);
 
-        // Hitbox generosa — modelo a escala 2.0, cobre corpo + cabeça
-        // Centro elevado (offset 3.5) para incluir a cabeça; raio 2.8 cobre toda a largura
-        this.colliderSphere.radius  = 2.8;
-        this.colliderOffsetY        = 3.5;
+        // Cilindro ajustado ao modelo a escala 2.0
+        this.colliderSphere.radius = 1.4;   // fallback (não usado no cilindro)
+        this.cylRadius = 1.4;
+        this.cylBottom = 0.1;
+        this.cylTop    = 5.8;
 
         // ── Animações — mapeadas pelos nomes do modelo ─────────────────────────
         if (gltf.animations?.length > 0) {

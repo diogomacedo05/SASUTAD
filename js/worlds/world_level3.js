@@ -259,6 +259,15 @@ export function buildLevel3(scene) {
     addWall((s1W - 8)/2, h, 1, (s1W+8)/4, h/2, s1Z - s1D/2, matWall); // NE
     addWall(8, h - 8, 1, 0, h - (h-8)/2, s1Z - s1D/2, matWall); // Topo da porta
 
+    // 4 Pilares circulares (chão → teto, h=12)
+    for (const [px, pz] of [[-10, 4], [10, 4], [-10, -12], [10, -12]]) {
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.9, h, 12), matWall);
+        pillar.position.set(px, h / 2, pz);
+        pillar.castShadow = pillar.receiveShadow = true;
+        _addCollider(pillar);
+        _getTarget().add(pillar);
+    }
+
     // Iluminação Sala 1
     createWallTorch( -10, 4, 15.8, 0 );
     createWallTorch(  10, 4, 15.8, 0 );
@@ -573,8 +582,6 @@ export function buildLevel3(scene) {
     addWall((s4W - 8)/2, 12, 1, (s4W+8)/4, 9.0, s4Z - s4D/2, matWall);
     addWall(8, 12 - 8, 1, 0, 3.0 + 8 + (12-8)/2, s4Z - s4D/2, matWall);
 
-    createWallTorch( -10, 7, -290, 0 );
-    createWallTorch(  10, 7, -290, 0 );
     createWallTorch( -14.8, 7, -299, Math.PI/2 );
     createWallTorch(  14.8, 7, -299, -Math.PI/2 );
 
