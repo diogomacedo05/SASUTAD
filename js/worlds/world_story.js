@@ -190,8 +190,9 @@ export function buildStoryMap(scene) {
         // Material do anel decorativo — metal escuro nativo
         const matRing = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.5, roughness: 0.5 });
 
-        // Base metálica que cobre a célula (BoxGeometry — textura importada)
-        const base = new THREE.Mesh(new THREE.BoxGeometry(cell - 0.1, 0.12, cell - 0.1), matBase);
+        // Base metálica — largura reduzida para não clipar as paredes do corredor
+        // (corredor tem 6u mas as paredes têm 1u de espessura: espaço interior = 5u)
+        const base = new THREE.Mesh(new THREE.BoxGeometry(cell - 1.3, 0.12, cell - 0.1), matBase);
         base.position.set(cx, 0.06, cz);
         worldGroup.add(base);
 
@@ -218,9 +219,9 @@ export function buildStoryMap(scene) {
 
         worldGroup.add(group);
 
-        // Zona de dano em XZ — usada em app.js com `estaNoChao` para detetar colisão
+        // Zona de dano em XZ — estreitada em X para respeitar as paredes do corredor (interior 5u)
         return {
-            minX: cx - cell / 2 + 0.2, maxX: cx + cell / 2 - 0.2,
+            minX: cx - cell / 2 + 0.7, maxX: cx + cell / 2 - 0.7,
             minZ: cz - cell / 2 + 0.2, maxZ: cz + cell / 2 - 0.2
         };
     }

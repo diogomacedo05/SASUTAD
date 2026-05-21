@@ -1226,6 +1226,18 @@ function onBossGnomeDefeated() {
     showBossMessage('⚠ O GNOMO FOI DESTRUÍDO! ⚠', 3.5);
     bossHpBar.style.display = 'none';
 
+    // Eliminar os sentinelas guardas da arena do boss gnome (Sala 5, Z < -380).
+    // São os dois StoneSentinel a Z≈-404 que acompanham o boss — devem morrer com ele.
+    for (const e of [...inimigos]) {
+        if (!(e instanceof StoneSentinel)) continue;
+        if (e.container.position.z > -380) continue;
+        e.state = 'DEAD';
+        e.container.visible = false;
+        if (e.container.parent) e.container.parent.remove(e.container);
+        const idx = inimigos.indexOf(e);
+        if (idx !== -1) inimigos.splice(idx, 1);
+    }
+
     // Abrir a porta da arena para o jogador sair
     if (bossGnomeDoorRef) {
         bossGnomeDoorRef.userData.locked = false;
@@ -1261,6 +1273,12 @@ function onBossRobotDefeated() {
     showBossMessage('ROBOT DESTRUÍDO!', 2.5);
     bossHpBar.style.display = 'none';
     bossRobotPortalActive = true;
+
+    // Reabrir a porta da arena — jogador pode sair livremente após vitória
+    if (bossRobotDoorRef) {
+        bossRobotDoorRef.userData.locked = false;
+        bossRobotDoorRef.userData.isOpen = true;
+    }
 
     // Matar e remover permanentemente os inimigos invocados na fase 2
     for (const e of bossRobotPhase2Enemies) {
@@ -1663,35 +1681,104 @@ function criarInstanciaMedkit() {
  * Usada por inimigos mortos com o blaster e por caixas quebráveis no Nível 3.
  */
 /**
- * Drop de munição do blaster — cubo de energia ciano/azul elétrico.
- * Visual intencionalmente CÚBICO para se distinguir do foguete (cilíndrico) do RPG.
+ * Drop de munição do blaster — célula de energia complexa multi-primitiva.
+ *
+ * Satisfaz o requisito do professor:
+ *   • Construção com primitivas básicas (Cylinder, Box, Sphere, Torus, Cone, Plane)
+ *   • Materiais nativos Three.js (MeshStandardMaterial com metalness/roughness/emissive)
+ *   • Textura importada (robot_panel.png) aplicada ao corpo principal
  */
 function criarDropBlaster(x, z) {
     const g = new THREE.Group();
-    // Cubo principal (ciano brilhante)
+
+    // ── Textura importada (robot_panel.png) ──────────────────────────────────────
+    const _tl = new THREE.TextureLoader();
+    const texPanel = _tl.load('./Images/robot_panel.png');
+    texPanel.wrapS = texPanel.wrapT = THREE.RepeatWrapping;
+    texPanel.repeat.set(1, 1);
+
+    // ── Materiais nativos ─────────────────────────────────────────────────────────
+    // Corpo: textura importada + metal escuro
+    const matBody = new THREE.MeshStandardMaterial({
+        map: texPanel, color: 0x2244aa,
+        metalness: 0.85, roughness: 0.25
+    });
+    // Núcleo de energia: emissivo ciano (MeshStandardMaterial)
     const matCore = new THREE.MeshStandardMaterial({
-        color: 0x00ffee, emissive: 0x00aacc, emissiveIntensity: 2.0,
-        roughness: 0.1, metalness: 0.8
+        color: 0x00ffee, emissive: new THREE.Color(0x00ccdd),
+        emissiveIntensity: 2.5, roughness: 0.05, metalness: 0.9,
+        transparent: true, opacity: 0.92
     });
-    // Arestas escuras para realçar forma cúbica
-    const matEdge = new THREE.MeshStandardMaterial({
-        color: 0x002244, emissive: 0x001122, emissiveIntensity: 0.3,
-        roughness: 0.8, metalness: 0.2
+    // Anel metálico de contenção
+    const matRing = new THREE.MeshStandardMaterial({
+        color: 0x111122, metalness: 0.95, roughness: 0.1
     });
-    // Cubo central
-    const cube = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.28), matCore);
-    g.add(cube);
-    // 4 barras de canto (eixo Y) para reforçar aspeto de célula de energia
-    for (const [sx, sz] of [[1,1],[1,-1],[-1,1],[-1,-1]]) {
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.36, 0.04), matEdge);
-        bar.position.set(sx * 0.12, 0, sz * 0.12);
-        g.add(bar);
+    // Conector de alimentação (amarelo/dourado)
+    const matConnector = new THREE.MeshStandardMaterial({
+        color: 0xffcc00, emissive: new THREE.Color(0xff8800),
+        emissiveIntensity: 1.2, metalness: 0.7, roughness: 0.3
+    });
+    // Tampa traseira (metal escuro fosco)
+    const matCap = new THREE.MeshStandardMaterial({
+        color: 0x333355, metalness: 0.6, roughness: 0.6
+    });
+    // Aviso de perigo — plano emissivo vermelho/amarelo (DoubleSide)
+    const matWarn = new THREE.MeshStandardMaterial({
+        color: 0xff4400, emissive: new THREE.Color(0xff2200),
+        emissiveIntensity: 1.8, side: THREE.DoubleSide,
+        transparent: true, opacity: 0.85
+    });
+
+    // ── 1. Corpo principal: CylinderGeometry com textura importada ────────────────
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.38, 10), matBody);
+    body.rotation.z = Math.PI / 2; // deitado em X
+    g.add(body);
+
+    // ── 2. Tampa frontal: BoxGeometry metal escuro ────────────────────────────────
+    const capFront = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.26, 0.26), matCap);
+    capFront.position.x = 0.225;
+    g.add(capFront);
+
+    // ── 3. Tampa traseira: BoxGeometry metal escuro ───────────────────────────────
+    const capBack = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.26, 0.26), matCap);
+    capBack.position.x = -0.225;
+    g.add(capBack);
+
+    // ── 4. Núcleo de energia: SphereGeometry emissivo ────────────────────────────
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.10, 10, 8), matCore);
+    g.add(core);
+
+    // ── 5. Dois anéis de contenção: TorusGeometry metal ──────────────────────────
+    for (const ox of [-0.10, 0.10]) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.022, 8, 16), matRing);
+        ring.rotation.y = Math.PI / 2;
+        ring.position.x = ox;
+        g.add(ring);
     }
-    // Pulsação visual: símbolo de raio (pequeno plano emissivo ao centro)
-    const matBolt = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x88ffff, emissiveIntensity: 4.0, side: THREE.DoubleSide });
-    const bolt = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.18), matBolt);
-    bolt.rotation.y = Math.PI / 4;  // 45° para ser visível de vários ângulos
-    g.add(bolt);
+
+    // ── 6. Quatro conectores de alimentação: ConeGeometry dourado ─────────────────
+    for (const [sy, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const conn = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.10, 6), matConnector);
+        conn.position.set(0, sy * 0.135, sz * 0.135);
+        conn.rotation.z = sy > 0 ? -Math.PI / 2 : Math.PI / 2;
+        g.add(conn);
+    }
+
+    // ── 7. Painel de aviso lateral: PlaneGeometry emissivo ───────────────────────
+    const warnPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.10), matWarn);
+    warnPlane.rotation.y = Math.PI / 2;
+    warnPlane.position.set(0, 0.16, 0);
+    g.add(warnPlane);
+
+    // ── 8. Seis facetas hexagonais de ventilação: BoxGeometry fino ───────────────
+    const matVent = new THREE.MeshStandardMaterial({ color: 0x001133, metalness: 0.9, roughness: 0.1 });
+    for (let i = 0; i < 6; i++) {
+        const angle = (i / 6) * Math.PI * 2;
+        const vent = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.025, 0.025), matVent);
+        vent.rotation.z = angle;
+        vent.position.set(0, Math.cos(angle) * 0.125, Math.sin(angle) * 0.125);
+        g.add(vent);
+    }
 
     snapObjectToFloor(g, x, z);
     g.position.y += 0.6;
@@ -1788,14 +1875,6 @@ function onEnemyKilled(enemy, weaponKilled) {
     }
     // Todos os inimigos dropam vida (medkit)
     droparMedkit(enemy);
-    // Nível 3 (apenas): dropar munição do blaster ao lado do medkit
-    // Deathmatch não dropa blaster — tem respawn de caixas após cada wave
-    if (salaAtual === 3) {
-        criarDropBlaster(
-            enemy.container.position.x + 1.0,
-            enemy.container.position.z + 1.0
-        );
-    }
 
     // Marcador vermelho no minimap onde o inimigo caiu
     // Útil para localizar drops de munição que o inimigo largou
@@ -1807,16 +1886,22 @@ function onEnemyKilled(enemy, weaponKilled) {
         const ex = enemy.container.position.x + 1.2;
         const ez = enemy.container.position.z + 1.2;
 
-        if (weaponKilled === 1 && ammoShotgunModel) {
-            // Munição shotgun — modelo da história (shells)
-            const clone = ammoShotgunModel.clone(true);
-            snapObjectToFloor(clone, ex, ez);
-            clone.position.y += 0.6;
-            clone.visible = true;
-            clone.userData = { active: true, pickupType: 'shotgun', respawnTimer: 0, isExtraPickup: true, level: enemy.container.userData.level || salaAtual, isDrop: true };
-            cena.add(clone);
-            objetosAnimados.push(clone);
-            extraAmmoPickups.push(clone);
+        if (weaponKilled === 1) {
+            // Munição shotgun — modelo da história (shells) ou fallback procedural
+            if (ammoShotgunModel ?? savedAmmoShotgunModel) {
+                const base = ammoShotgunModel ?? savedAmmoShotgunModel;
+                const clone = base.clone(true);
+                snapObjectToFloor(clone, ex, ez);
+                clone.position.y += 0.6;
+                clone.visible = true;
+                clone.userData = { active: true, pickupType: 'shotgun', respawnTimer: 0, isExtraPickup: true, level: enemy.container.userData.level || salaAtual, isDrop: true };
+                cena.add(clone);
+                objetosAnimados.push(clone);
+                extraAmmoPickups.push(clone);
+            } else {
+                // Nível 3: modelo de shotgun não carregado — usar drop procedural
+                criarDropShotgunAmmo(ex, ez);
+            }
 
         } else if (weaponKilled === 2) {
             // Munição RPG — foguete do nivel 1 (model salvo) ou recriado igual ao nivel 1
@@ -2955,6 +3040,7 @@ document.addEventListener('keydown', (e) => {
                             killsText: `O Mentiroso foi derrotado! ${kills} inimigos eliminados no total.`,
                             mode: 'nextLevel',
                             buttonText: 'VOLTAR AO MENU PRINCIPAL',
+                            contText: 'CLICA NO BOTÃO PARA VOLTAR AO MENU PRINCIPAL',
                             onNextLevel: resetRunAndResume,
                             elapsedTime: relogio.elapsedTime,
                             levelStartTime: levelStartTime,
@@ -3345,16 +3431,25 @@ function loop() {
         // Pickup: blaster (nível 3 pedestal)
         if (ammoBlasterModel && ammoBlasterModel.userData?.isBlasterPickup && ammoBlasterModel.userData?.active) {
             if (distanciaHorizontal(camara.position, ammoBlasterModel.position) < 3.5) {  // raio maior para detectar modelo pequeno
-                console.log('[✓ APANHADO] Blaster Adquirido!');
+                console.log('[✓ APANHADO] Blaster Adquirido/Recarregado!');
                 ammoBlasterModel.userData.active = false;
                 ammoBlasterModel.visible = false;
                 if (ammoBlasterModel.parent) ammoBlasterModel.parent.remove(ammoBlasterModel);
-                municaoBlaster = 50;  // munição inicial do blaster
-                temArma = true;  // permite usar imediatamente
-                trocarArma(3);  // muda para o blaster automaticamente
-                atualizarHUD();
-                if (somAmmo.buffer) somAmmo.play();
-                showBossMessage('⭐ JAK BLASTER ADQUIRIDO! ⭐', 3.0);
+                if (municaoBlaster > 0) {
+                    // Jogador já tem a arma — só recarregar munição (não forçar troca)
+                    municaoBlaster = Math.min(municaoBlaster + 50, 200);
+                    atualizarHUD();
+                    if (somAmmo.buffer) somAmmo.play();
+                    showBossMessage('⚡ MUNIÇÃO DO BLASTER RECARREGADA! ⚡', 2.0);
+                } else {
+                    // Primeira aquisição — atribuir arma e mudar automaticamente
+                    municaoBlaster = 50;
+                    temArma = true;
+                    trocarArma(3);
+                    atualizarHUD();
+                    if (somAmmo.buffer) somAmmo.play();
+                    showBossMessage('⭐ JAK BLASTER ADQUIRIDO! ⭐', 3.0);
+                }
             }
         }
 
@@ -3695,6 +3790,7 @@ function loop() {
     // ── PICOS NO CHÃO — Animação e Dano ──────────────────────────────────────────
     spikeDamageCooldown -= delta;
     const px = camara.position.x;
+    const py = camara.position.y;
     const pz = camara.position.z;
 
     for (const zone of spikeTrapZones) {
@@ -3768,9 +3864,12 @@ function loop() {
         }
 
         // 2. Dano (apenas no chão, se estiver em 'thrust' ou for estática)
+        // Verificar também Y: jogador deve estar perto do floorY da zona (não numa plataforma acima)
         if (jogoIniciado && isLocked && estaNoChao && spikeDamageCooldown <= 0) {
             const isThrusting = !zone.state || zone.state === 'thrust';
-            if (isThrusting && px > zone.minX && px < zone.maxX && pz > zone.minZ && pz < zone.maxZ) {
+            const floorThreshold = (zone.floorY ?? 0) + 4.0; // câmara a ~1.7u do chão + margem de salto
+            if (isThrusting && py < floorThreshold &&
+                px > zone.minX && px < zone.maxX && pz > zone.minZ && pz < zone.maxZ) {
                 levarDano(150);
                 spikeDamageCooldown = 1.0;
             }

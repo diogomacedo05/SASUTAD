@@ -286,7 +286,9 @@ export function mostrarLevelComplete(opcoes, onLevelCompleteStart, defaultContin
     // Modo 'nextLevel': sem countdown — mostra botão diretamente
     if (opcoes.mode === 'nextLevel') {
         const onNextLevel = (typeof opcoes.onNextLevel === 'function') ? opcoes.onNextLevel : null;
-        if (contEl) contEl.textContent = 'CLICA NO BOTÃO PARA IR PARA O NÍVEL 2';
+        if (contEl) contEl.textContent = (typeof opcoes.contText === 'string' && opcoes.contText.trim())
+            ? opcoes.contText.trim()
+            : 'CLICA NO BOTÃO PARA CONTINUAR';
         if (nextBtn) {
             nextBtn.textContent = (typeof opcoes.buttonText === 'string' && opcoes.buttonText.trim())
                 ? opcoes.buttonText.trim()

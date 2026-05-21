@@ -660,7 +660,7 @@ export class Combat {
      * à semelhança do Quake original).
      */
     _explosionRPG(hitPoint, inimigos, boss, bossRobot, bossGnome) {
-        const raioExplosao = 4.0;
+        const raioExplosao = 6.0;
         let rpgFezDano = false;
 
         for (const ini of inimigos) {
@@ -713,13 +713,18 @@ export class Combat {
         }
 
         // BossGnome RPG damage
+        // NOTA: o hitPoint é a posição do míssil no momento em que intersecta a superfície
+        // da esfera do gnome (raio 6.0). Isso significa que o centro do gnome está sempre
+        // ~6 unidades de hitPoint. O raio de explosão efetivo tem de incluir esse offset
+        // para que o blast alcance o centro e registe dano corretamente.
         if (bossGnome && bossGnome.state !== 'DEAD' && bossGnome.isActive) {
             _cbtVec3A.set(
                 bossGnome.container.position.x,
                 bossGnome.container.position.y + bossGnome.colliderOffsetY,
                 bossGnome.container.position.z
             );
-            if (_cbtVec3A.distanceTo(hitPoint) <= raioExplosao) {
+            const gnomeEfetivo = raioExplosao + (bossGnome.colliderSphere?.radius ?? 6.0);
+            if (_cbtVec3A.distanceTo(hitPoint) <= gnomeEfetivo) {
                 const gnResult = bossGnome.takeDamage(45, 'rpg');
                 if (gnResult === 'phase2') showBossMessage('🌿 GNOMO FASE 2 — ELE ENRAIVECEU! 🌿', 3.0);
                 rpgFezDano = true;
