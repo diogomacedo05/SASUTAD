@@ -57,11 +57,9 @@ export function buildDeathmatch(scene) {
         return mesh;
     }
     function createCeiling(w, d, x, y, z, mat = matCeiling) {
-        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
-        mesh.rotation.x = Math.PI / 2;
-        mesh.position.set(x, y, z);
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.25, d), mat);
+        mesh.position.set(x, y + 0.125, z); // face inferior fica exatamente em y
         mesh.receiveShadow = true;
-        mesh.userData.skipGroundRay = true;
         tetos.push(mesh); colliders.push(mesh);
         return mesh;
     }
@@ -118,10 +116,10 @@ export function buildDeathmatch(scene) {
 
     // ── PLATAFORMA CENTRAL ELEVADA (y=0→3, 16×16) ────────────────────────────────
     const platW = 16, platD = 16, platH = 3;
-    // Superfície caminhável (plano no topo)
-    worldGroup.add(createFloor(platW, platD, dmX, platH, dmZ));
     // Corpo sólido da plataforma (caixa)
     addWall(platW, platH, platD, dmX, platH / 2, dmZ, matPlatform);
+    // Superfície caminhável (plano ligeiramente acima do topo da caixa para evitar z-fighting)
+    worldGroup.add(createFloor(platW, platD, dmX, platH + 0.01, dmZ, matPlatform));
     // Rampa de acesso (4 lados — rampa pelo norte)
     for (const [rx, rz, rw, rd, ry_ang] of [
         [dmX,       dmZ - platD / 2 - 1.5, platW, 3, -Math.PI / 6],  // norte
@@ -202,11 +200,13 @@ export function buildDeathmatch(scene) {
 
     // ── ZONES DE LAVA para deteção de dano em app.js ─────────────────────────────
     // Cada zona: { minX, maxX, minZ, maxZ, maxY }
+    // maxY=4.5 — a câmara (olhos) fica a y≈3 quando o jogador está no chão (y=0),
+    // por isso maxY>3 é necessário para detetar contacto com a lava ao nível do chão.
     const lavaDMCorners = [
-        { minX: dmX + HW - lavaC - 0.5, maxX: dmX + HW + 0.5, minZ: dmZ + HD - lavaC - 0.5, maxZ: dmZ + HD + 0.5, maxY: 1.5 }, // SE
-        { minX: dmX + HW - lavaC - 0.5, maxX: dmX + HW + 0.5, minZ: dmZ - HD - 0.5, maxZ: dmZ - HD + lavaC + 0.5, maxY: 1.5 }, // NE
-        { minX: dmX - HW - 0.5,         maxX: dmX - HW + lavaC + 0.5, minZ: dmZ + HD - lavaC - 0.5, maxZ: dmZ + HD + 0.5, maxY: 1.5 }, // SO
-        { minX: dmX - HW - 0.5,         maxX: dmX - HW + lavaC + 0.5, minZ: dmZ - HD - 0.5, maxZ: dmZ - HD + lavaC + 0.5, maxY: 1.5 }, // NO
+        { minX: dmX + HW - lavaC - 0.5, maxX: dmX + HW + 0.5, minZ: dmZ + HD - lavaC - 0.5, maxZ: dmZ + HD + 0.5, maxY: 4.5 }, // SE
+        { minX: dmX + HW - lavaC - 0.5, maxX: dmX + HW + 0.5, minZ: dmZ - HD - 0.5, maxZ: dmZ - HD + lavaC + 0.5, maxY: 4.5 }, // NE
+        { minX: dmX - HW - 0.5,         maxX: dmX - HW + lavaC + 0.5, minZ: dmZ + HD - lavaC - 0.5, maxZ: dmZ + HD + 0.5, maxY: 4.5 }, // SO
+        { minX: dmX - HW - 0.5,         maxX: dmX - HW + lavaC + 0.5, minZ: dmZ - HD - 0.5, maxZ: dmZ - HD + lavaC + 0.5, maxY: 4.5 }, // NO
     ];
 
     return {

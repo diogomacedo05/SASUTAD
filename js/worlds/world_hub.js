@@ -51,11 +51,9 @@ export function buildHub(scene) {
         return mesh;
     }
     function createCeiling(w, d, x, y, z, mat) {
-        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
-        mesh.rotation.x = Math.PI / 2;
-        mesh.position.set(x, y, z);
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.25, d), mat);
+        mesh.position.set(x, y + 0.125, z); // face inferior fica exatamente em y
         mesh.receiveShadow = true;
-        mesh.userData.skipGroundRay = true; // Impede o raycaster de chão de bater no teto
         tetos.push(mesh);
         colliders.push(mesh);
         return mesh;

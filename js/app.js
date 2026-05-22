@@ -46,6 +46,7 @@ import { ObjectPool }    from './objectPool.js';
 import { FogOfWar }      from './fogOfWar.js';
 import { buildPathGrid } from './pathfinding.js';
 import { createRPGModel } from './props/rpg_model.js';
+import { resetTorchLightBudget } from './props/torch.js';
 
 // -------------------------------------------------------------------
 // 1. SCENE, CAMERA, RENDERER
@@ -375,10 +376,11 @@ let mixer = null;
 
 const gltfLoader = new GLTFLoader();
 
-// ── Modelo RPG persistente para câmara (deathmatch — sem pickup no mapa) ──────
-// Criado uma vez, nunca destruído. Sempre visible=false para que trocar(2) passe.
+// ── Modelo RPG persistente para câmara (fallback quando não há pickup no mapa) ─
+// visible=true = ainda não desbloqueado; visible=false = desbloqueado (apanhado ou admin).
+// _unlockRPG() muda para false; resetRunAndResume() repõe para true.
 const _rpgCamModel = createRPGModel();
-_rpgCamModel.visible = false; // "apanhado" por defeito → desbloqueia trocar(2)
+_rpgCamModel.visible = true; // bloqueado por defeito — jogador precisa apanhar ou usar admin
 
 let crateModelGLTF = null; // modelo de caixa pré-carregado para o deathmatch
 
@@ -483,6 +485,7 @@ let bossRobotPhase2Enemies = [];        // inimigos invocados na fase 2 do robot
 let returnTriggerRef = null;  // trigger de regresso à superfície (sala secreta subterrânea)
 let torchTriggerRef = null;  // hitbox da tocha da spawn room → teleporte backrooms
 let torchLights = [];  // { light, flameMesh, emberMesh, baseIntensity } — para flickering
+let _flickerFrame = 0; // contador para throttle do flickering (atualiza a cada 3 frames)
 // Referências a ícones individuais do minimap — permitem removê-los ao apanhar o item
 let markerWeapon = null;
 let markerAmmoRPG = null;
@@ -568,6 +571,7 @@ function carregarMapa(mapId) {
     bossGnomeDefeated = false;
     bossRobotSpawnPos = null;
     torchLights.length = 0;
+    resetTorchLightBudget(); // repõe o budget de PointLights antes de construir o novo mundo
     pendulums.length = 0;
     pendulumHitCooldown = 0;
     spikeTrapZones.length = 0;
@@ -861,6 +865,9 @@ const _tmpEuler = new THREE.Euler();
 // para que o jogador não "aterrasse" no tecto ao passar por baixo de uma plataforma.
 const _rayDown = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0), 0, 100);
 const _vecDown = new THREE.Vector3(0, -1, 0);
+// Aponta para cima (0,1,0) — usado para detetar colisão com tetos e travar o salto.
+const _rayUp   = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0,  1, 0), 0, 6);
+const _vecUp   = new THREE.Vector3(0, 1, 0);
 
 // --- ENEMIES ---
 const inimigos = [
@@ -1511,6 +1518,7 @@ function resetRunAndResume() {
 
     if (modeloArmaCamera) { weaponCamera.remove(modeloArmaCamera); modeloArmaCamera = null; }
     if (weaponPickupModel) weaponPickupModel.visible = true;
+    _rpgCamModel.visible = true; // repor estado de bloqueio do RPG (admin unlock limpa-se no reset)
     // Limpar inimigos invocados dinamicamente na fase 2 do boss robot
     for (const e of bossRobotPhase2Enemies) {
         if (e?.container) cena.remove(e.container);
@@ -2095,9 +2103,9 @@ const wm = new WeaponManager({
         shotgun:      modeloShotgun,
         // No deathmatch (salaAtual===4) usar o RPG da história como fallback,
         // depois o modelo de câmara procedural. Noutros níveis é o pickup normal.
-        weaponPickup: salaAtual >= 3
-            ? (weaponPickupModel ?? savedWeaponPickup ?? _rpgCamModel)
-            : weaponPickupModel,
+        // _rpgCamModel é o fallback universal: visible=true (bloqueado) ou visible=false (desbloqueado).
+        // Funciona em todos os mapas incluindo o hub onde weaponPickupModel é null.
+        weaponPickup: weaponPickupModel ?? savedWeaponPickup ?? _rpgCamModel,
         blaster:      modeloBlaster,
     }),
     getAmmo: () => ({
@@ -2718,6 +2726,23 @@ volSfx.addEventListener('input', (e) => {
 });
 sensMouse.addEventListener('input', (e) => { mouseLook.sensitivity = parseFloat(e.target.value); });
 
+// FOV e Neblina (secção VIDEO do Settings)
+const settingsFov = document.getElementById('settings-fov');
+const settingsFovVal = document.getElementById('settings-fov-val');
+const settingsFog = document.getElementById('settings-fog');
+const settingsFogVal = document.getElementById('settings-fog-val');
+settingsFov.addEventListener('input', (e) => {
+    const v = parseInt(e.target.value, 10);
+    camara.fov = v;
+    camara.updateProjectionMatrix();
+    settingsFovVal.textContent = v;
+});
+settingsFog.addEventListener('input', (e) => {
+    const v = parseFloat(e.target.value);
+    nevoeiroOriginal.density = v;
+    settingsFogVal.textContent = v.toFixed(3);
+});
+
 // Init volumes
 listener.setMasterVolume(parseFloat(volMaster.value));
 musicaMenu.setVolume(parseFloat(volMusic.value));
@@ -2825,6 +2850,16 @@ const guiParams = {
     },
     'Munição Máxima': () => { municaoShotgun = 999; municaoRPG = 99; municaoBlaster = 999; atualizarHUD(); },
     'HP Máximo': () => { playerHP = 100; atualizarHUD(); },
+    'Desbloquear Armas': () => {
+        // Desbloquear RPG (simula pickup — funciona em qualquer mapa incluindo o hub)
+        _unlockRPG();
+        // Desbloquear Jak Blaster (esconde o pedestal do pickup e garante munição mínima)
+        if (ammoBlasterModel) ammoBlasterModel.visible = false;
+        if (municaoBlaster <= 0) municaoBlaster = 30;
+        // Garantir munição mínima para o RPG se ainda estiver a 0
+        if (municaoRPG <= 0) municaoRPG = 10;
+        atualizarHUD();
+    },
 };
 
 const gui = new GUI({ title: 'SASUTAD Config' });
@@ -2842,9 +2877,7 @@ fIlum.add(guiParams, 'Tochas').onChange(v => {
     });
 });
 
-const fCam = gui.addFolder('Câmara');
-fCam.add(guiParams, 'FOV', 60, 120, 5).onChange(v => { camara.fov = v; camara.updateProjectionMatrix(); });
-fCam.add(guiParams, 'Neblina', 0, 0.06, 0.002).onChange(v => { nevoeiroOriginal.density = v; });
+// FOV e Neblina movidos para o menu Settings (ESC → Settings)
 
 const fDebug = gui.addFolder('Debug');
 fDebug.add(guiParams, 'Hitboxes').onChange(v => rebuildHitboxHelpers(v));
@@ -2860,6 +2893,7 @@ fAdmin.add(guiParams, 'Matar Todos');
 fAdmin.add(guiParams, 'Teleporte Boss');
 fAdmin.add(guiParams, 'Munição Máxima');
 fAdmin.add(guiParams, 'HP Máximo');
+fAdmin.add(guiParams, 'Desbloquear Armas');
 
 function syncGuiLighting() {
     guiParams['Luz Ambiente'] = luzAmbiente.visible;
@@ -3229,6 +3263,22 @@ function loop() {
         const intersects = _rayDown.intersectObjects(objectsToCheck, false);
         // alturaChao = Y do ponto de interseção + 3 u (altura dos olhos acima do chão)
         alturaChao = intersects.length > 0 ? intersects[0].point.y + 3 : 3;
+
+        // Colisão com teto — verificar ANTES de aplicar o movimento vertical.
+        // Limita a velocidadeVertical ao espaço disponível até à face inferior do teto,
+        // impedindo que o jogador atravesse tetos independentemente da velocidade de salto.
+        if (velocidadeVertical > 0 && tetos.length > 0) {
+            _rayUp.set(camara.position, _vecUp);
+            const ceilHits = _rayUp.intersectObjects(tetos, false);
+            if (ceilHits.length > 0) {
+                const espaço = ceilHits[0].distance - 0.05; // margem de 5cm abaixo do teto
+                const movimentoFrame = velocidadeVertical * delta;
+                if (movimentoFrame > espaço) {
+                    // Limitar velocidade ao espaço restante — o jogador toca no teto e para
+                    velocidadeVertical = Math.max(0, espaço / delta);
+                }
+            }
+        }
 
         // Gravidade: integração Euler explícita simples (suficiente para um FPS arcade)
         velocidadeVertical -= gravidade * delta;
@@ -3690,23 +3740,21 @@ function loop() {
         }
     }
 
-    // Torch flickering (torch.light pode ser null para tochas sem PointLight)
-    const t = relogio.elapsedTime;
-    for (const torch of torchLights) {
-        const px = torch.light?.position.x ?? 0;
-        const pz = torch.light?.position.z ?? 0;
-        const flicker = 0.7 + 0.3 * Math.sin(t * 7.3 + px)
-            + 0.15 * Math.sin(t * 13.1 + pz)
-            + 0.05 * Math.sin(t * 23.7);
-        if (torch.light) torch.light.intensity = torch.baseIntensity * flicker;
-        if (torch.flameMesh) {
-            torch.flameMesh.scale.y = 0.85 + 0.3 * Math.sin(t * 11.0 + px);
-            torch.flameMesh.scale.x = 0.9 + 0.1 * Math.sin(t * 9.0);
-        }
-        if (torch.emberMesh && torch.emberMesh.material) {
-            const em = torch.emberMesh.material;
-            if (em.isMeshStandardMaterial || em.isMeshPhongMaterial || em.isMeshLambertMaterial) {
-                em.emissiveIntensity = 1.5 + 0.8 * Math.sin(t * 8.5 + pz);
+    // Torch flickering — atualiza a cada 3 frames (20fps é suficiente para o efeito visual).
+    // matEmber é agora partilhado por cor, logo não é atualizado aqui (emissão estática).
+    // flameMesh.scale é por-mesh (não é material) — continua com variação independente por tocha.
+    if (++_flickerFrame % 3 === 0) {
+        const t = relogio.elapsedTime;
+        for (const torch of torchLights) {
+            const px = torch.light?.position.x ?? 0;
+            const pz = torch.light?.position.z ?? 0;
+            const flicker = 0.7 + 0.3 * Math.sin(t * 7.3 + px)
+                + 0.15 * Math.sin(t * 13.1 + pz)
+                + 0.05 * Math.sin(t * 23.7);
+            if (torch.light) torch.light.intensity = torch.baseIntensity * flicker;
+            if (torch.flameMesh) {
+                torch.flameMesh.scale.y = 0.85 + 0.3 * Math.sin(t * 11.0 + px);
+                torch.flameMesh.scale.x = 0.9  + 0.1 * Math.sin(t * 9.0);
             }
         }
     }

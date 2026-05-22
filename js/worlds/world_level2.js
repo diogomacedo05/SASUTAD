@@ -55,7 +55,6 @@ export function buildLevel2(scene) {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.25, d), mat);
         mesh.position.set(x, y + 0.125, z);
         mesh.receiveShadow = true;
-        mesh.userData.skipGroundRay = true;
         tetos.push(mesh); colliders.push(mesh);
         return mesh;
     }

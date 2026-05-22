@@ -640,6 +640,18 @@
             <input type="range" id="vol-sfx" min="0" max="1" step="0.05" value="0.8" style="width:150px;">
         </div>
 
+        <h3 style="color:#ffaa00; border-bottom:1px solid #ffaa00; margin-top:20px; margin-bottom:10px; font-size:16px;">VIDEO</h3>
+        <div class="light-option">
+            <span>Field of View</span>
+            <input type="range" id="settings-fov" min="60" max="120" step="5" value="75" style="width:120px;">
+            <span id="settings-fov-val" style="color:#ffaa00;min-width:32px;text-align:right;">75</span>
+        </div>
+        <div class="light-option">
+            <span>Fog Density</span>
+            <input type="range" id="settings-fog" min="0" max="0.06" step="0.002" value="0.02" style="width:120px;">
+            <span id="settings-fog-val" style="color:#ffaa00;min-width:36px;text-align:right;">0.02</span>
+        </div>
+
         <h3 style="color:#ffaa00; border-bottom:1px solid #ffaa00; margin-top:20px; margin-bottom:10px; font-size:16px;">CONTROLS</h3>
         <div class="light-option">
             <span>Mouse Sensitivity</span>
@@ -666,8 +678,8 @@
         <h1>SELECT LEVEL</h1>
         <div class="menu-options">
             <button class="menu-btn" onclick="startLevel(1)">LEVEL 1</button>
-            <button class="menu-btn" onclick="startLevel(2)">LEVEL 2 (WIP)</button>
-            <button class="menu-btn" onclick="startLevel(3)">LEVEL 3 - MASMORRA INFERNAL</button>
+            <button class="menu-btn" onclick="startLevel(2)">LEVEL 2 </button>
+            <button class="menu-btn" onclick="startLevel(3)">LEVEL 3 - FINAL</button>
             <button class="menu-btn" onclick="closeLevelSelect()">CANCEL</button>
         </div>
     </div>

@@ -59,7 +59,9 @@ export function buildLevel1(scene) {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.25, d), mat);
         mesh.position.set(x, y + 0.125, z); // face inferior fica exatamente em y
         mesh.receiveShadow = true;
-        mesh.userData.skipGroundRay = true;
+        // skipGroundRay removido: o teto é sólido dos dois lados.
+        // O _rayDown deteta-o quando o jogador cai de cima; não causa problemas
+        // dentro da sala porque o teto está acima da câmara e o raio vai para baixo.
         tetos.push(mesh); colliders.push(mesh);
         return mesh;
     }
