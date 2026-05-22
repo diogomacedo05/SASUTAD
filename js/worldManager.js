@@ -1,5 +1,6 @@
 import { buildHub }         from './worlds/world_hub.js';
-import { buildStoryMap }    from './worlds/world_story.js';
+import { buildLevel1 }      from './worlds/world_level1.js';
+import { buildLevel2 }      from './worlds/world_level2.js';
 import { buildDeathmatch }  from './worlds/world_deathmatch.js';
 import { buildLevel3 }      from './worlds/world_level3.js';
 
@@ -36,9 +37,26 @@ export class WorldManager {
                 case 'hub':
                     result = buildHub(this.scene);
                     break;
-                case 'story':
-                    result = buildStoryMap(this.scene);
+                case 'story': {
+                    const l1 = buildLevel1(this.scene);
+                    const l2 = buildLevel2(this.scene);
+                    result = {
+                        worldGroup:   l1.worldGroup,
+                        _extraGroup:  l2.worldGroup,
+                        colliders:    [...l1.colliders,    ...l2.colliders],
+                        tetos:        [...l1.tetos,        ...l2.tetos],
+                        torchLights:  [...l1.torchLights,  ...l2.torchLights],
+                        portas:       [...l1.portas,       ...l2.portas],
+                        elevadores:   [...(l1.elevadores ?? []), ...(l2.elevadores ?? [])],
+                        bossDoor:     l1.bossDoor,
+                        bossRobotDoor: l2.bossRobotDoor,
+                        bossSpawn:    l1.bossSpawn,
+                        bossRobotSpawn: l2.bossRobotSpawn,
+                        objetosAnimados: [...l1.objetosAnimados, ...l2.objetosAnimados],
+                        layout: { ...l1.layout, ...l2.layout },
+                    };
                     break;
+                }
                 case 'deathmatch':
                     result = buildDeathmatch(this.scene);
                     break;
@@ -68,31 +86,32 @@ export class WorldManager {
      */
     unload() {
         if (!this.currentResult) return;
-
-        const { worldGroup, torchLights } = this.currentResult;
-
-        // 1. Remover grupo de geometria da cena
+        const { worldGroup, _extraGroup, torchLights } = this.currentResult;
         if (worldGroup) {
             worldGroup.traverse((obj) => {
                 if (obj.isMesh) {
                     obj.geometry.dispose();
-                    if (Array.isArray(obj.material)) {
-                        obj.material.forEach(m => m.dispose());
-                    } else if (obj.material) {
-                        obj.material.dispose();
-                    }
+                    if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
+                    else if (obj.material) obj.material.dispose();
                 }
             });
             this.scene.remove(worldGroup);
         }
-
-        // 2. Remover luzes das tochas da cena (null-safe: tochas sem PointLight têm light=null)
+        if (_extraGroup) {
+            _extraGroup.traverse((obj) => {
+                if (obj.isMesh) {
+                    obj.geometry.dispose();
+                    if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
+                    else if (obj.material) obj.material.dispose();
+                }
+            });
+            this.scene.remove(_extraGroup);
+        }
         if (torchLights) {
             for (const { light } of torchLights) {
                 if (light) this.scene.remove(light);
             }
         }
-
         console.log(`[WorldManager] Mapa "${this.currentMapId}" descarregado.`);
         this.currentMapId  = null;
         this.currentResult = null;

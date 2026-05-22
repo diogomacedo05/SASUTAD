@@ -13,7 +13,7 @@
  */
 
 import * as THREE from 'three';
-import { Enemy } from './enemy.js';
+import { Enemy } from './enemies/enemy.js';
 
 // Pontos de spawn nas bordas da arena ampliada (80×80 → spawns a ±30u do centro)
 const SPAWN_POINTS = [

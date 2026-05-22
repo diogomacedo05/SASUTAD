@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createWallTorch as _buildTorch } from '../props/torch.js';
 
 /**
  * Constrói o HUB principal (sala inicial Quake-style).
@@ -59,30 +60,12 @@ export function buildHub(scene) {
         colliders.push(mesh);
         return mesh;
     }
+    /** Wrapper local — delega construção ao módulo props/torch.js (radius 12 para o hub). */
     function createWallTorch(x, y, z, rotY, lightColor = 0xff8833) {
-        const group = new THREE.Group();
-        const matSupport = new THREE.MeshStandardMaterial({ map: texWall, color: 0x555555, roughness: 0.9 });
-        const matIron = new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.8, roughness: 0.4 });
-        const matCup = new THREE.MeshStandardMaterial({ map: texWall, color: 0x4a3010, roughness: 0.8 });
-        const matFlame = new THREE.MeshStandardMaterial({ color: lightColor, emissive: new THREE.Color(lightColor), emissiveIntensity: 1.5, roughness: 1.0, transparent: true, opacity: 0.9 });
-        const matEmber = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: new THREE.Color(lightColor), emissiveIntensity: 2.0 });
-
-
-        const support = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.4, 0.5), matSupport); support.position.set(0, 0.2, 0.25); group.add(support);
-        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.6), matIron); stem.position.set(0, 0.3, 0.35); group.add(stem);
-        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.08, 0.18, 8), matCup); cup.position.set(0, 0.64, 0.35); group.add(cup);
-        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.025, 6, 8), matIron); rim.position.set(0, 0.73, 0.35); rim.rotation.x = Math.PI / 2; group.add(rim);
-        const flame = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.28, 6), matFlame); flame.position.set(0, 0.92, 0.35); group.add(flame);
-        const ember = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), matEmber); ember.position.set(0, 0.74, 0.35); group.add(ember);
-
-        group.position.set(x, y, z);
-        group.rotation.y = rotY;
+        const { group, torchEntry } = _buildTorch(x, y, z, rotY, { texWall, lightColor, withLight: true, lightRadius: 12 });
         worldGroup.add(group); // Deve estar no worldGroup para ser removido no unload
-
-        const torchLight = new THREE.PointLight(lightColor, 2.0, 12);
-        torchLight.position.set(x + Math.sin(rotY) * 0.5, y + 0.9, z + Math.cos(rotY) * 0.5);
-        scene.add(torchLight);
-        torchLights.push({ light: torchLight, baseIntensity: 2.0, flameMesh: flame, emberMesh: ember });
+        if (torchEntry.light) scene.add(torchEntry.light);
+        torchLights.push(torchEntry);
         return group;
     }
 

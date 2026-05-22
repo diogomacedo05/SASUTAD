@@ -24,7 +24,7 @@
  */
 
 import * as THREE from 'three';
-import { Bus } from './eventBus.js';
+import { Bus } from '../eventBus.js';
 
 /** Configuração estática de cada arma (posição, escala, rotação em 1ª pessoa). */
 const WEAPON_CONFIG = {

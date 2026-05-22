@@ -21,11 +21,11 @@ import { GLTFLoader } from 'GLTFLoader';
 import GUI from 'lil-gui';
 
 import { WorldManager } from './worldManager.js';
-import { Enemy } from './enemy.js';
-import { StoneSentinel } from './custom_enemy.js';
-import { Boss } from './boss.js';
-import { BossRobot } from './boss_robot.js';
-import { BossGnome } from './boss_gnome.js?v=2.5';
+import { Enemy } from './enemies/enemy.js';
+import { StoneSentinel } from './enemies/custom_enemy.js';
+import { Boss } from './bosses/boss.js';
+import { BossRobot } from './bosses/boss_robot.js';
+import { BossGnome } from './bosses/boss_gnome.js?v=2.5';
 import {
     bossHpBar,
     updateBossHpBar,
@@ -38,14 +38,14 @@ import {
 import { Combat } from './combat.js';
 import { DeathmatchManager } from './deathmatch.js';
 
-// ── NOVOS MÓDULOS DE ARQUITECTURA ────────────────────────────────────────────
-import { Bus }          from './eventBus.js';       // 2. EventBus
-import { GS }           from './gameState.js';       // 1. GameState + 8. Saves
-import { WeaponManager } from './weaponManager.js';  // 3. WeaponManager
-import { SpatialHash }  from './spatialHash.js';     // 4. Spatial Hashing
-import { ObjectPool }   from './objectPool.js';      // 5. Object Pooling
-import { FogOfWar }     from './fogOfWar.js';        // 9. Fog of War Persistente
-import { buildPathGrid } from './pathfinding.js';    // 7. A* Pathfinding
+// ── MÓDULOS DE ARQUITECTURA ───────────────────────────────────────────────────
+import { Bus }           from './eventBus.js';
+import { WeaponManager } from './weapons/weaponManager.js';
+import { SpatialHash }   from './spatialHash.js';
+import { ObjectPool }    from './objectPool.js';
+import { FogOfWar }      from './fogOfWar.js';
+import { buildPathGrid } from './pathfinding.js';
+import { createRPGModel } from './props/rpg_model.js';
 
 // -------------------------------------------------------------------
 // 1. SCENE, CAMERA, RENDERER
@@ -377,39 +377,8 @@ const gltfLoader = new GLTFLoader();
 
 // ── Modelo RPG persistente para câmara (deathmatch — sem pickup no mapa) ──────
 // Criado uma vez, nunca destruído. Sempre visible=false para que trocar(2) passe.
-const _rpgCamModel = (() => {
-    // IDÊNTICO ao createWeaponPickup de world_story.js — o lança-mísseis sci-fi do nível 1
-    const g = new THREE.Group();
-    const matBody   = new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.7, roughness: 0.3 });
-    const matDark   = new THREE.MeshStandardMaterial({ color: 0x444444, metalness: 0.8, roughness: 0.2 });
-    const matOrange = new THREE.MeshStandardMaterial({ color: 0xff5500, metalness: 0.3, roughness: 0.5 });
-    const matEnergy = new THREE.MeshStandardMaterial({ color: 0xff8800, emissive: new THREE.Color(0xff6600), emissiveIntensity: 3.0, roughness: 0.0, metalness: 0.0 });
-    const matGlow   = new THREE.MeshStandardMaterial({ color: 0xffaa00, emissive: new THREE.Color(0xff5500), emissiveIntensity: 2.0, transparent: true, opacity: 0.7 });
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.4, 8), matBody);
-    body.rotation.x = Math.PI / 2; g.add(body);
-    const capBack = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.18, 8), matDark);
-    capBack.rotation.x = Math.PI / 2; capBack.position.z = -0.79; g.add(capBack);
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.10, 1.2), matDark);
-    rail.position.set(0, 0.28, -0.1); g.add(rail);
-    for (const pz of [-0.3, 0.3]) {
-        const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.12, 6), matOrange);
-        bolt.position.set(0, 0.34, pz); g.add(bolt);
-    }
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.38, 0.28), matDark);
-    grip.position.set(0, -0.34, -0.2); g.add(grip);
-    for (const side of [-1, 1]) {
-        const vent = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.55), matOrange);
-        vent.position.set(side * 0.25, 0.05, 0.1); g.add(vent);
-    }
-    const muzzleRing = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.07, 8, 20), matDark);
-    muzzleRing.rotation.x = Math.PI / 2; muzzleRing.position.z = 0.72; g.add(muzzleRing);
-    const glowRing = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.04, 8, 20), matGlow);
-    glowRing.rotation.x = Math.PI / 2; glowRing.position.z = 0.74; g.add(glowRing);
-    const plasma = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 14), matEnergy);
-    plasma.position.z = 0.72; g.add(plasma);
-    g.visible = false; // "apanhado" por defeito → desbloqueia trocar(2)
-    return g;
-})();
+const _rpgCamModel = createRPGModel();
+_rpgCamModel.visible = false; // "apanhado" por defeito → desbloqueia trocar(2)
 
 let crateModelGLTF = null; // modelo de caixa pré-carregado para o deathmatch
 
@@ -724,8 +693,6 @@ function carregarMapa(mapId) {
         pathGrid = buildPathGrid(mapId, pathColliders);
     }, 50); // 50ms depois do spatial hash para não sobrecarregar o mesmo frame
 
-    // Emitir evento de mapa carregado (para GameState auto-save, etc.)
-    GS.salaAtual = salaAtual;
     Bus.emit('map:loaded', { mapId });
 
     // Trigger de regresso da sala secreta — guardado para deteção no loop
@@ -1044,14 +1011,6 @@ let levelCompleteAtivo = false;
 let levelSelectAtivo = false;
 let levelStartTime = 0;
 
-// ── GameState — sincronização inicial ────────────────────────────────────────
-// O GS é o objecto de estado centralizado. As variáveis locais (kills, playerHP,
-// etc.) continuam a existir por compatibilidade com o código existente; o GS
-// mantém-se em sincronismo através dos eventos e chamadas explícitas abaixo.
-// Tentar carregar save existente ao iniciar (só aplica dados se houver save)
-if (GS.hasSaveData()) {
-    console.log('[GameState] Save detectado:', GS.getSaveSummary());
-}
 
 // ── Sistemas globais de optimização ──────────────────────────────────────────
 /** Spatial Hash para colisões — reconstruído em carregarMapa(). */
@@ -1263,7 +1222,6 @@ function onBossGnomeDefeated() {
 
     Bus.emit('boss:defeated');
     Bus.emit('level:completed', { level: 3, kills, time: relogio?.elapsedTime - levelStartTime });
-    GS.reachLevel(4);
 }
 
 /**
@@ -1338,8 +1296,6 @@ function avancarSala() {
     if (salaAtual === 1) {
         Bus.emit('level:completed', { level: 1, kills, time: relogio.elapsedTime - levelStartTime });
         salaAtual = 2;
-        GS.salaAtual = 2;
-        GS.reachLevel(2);
         // Usar a sala de spawn dedicada se existir; caso contrário, centro da arena
         const spawnL2 = layout?.level2PlayerSpawn ?? (layout?.level2 ? new THREE.Vector3(layout.level2.x, 3, layout.level2.z) : level2Spawn);
         camara.position.copy(spawnL2);
@@ -1372,8 +1328,6 @@ function avancarSala() {
             carregarMapa('level3');
             atualizarReferenciasPickups();  // ← ADICIONADO: atualizar pickups incluindo blaster
             salaAtual = 3;
-            GS.salaAtual = 3;
-            GS.reachLevel(3);
             Bus.emit('level:started', { level: 3 });
             const spawn = layout?.spawn ? layout.spawn.clone() : new THREE.Vector3(0, 3, 4);
             camara.position.copy(spawn);
@@ -1391,7 +1345,6 @@ function avancarSala() {
             // Portal normal nível 2 → Deathmatch (pit room)
             carregarMapa('deathmatch');
             salaAtual = 4;
-            GS.salaAtual = 4;
             const spawn = layout?.spawn ? layout.spawn.clone() : new THREE.Vector3(0, 3, -25);
             camara.position.copy(spawn);
             for (const ini of inimigos) {
@@ -1435,10 +1388,6 @@ window.startLevel = function (level) {
     kills = 0;
     municaoShotgun = 30;
     municaoRPG = 0;
-    GS.reset();
-    GS.playerHP = playerHP;
-    GS.kills = kills;
-    GS.municaoShotgun = municaoShotgun;
     trocarArma(1);
 
     if (level === 1 || level === 2) {
@@ -1548,10 +1497,6 @@ function resetRunAndResume() {
 
     salaAtual = 0;
     portalUnlocked = false;
-    GS.reset();
-    GS.playerHP = playerHP;
-    GS.kills = kills;
-    GS.salaAtual = 0;
 
     carregarMapa('hub');
     const spawn = layout?.hub ? new THREE.Vector3(layout.hub.x, layout.hub.y || 3, layout.hub.z) : new THREE.Vector3(-150, 3, 0);
@@ -1865,8 +1810,6 @@ function onEnemyKilled(enemy, weaponKilled) {
     kills++;
     // Sincronizar com GameState (addKill usa o seu próprio contador interno;
     // aqui sincronizamos apenas o record e emitimos o evento)
-    GS.kills = kills;
-    if (kills > GS.bestKills) GS.bestKills = kills;
     Bus.emit('enemy:killed', { kills });
     atualizarHUD();
     if (somMorte.buffer) {
@@ -2454,7 +2397,6 @@ function levarDano(dano) {
     if (modoViagemAtivo) return;
     playerHP -= dano;
     playerHP = Math.max(0, playerHP);
-    GS.playerHP = playerHP;   // sincronizar com GameState
     Bus.emit('player:damaged', { amount: dano, hp: playerHP });
     atualizarHUD();
 
@@ -3530,7 +3472,6 @@ function loop() {
             if (!mk) { medkitsNoChao.splice(i, 1); continue; }
             if (distanciaHorizontal(camara.position, mk.position) < 2.2) {
                 playerHP = Math.min(100, playerHP + MEDKIT_HEAL);
-                GS.playerHP = playerHP;
                 Bus.emit('player:healed', { amount: MEDKIT_HEAL });
                 atualizarHUD();
                 removeMinimapIcon(mk.userData.minimapMarker);
@@ -3554,7 +3495,6 @@ function loop() {
             if (distanciaHorizontal(camara.position, hp.mesh.position) < 2.5) {
                 if (playerHP < 100) {
                     playerHP = Math.min(100, playerHP + 30);
-                    GS.playerHP = playerHP;
                     Bus.emit('player:healed', { amount: 30 });
                     atualizarHUD();
                     if (somAmmo.buffer) { if (somAmmo.isPlaying) somAmmo.stop(); somAmmo.play(); }
