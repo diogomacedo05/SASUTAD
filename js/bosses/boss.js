@@ -30,8 +30,8 @@ import { clone as skeletonClone } from 'SkeletonUtils';
 // O Boss não herda de Enemy para evitar conflitos de física/colisão — é uma classe independente
 export class Boss {
     constructor(x, y, z, scene) {
-        this.health    = 450;
-        this.maxHealth = 450;
+        this.health    = 650;
+        this.maxHealth = 650;
         this.speed     = 8.0;
         this.damage    = 25;
         this.scene     = scene;

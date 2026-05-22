@@ -69,6 +69,8 @@ export class SpatialHash {
                 c.updateMatrixWorld(false);
                 tmpBox.setFromObject(c);
                 box = tmpBox.clone();
+                // Guardar no cache para que inimigos (checkMovementCollision) possam usar
+                if (boxes) boxes[i] = box;
             }
             this._insert(c, box);
         }

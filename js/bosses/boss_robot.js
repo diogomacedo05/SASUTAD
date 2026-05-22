@@ -19,8 +19,8 @@ import { clone as skeletonClone } from 'SkeletonUtils';
 
 export class BossRobot {
     constructor(x, y, z, scene) {
-        this.health = 350;
-        this.maxHealth = 350;
+        this.health = 550;
+        this.maxHealth = 550;
         this.speed = 18.0;
         this.damage = 30;
         this.scene = scene;

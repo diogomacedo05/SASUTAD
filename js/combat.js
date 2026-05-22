@@ -264,75 +264,83 @@ export class Combat {
         const direction = new THREE.Vector3();
         this._camara.getWorldDirection(direction);
 
-        const pellets = 6;   // número de chumbo por disparo
-        const pelletDamage = 5;   // dano por chumbo (total máximo: 30 hp)
-        const spread = 0.03; // desvio máximo por eixo (cone de ~1.7°)
-        const range = 45;   // alcance máximo em unidades do mundo
+        const pellets      = 10;   // chumbo por disparo
+        const pelletDmgMax = 4;    // dano base por chumbo (máx 40 com todos a acertar)
+        const spread       = 0.12; // raio do cone circular (~7°)
+        const range        = 45;
+        const falloffMin   = 6.0;  // abaixo: 100% dano
+        const falloffMax   = 25.0; // acima: 10% dano
 
-        const baseDir = direction.clone().normalize();
+        // Dano com falloff por distância — aplicado por pellet
+        function dmgAt(dist) {
+            if (dist <= falloffMin) return pelletDmgMax;
+            if (dist >= falloffMax) return Math.max(1, Math.round(pelletDmgMax * 0.1));
+            const t = (dist - falloffMin) / (falloffMax - falloffMin);
+            return Math.max(1, Math.round(pelletDmgMax * (1.0 - 0.9 * t)));
+        }
+
+        const baseDir  = direction.clone().normalize();
+        // Vetores ortogonais da câmara para cone circular uniforme
+        const camRight = new THREE.Vector3().setFromMatrixColumn(this._camara.matrix, 0);
+        const camUp    = new THREE.Vector3().setFromMatrixColumn(this._camara.matrix, 1);
+
         const raycaster = new THREE.Raycaster();
         raycaster.far = range;
 
         const worldTargets = [...this._colliders];
 
-        let fezHit = false;
-        let primeiroHitPoint = null;
-        let primeiroImpactoMundo = null;
-        let dirPrimeiroImpacto = null;
+        // Acumular dano por alvo — aplica num único takeDamage() para evitar iframes do boss
+        const damageMap = new Map();
+        const hitDistMap = new Map(); // alvo → menor distância de impacto (para VFX)
 
-        const inimigos = this._getInimigos();
-        const boss = this._getBoss();
+        let fezHit = false;
+        let primeiroHitPoint    = null;
+        let primeiroImpactoMundo = null;
+        let dirPrimeiroImpacto  = null;
+
+        const inimigos  = this._getInimigos();
+        const boss      = this._getBoss();
         const bossRobot = this._getBossRobot();
         const bossGnome = this._getBossGnome();
 
         for (let k = 0; k < pellets; k++) {
-            // Direção do chumbo com dispersão aleatória
-            const pelletDir = new THREE.Vector3(
-                baseDir.x + (Math.random() - 0.5) * spread,
-                baseDir.y + (Math.random() - 0.5) * spread,
-                baseDir.z + (Math.random() - 0.5) * spread
-            ).normalize();
+            // Cone circular uniforme: ângulo aleatório + raio com sqrt para distribuição uniforme em área
+            const ang = Math.random() * Math.PI * 2;
+            const r   = Math.sqrt(Math.random()) * spread;
+            const pelletDir = baseDir.clone()
+                .addScaledVector(camRight, Math.cos(ang) * r)
+                .addScaledVector(camUp,    Math.sin(ang) * r)
+                .normalize();
 
             raycaster.set(this._camara.position, pelletDir);
 
-            // Colisão com o mundo: o ponto de impacto define a distância máxima do chumbo
             const hitWorld = raycaster.intersectObjects(worldTargets, true)[0] ?? null;
-            const maxDist = Math.min(range, hitWorld ? hitWorld.distance : Infinity);
+            const maxDist  = Math.min(range, hitWorld ? hitWorld.distance : Infinity);
 
-            // Caixa quebravel atingida pela shotgun?
             if (hitWorld?.object?.userData?.isBreakableCrate && !hitWorld.object.userData.broken) {
                 if (this._onCrateHit) this._onCrateHit(hitWorld.object);
             }
 
-            // Interseção raio-esfera analítica para detetar inimigos antes da parede
-            // Fórmula: |O + t*D - C|² = r²  →  t² + 2bt + c = 0  →  t = -b ± √(b²-c)
-            let bestEnemy = null;
-            let bestT = maxDist;
+            let bestTarget = null;
+            let bestT      = maxDist;
 
+            // Inimigos regulares (raio-esfera)
             for (const enemy of inimigos) {
                 if (!enemy || enemy.state === 'DEAD') continue;
-
                 const cy = enemy.container.position.y + (enemy.colliderOffsetY ?? 1.0);
-                // Reuse pre-allocated vectors — avoids 2 allocs per pellet per enemy
                 _cbtVec3B.set(enemy.container.position.x, cy, enemy.container.position.z);
-                const center = _cbtVec3B;
-                const r = enemy.colliderSphere?.radius ?? 0.8;
-
-                const oc = _cbtVec3C.subVectors(this._camara.position, center);
-                const b = oc.dot(pelletDir);        // projeção de oc na direção do raio
-                const c = oc.dot(oc) - r * r;       // |oc|² - r² (negativo = dentro da esfera)
-                const disc = b * b - c;                // discriminante
-                if (disc < 0) continue;                // raio passa ao lado da esfera
-
-                const tHit = -b - Math.sqrt(disc);     // interseção frontal (menor t)
-                if (tHit > 0 && tHit < bestT) {
-                    bestT = tHit;
-                    bestEnemy = enemy;
-                }
+                const r2  = enemy.colliderSphere?.radius ?? 0.8;
+                const oc  = _cbtVec3C.subVectors(this._camara.position, _cbtVec3B);
+                const b   = oc.dot(pelletDir);
+                const c   = oc.dot(oc) - r2 * r2;
+                const disc = b * b - c;
+                if (disc < 0) continue;
+                const tHit = -b - Math.sqrt(disc);
+                if (tHit > 0 && tHit < bestT) { bestT = tHit; bestTarget = enemy; }
             }
 
-            // Cilindro vertical do boss nível 1
-            if (!bestEnemy && boss && boss.state !== 'DEAD' && boss.isActive) {
+            // Boss nível 1 (cilindro vertical)
+            if (boss && boss.state !== 'DEAD' && boss.isActive) {
                 const bBase = boss.container.position.y;
                 const btHit = _rayCylinder(
                     this._camara.position, pelletDir,
@@ -340,84 +348,82 @@ export class Combat {
                     bBase + (boss.cylBottom ?? 0.1), bBase + (boss.cylTop ?? 5.8),
                     boss.cylRadius ?? 1.4
                 );
-                if (btHit < bestT) {
-                    fezHit = true;
-                    if (!primeiroHitPoint) primeiroHitPoint = this._camara.position.clone().addScaledVector(pelletDir, btHit);
-                    const eraVivo = boss.state !== 'DEAD';
-                    const dmgResult = boss.takeDamage(pelletDamage, 'shotgun');
-                    if (dmgResult === 'phase2') showBossMessage('bad_to_the_bone.mp3', 3.0);
-                    if (eraVivo && boss.state === 'DEAD') this._onBossDefeated();
-                }
+                if (btHit < bestT) { bestT = btHit; bestTarget = boss; }
             }
 
-            // Check raio-esfera para o boss robot do nível 2 (esfera raio 2.0)
-            if (!bestEnemy && bossRobot && bossRobot.state !== 'DEAD' && bossRobot.isActive) {
+            // BossRobot nível 2 (esfera)
+            if (bossRobot && bossRobot.state !== 'DEAD' && bossRobot.isActive) {
                 const rcy = bossRobot.container.position.y + bossRobot.colliderOffsetY;
                 _cbtVec3B.set(bossRobot.container.position.x, rcy, bossRobot.container.position.z);
-                const rr = bossRobot.colliderSphere?.radius ?? 2.0;
-                const roc = _cbtVec3C.subVectors(this._camara.position, _cbtVec3B);
-                const rb = roc.dot(pelletDir);
-                const rcc = roc.dot(roc) - rr * rr;
+                const rr   = bossRobot.colliderSphere?.radius ?? 2.0;
+                const roc  = _cbtVec3C.subVectors(this._camara.position, _cbtVec3B);
+                const rb   = roc.dot(pelletDir);
+                const rcc  = roc.dot(roc) - rr * rr;
                 const rdisc = rb * rb - rcc;
                 if (rdisc >= 0) {
                     const rtHit = -rb - Math.sqrt(rdisc);
-                    if (rtHit > 0 && rtHit < bestT) {
-                        fezHit = true;
-                        if (!primeiroHitPoint) primeiroHitPoint = this._camara.position.clone().addScaledVector(pelletDir, rtHit);
-                        const eraVivo = bossRobot.state !== 'DEAD';
-                        const dmgResult = bossRobot.takeDamage(pelletDamage, 'shotgun');
-                        if (dmgResult === 'phase2') showBossMessage('stonger.mp3', 2.5);
-                        if (eraVivo && bossRobot.state === 'DEAD') this._onBossRobotDefeated();
-                    }
+                    if (rtHit > 0 && rtHit < bestT) { bestT = rtHit; bestTarget = bossRobot; }
                 }
             }
 
-            // Check raio-esfera para o boss gnome do nível 3 (sala 5)
-            if (!bestEnemy && bossGnome && bossGnome.state !== 'DEAD' && bossGnome.isActive) {
+            // BossGnome nível 3 (esfera)
+            if (bossGnome && bossGnome.state !== 'DEAD' && bossGnome.isActive) {
                 const gcy = bossGnome.container.position.y + bossGnome.colliderOffsetY;
                 _cbtVec3B.set(bossGnome.container.position.x, gcy, bossGnome.container.position.z);
-                const gr = bossGnome.colliderSphere?.radius ?? 2.2;
-                const goc = _cbtVec3C.subVectors(this._camara.position, _cbtVec3B);
-                const gb = goc.dot(pelletDir);
-                const gcc = goc.dot(goc) - gr * gr;
+                const gr   = bossGnome.colliderSphere?.radius ?? 2.2;
+                const goc  = _cbtVec3C.subVectors(this._camara.position, _cbtVec3B);
+                const gb   = goc.dot(pelletDir);
+                const gcc  = goc.dot(goc) - gr * gr;
                 const gdisc = gb * gb - gcc;
                 if (gdisc >= 0) {
                     const gtHit = -gb - Math.sqrt(gdisc);
-                    if (gtHit > 0 && gtHit < bestT) {
-                        fezHit = true;
-                        if (!primeiroHitPoint) primeiroHitPoint = this._camara.position.clone().addScaledVector(pelletDir, gtHit);
-                        const eraVivo = bossGnome.state !== 'DEAD';
-                        const dmgResult = bossGnome.takeDamage(pelletDamage, 'shotgun');
-                        if (dmgResult === 'phase2') showBossMessage('🌿 GNOMO FASE 2 — ELE ENRAIVECEU! 🌿', 3.0);
-                        if (eraVivo && bossGnome.state === 'DEAD') { /* morte tratada via update() */ }
-                    }
+                    if (gtHit > 0 && gtHit < bestT) { bestT = gtHit; bestTarget = bossGnome; }
                 }
             }
 
-            if (bestEnemy) {
+            if (bestTarget) {
                 fezHit = true;
+                // VFX no ponto mais próximo atingido
                 if (!primeiroHitPoint) {
                     primeiroHitPoint = this._camara.position.clone().addScaledVector(pelletDir, bestT);
                 }
-                const eraVivo = bestEnemy.state !== 'DEAD';
-                bestEnemy.takeDamage(pelletDamage);
-                if (eraVivo && bestEnemy.state === 'DEAD') {
-                    this._onEnemyKilled(bestEnemy, 1);
+                // Acumular dano com falloff por distância
+                damageMap.set(bestTarget, (damageMap.get(bestTarget) ?? 0) + dmgAt(bestT));
+                if (!hitDistMap.has(bestTarget) || bestT < hitDistMap.get(bestTarget)) {
+                    hitDistMap.set(bestTarget, bestT);
                 }
             } else if (hitWorld && !primeiroImpactoMundo) {
                 primeiroImpactoMundo = hitWorld.point.clone();
-                dirPrimeiroImpacto = pelletDir.clone();
+                dirPrimeiroImpacto  = pelletDir.clone();
             }
         }
 
-        if (fezHit && primeiroHitPoint) {
-            showHitmarker();
+        // Aplicar dano acumulado — um único takeDamage() por alvo para contornar iframes dos bosses
+        for (const [target, totalDmg] of damageMap) {
+            const eraVivo = target.state !== 'DEAD';
+            if (target === boss) {
+                const dmgResult = boss.takeDamage(totalDmg, 'shotgun');
+                if (dmgResult === 'phase2') showBossMessage('bad_to_the_bone.mp3', 3.0);
+                if (eraVivo && boss.state === 'DEAD') this._onBossDefeated();
+            } else if (target === bossRobot) {
+                const dmgResult = bossRobot.takeDamage(totalDmg, 'shotgun');
+                if (dmgResult === 'phase2') showBossMessage('stonger.mp3', 2.5);
+                if (eraVivo && bossRobot.state === 'DEAD') this._onBossRobotDefeated();
+            } else if (target === bossGnome) {
+                const dmgResult = bossGnome.takeDamage(totalDmg, 'shotgun');
+                if (dmgResult === 'phase2') showBossMessage('🌿 GNOMO FASE 2 — ELE ENRAIVECEU! 🌿', 3.0);
+            } else {
+                target.takeDamage(totalDmg);
+                if (eraVivo && target.state === 'DEAD') this._onEnemyKilled(target, 1);
+            }
         }
 
+        if (fezHit && primeiroHitPoint) showHitmarker();
+
         return {
-            hitPoint: fezHit ? primeiroHitPoint : null,
+            hitPoint:    fezHit ? primeiroHitPoint : null,
             worldImpact: primeiroImpactoMundo,
-            worldDir: dirPrimeiroImpacto,
+            worldDir:    dirPrimeiroImpacto,
         };
     }
 

@@ -23,8 +23,8 @@ import { clone as skeletonClone } from 'SkeletonUtils';
 
 export class BossGnome {
     constructor(x, y, z, scene) {
-        this.health    = 500;
-        this.maxHealth = 500;
+        this.health    = 700;
+        this.maxHealth = 700;
         this.scene     = scene;
 
         // ── Estatísticas Fase 1 ──────────────────────────────────────────────

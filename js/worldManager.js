@@ -89,7 +89,10 @@ export class WorldManager {
         const { worldGroup, _extraGroup, torchLights } = this.currentResult;
         if (worldGroup) {
             worldGroup.traverse((obj) => {
-                if (obj.isMesh) {
+                // skipDispose: meshes de tochas usam geometrias/materiais partilhados a nível
+                // de módulo — não devem ser disposed, caso contrário o próximo mapa recebe
+                // recursos já destruídos (causa freeze/invisibilidade após transição de portal).
+                if (obj.isMesh && !obj.userData.skipDispose) {
                     obj.geometry.dispose();
                     if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
                     else if (obj.material) obj.material.dispose();
@@ -99,7 +102,7 @@ export class WorldManager {
         }
         if (_extraGroup) {
             _extraGroup.traverse((obj) => {
-                if (obj.isMesh) {
+                if (obj.isMesh && !obj.userData.skipDispose) {
                     obj.geometry.dispose();
                     if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
                     else if (obj.material) obj.material.dispose();

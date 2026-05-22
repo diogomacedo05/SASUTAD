@@ -121,29 +121,37 @@ export function createWallTorch(x, y, z, rotY, {
         }));
 
     // ── Geometria da tocha (geometrias reutilizadas do módulo) ────────────────
+    // userData.skipDispose = true → worldManager.unload() não chama dispose() nestes meshes,
+    // evitando destruir os recursos partilhados usados por todas as tochas.
     const support = new THREE.Mesh(_gSupport, matSupport);
     support.position.set(0, 0.2, 0.25);
+    support.userData.skipDispose = true;
     group.add(support);
 
     const stem = new THREE.Mesh(_gStem, _matIron);
     stem.position.set(0, 0.3, 0.35);
+    stem.userData.skipDispose = true;
     group.add(stem);
 
     const cup = new THREE.Mesh(_gCup, matCup);
     cup.position.set(0, 0.64, 0.35);
+    cup.userData.skipDispose = true;
     group.add(cup);
 
     const rim = new THREE.Mesh(_gRim, _matIron);
     rim.position.set(0, 0.73, 0.35);
     rim.rotation.x = Math.PI / 2;
+    rim.userData.skipDispose = true;
     group.add(rim);
 
     const flame = new THREE.Mesh(_gFlame, matFlame);
     flame.position.set(0, 0.92, 0.35);
+    flame.userData.skipDispose = true;
     group.add(flame);
 
     const ember = new THREE.Mesh(_gEmber, matEmber);
     ember.position.set(0, 0.74, 0.35);
+    ember.userData.skipDispose = true;
     group.add(ember);
 
     group.position.set(x, y, z);

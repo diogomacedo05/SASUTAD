@@ -87,6 +87,10 @@ export class PathGrid {
             c.updateMatrixWorld(false);
             box.setFromObject(c);
 
+            // Ignorar chãos (PlaneGeometry horizontal) e tetos — só paredes bloqueiam
+            if ((box.max.y - box.min.y) < 0.5) continue;
+            if (c.userData?.isCeiling) continue;
+
             // Converter box para coordenadas de célula
             const c1 = this._worldToCell(box.min.x, box.min.z);
             const c2 = this._worldToCell(box.max.x, box.max.z);

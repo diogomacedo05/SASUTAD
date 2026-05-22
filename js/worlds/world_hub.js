@@ -54,6 +54,7 @@ export function buildHub(scene) {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.25, d), mat);
         mesh.position.set(x, y + 0.125, z); // face inferior fica exatamente em y
         mesh.receiveShadow = true;
+        mesh.userData.isCeiling = true; // snapObjectToFloor ignora tetos (drops não vão para cima do mapa)
         tetos.push(mesh);
         colliders.push(mesh);
         return mesh;

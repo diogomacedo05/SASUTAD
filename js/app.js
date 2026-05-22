@@ -60,7 +60,7 @@ const nevoeiroOriginal = new THREE.FogExp2(0x000000, 0.02);
 cena.fog = nevoeiroOriginal;
 
 // FOV 75° é próximo do ângulo de visão Quake; near=0.01 evita z-fighting em pickups próximos.
-const camara = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.01, 1000);
+const camara = new THREE.PerspectiveCamera(120, window.innerWidth / window.innerHeight, 0.01, 1000);
 camara.position.set(-150, 6, -17);
 cena.add(camara);
 
@@ -1582,7 +1582,7 @@ const MEDKIT_HEAL = 25;
 function snapObjectToFloor(obj, x, z) {
     const ray = new THREE.Raycaster(new THREE.Vector3(x, 60, z), new THREE.Vector3(0, -1, 0), 0, 200);
     // Excluir portais e outros objetos com skipGroundRay para não aterrar em colisores fantasma
-    const hits = ray.intersectObjects([...colliders.filter(o => o?.userData?.skipGroundRay !== true), ...groundColliders], true);
+    const hits = ray.intersectObjects([...colliders.filter(o => !o?.userData?.skipGroundRay && !o?.userData?.isCeiling), ...groundColliders], true);
     const y = hits.length > 0 ? hits[0].point.y : 0;
 
     obj.position.set(x, y, z);
@@ -3740,11 +3740,13 @@ function loop() {
         }
     }
 
+    // t é partilhado por pêndulos, geysers e outras animações abaixo — deve ficar fora do if.
+    const t = relogio.elapsedTime;
+
     // Torch flickering — atualiza a cada 3 frames (20fps é suficiente para o efeito visual).
     // matEmber é agora partilhado por cor, logo não é atualizado aqui (emissão estática).
     // flameMesh.scale é por-mesh (não é material) — continua com variação independente por tocha.
     if (++_flickerFrame % 3 === 0) {
-        const t = relogio.elapsedTime;
         for (const torch of torchLights) {
             const px = torch.light?.position.x ?? 0;
             const pz = torch.light?.position.z ?? 0;
@@ -3987,8 +3989,8 @@ function loop() {
                 boss.container.visible = true;
                 if (bossSpawnPos) {
                     boss.arenaBounds = {
-                        minX: bossSpawnPos.x - 16, maxX: bossSpawnPos.x + 16,
-                        minZ: bossSpawnPos.z - 16, maxZ: bossSpawnPos.z + 16,
+                        minX: bossSpawnPos.x - 25, maxX: bossSpawnPos.x + 25,
+                        minZ: bossSpawnPos.z - 25, maxZ: bossSpawnPos.z + 25,
                     };
                 }
                 // Fechar a porta 2.5 s após o jogador entrar (não de imediato)
