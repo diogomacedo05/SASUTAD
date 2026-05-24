@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'GLTFLoader';
 import { RoomActivator } from '../lazyLevel.js';
+import { createWallTorch as _buildTorch } from '../props/torch.js';
 
 /**
  * Constrói o Nível 3 (Masmorra Infernal).
@@ -111,25 +112,20 @@ export function buildLevel3(scene) {
         _getTarget().add(mesh);
         return mesh;
     }
+    /**
+     * Level 3 usa meshes individuais (não batch) para manter compatibilidade com
+     * o lazy-loading por salas: cada group e PointLight ficam dentro do room group,
+     * sendo ocultados automaticamente quando a sala sai do raio do jogador.
+     * Materiais são agora partilhados via cache de props/torch.js (era 3 novos por chamada).
+     */
     function createWallTorch(x, y, z, rotY, lightColor = 0xff8833, withLight = true) {
-        const group = new THREE.Group();
-        const matSupport = new THREE.MeshStandardMaterial({ map: texWall, color: 0x555555, roughness: 0.9 });
-        const matIron = new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.8, roughness: 0.4 });
-        const matFlame = new THREE.MeshStandardMaterial({ color: lightColor, emissive: new THREE.Color(lightColor), emissiveIntensity: 1.5, transparent: true, opacity: 0.9 });
-
-        const support = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.4, 0.5), matSupport); support.position.set(0, 0.2, 0.25); group.add(support);
-        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.6), matIron); stem.position.set(0, 0.3, 0.35); group.add(stem);
-        const flame = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.28, 6), matFlame); flame.position.set(0, 0.92, 0.35); group.add(flame);
-
-        group.position.set(x, y, z); group.rotation.y = rotY; _getTarget().add(group);
-        if (withLight) {
-            const torchLight = new THREE.PointLight(lightColor, 2.0, 8);
-            torchLight.position.set(x + Math.sin(rotY) * 0.5, y + 0.9, z + Math.cos(rotY) * 0.5);
-            _getTarget().add(torchLight); // no grupo activo para ser limpo com a sala
-            torchLights.push({ light: torchLight, baseIntensity: 2.0, flameMesh: flame, emberMesh: null });
-        } else {
-            torchLights.push({ light: null, baseIntensity: 0, flameMesh: flame, emberMesh: null });
-        }
+        const { group, torchEntry } = _buildTorch(x, y, z, rotY, {
+            texWall, lightColor, withLight, lightRadius: 8,
+        });
+        _getTarget().add(group);
+        // Luz dentro do room group → fica oculta quando a sala é desativada
+        if (torchEntry.light) _getTarget().add(torchEntry.light);
+        torchLights.push(torchEntry);
         return group;
     }
 

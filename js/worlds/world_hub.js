@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createWallTorch as _buildTorch } from '../props/torch.js';
+import { TorchBatch } from '../props/torch.js';
 
 /**
  * Constrói o HUB principal (sala inicial Quake-style).
@@ -59,13 +59,10 @@ export function buildHub(scene) {
         colliders.push(mesh);
         return mesh;
     }
-    /** Wrapper local — delega construção ao módulo props/torch.js (radius 12 para o hub). */
+    /** Acumula no batch — InstancedMesh construído em _buildTorches() antes de scene.add. */
+    const _torchBatch = new TorchBatch();
     function createWallTorch(x, y, z, rotY, lightColor = 0xff8833) {
-        const { group, torchEntry } = _buildTorch(x, y, z, rotY, { texWall, lightColor, withLight: true, lightRadius: 12 });
-        worldGroup.add(group); // Deve estar no worldGroup para ser removido no unload
-        if (torchEntry.light) scene.add(torchEntry.light);
-        torchLights.push(torchEntry);
-        return group;
+        _torchBatch.add(x, y, z, rotY, { texWall, lightColor, withLight: true, lightRadius: 12 });
     }
 
     // --- Layout HUB ---
@@ -86,7 +83,7 @@ export function buildHub(scene) {
     addWall(30, 1, 16, hubX, 0.5, spawnZ, matWall);
     addWall(24, 1, 10, hubX, 1.5, hubZ - hubD / 2 + 5, matWall);
 
-    // Fontes
+    // Fontes / Leões
     const lionZ = spawnZ + 22;
     const matWater = new THREE.MeshStandardMaterial({ color: 0x2244aa, transparent: true, opacity: 0.8 });
     const matLava = new THREE.MeshBasicMaterial({ color: 0xff4400 });
@@ -96,6 +93,18 @@ export function buildHub(scene) {
     worldGroup.add(createFloor(10, 10, hubX + 25, 2.5, lionZ, matWall));
     addWall(10, 3, 10, hubX + 25, 1.5, lionZ, matWall);
     worldGroup.add(createFloor(8, 8, hubX + 25, 2.6, lionZ, matLava));
+
+    // Caixas de colisão invisíveis para os modelos GLB dos leões.
+    // O GLB é carregado de forma assíncrona em app.js (apenas na primeira vez),
+    // por isso estas caixas garantem colisão mesmo antes do modelo carregar
+    // e em carregamentos subsequentes do Hub (worldGroup é recriado a cada load).
+    const _matInvis = new THREE.MeshBasicMaterial({ visible: false });
+    const lionCollL = new THREE.Mesh(new THREE.BoxGeometry(3.5, 4.0, 3.5), _matInvis);
+    lionCollL.position.set(hubX - 25, 4.6, lionZ); // centro y=4.6 → cobre y=2.6–6.6
+    worldGroup.add(lionCollL); colliders.push(lionCollL);
+    const lionCollR = new THREE.Mesh(new THREE.BoxGeometry(3.5, 4.0, 3.5), _matInvis);
+    lionCollR.position.set(hubX + 25, 4.6, lionZ);
+    worldGroup.add(lionCollR); colliders.push(lionCollR);
 
     // Parede Sul + abertura para 3 corredores
     const wPart = 11, cw = 12;
@@ -136,6 +145,11 @@ export function buildHub(scene) {
     createWallTorch(hubX + 39.8, 5.0, hubZ + 15, -Math.PI / 2);
     createWallTorch(hubX - 11.5, 5.0, hubZ + 24.8, Math.PI);
     createWallTorch(hubX + 11.5, 5.0, hubZ + 24.8, Math.PI);
+
+    // Constrói InstancedMesh de todas as tochas e adiciona ao worldGroup
+    const { instanceGroup: _tIGH, torchLights: _batchLightsH } = _torchBatch.build(scene);
+    worldGroup.add(_tIGH);
+    torchLights.push(..._batchLightsH);
 
     scene.add(worldGroup);
 

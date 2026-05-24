@@ -136,8 +136,18 @@ export class Combat {
             .addScaledVector(shootDir, 1.0)
             .add(new THREE.Vector3(0, -0.25, 0));
 
-        const geometry = new THREE.CylinderGeometry(0.15, 0.15, 0.8, 8);
-        const material = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
+        // ── MÍSSIL — forma e cor do projétil ─────────────────────────────────
+        // CylinderGeometry(raioTopo, raioBase, COMPRIMENTO, nrFaces)
+        const geometry = new THREE.CylinderGeometry(
+            0.15,  // raio do topo  ← alterar (igual à base = projétil reto)
+            0.15,  // raio da base  ← alterar (se diferente do topo = cónico)
+            0.8,   // COMPRIMENTO DO MÍSSIL  ← alterar aqui (mais alto = míssil maior)
+            8      // nr de faces (8=octogonal, 16=mais redondo)
+        );
+        const material = new THREE.MeshBasicMaterial({
+            color: 0xffaa00,   // COR DO MÍSSIL (laranja)  ← alterar aqui
+            // Ex: 0xff0000 = vermelho | 0x00ff00 = verde | 0x0000ff = azul
+        });
         const missil = new THREE.Mesh(geometry, material);
         missil.position.copy(spawnPos);
         missil.quaternion.copy(this._camara.quaternion);

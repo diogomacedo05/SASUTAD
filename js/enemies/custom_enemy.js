@@ -35,6 +35,25 @@
  * Estende Enemy para reutilizar toda a lógica de IA (PATROL/CHASE/ATTACK/DEAD),
  * colisão e linha de visão. Sobrepõe setModel() e playAnimation() como no-ops
  * para impedir que o GLB do grunt substitua as primitivas.
+ *
+ * ─────────────────────────────────────────────────────────────────────────────
+ *  COMO ALTERAR PARA APRESENTAÇÃO
+ * ─────────────────────────────────────────────────────────────────────────────
+ *  COR   → mudar o valor hexadecimal em  color: 0xRRGGBB
+ *           Ex: 0x1e2030 = azul escuro | 0xc8880a = amarelo | 0xff0000 = vermelho
+ *
+ *  BRILHO → emissiveIntensity (0 = sem brilho, 3+ = muito brilhante)
+ *           emissive: new THREE.Color(0xRRGGBB) define a cor do brilho
+ *
+ *  TAMANHO das peças:
+ *   ConeGeometry(raio, ALTURA, nrFaces)
+ *   SphereGeometry(RAIO, segLargura, segAltura)
+ *   CylinderGeometry(raioTopo, raioBase, ALTURA, nrFaces)
+ *   BoxGeometry(LARGURA, ALTURA, PROFUNDIDADE)
+ *   TorusGeometry(RAIO, espessura, segTubo, segAnel)
+ *
+ *  POSIÇÃO → position.set(x, y, z)   (y positivo = mais alto; z positivo = à frente)
+ * ─────────────────────────────────────────────────────────────────────────────
  */
 
 import * as THREE from 'three';
@@ -77,98 +96,165 @@ export class StoneSentinel extends Enemy {
         texPanel.repeat.set(1, 1);
         texPanel.magFilter = THREE.NearestFilter;
 
-        // ── Materiais ──────────────────────────────────────────────────────────
-        const matPanel = new THREE.MeshStandardMaterial({      // textura importada
-            map: texPanel, color: 0xcccccc, roughness: 0.75, metalness: 0.45
+        // ── MATERIAIS ─────────────────────────────────────────────────────────
+        // Para mudar a cor de cada parte, alterar o valor em color: 0xRRGGBB
+
+        const matPanel = new THREE.MeshStandardMaterial({
+            map:       texPanel,   // textura do painel robótico (robot_panel.png)
+            color:     0xcccccc,   // COR DA TEXTURA (tinte sobre a imagem)  ← alterar aqui (0xffffff = textura natural)
+            roughness: 0.75,       // rugosidade (0 = liso brilhante, 1 = fosco)
+            metalness: 0.45,       // quanto brilha como metal (0 = plástico, 1 = espelho)
         });
-        const matMetal = new THREE.MeshStandardMaterial({      // nativo metal escuro
-            color: 0x1e2030, metalness: 0.92, roughness: 0.15
+        // matPanel usado em: cabeça, torso, peito, pélvis
+
+        const matMetal = new THREE.MeshStandardMaterial({
+            color:     0x1e2030,   // COR DO METAL (azulado escuro)  ← alterar aqui
+            metalness: 0.92,       // 0 = plástico, 1 = espelho metálico
+            roughness: 0.15,       // 0 = liso brilhante, 1 = fosco
         });
-        const matAccent = new THREE.MeshStandardMaterial({     // nativo amarelo industrial
-            color: 0xc8880a, metalness: 0.35, roughness: 0.55,
-            emissive: new THREE.Color(0x3a2000), emissiveIntensity: 0.5
+        // matMetal usado em: pescoço, braços, punhos, pernas, pés, spikes, ombreiras
+
+        const matAccent = new THREE.MeshStandardMaterial({
+            color:             0xc8880a,                    // COR DO ACENTO AMARELO  ← alterar aqui
+            metalness:         0.35,
+            roughness:         0.55,
+            emissive:          new THREE.Color(0x3a2000),   // cor do brilho suave  ← alterar aqui
+            emissiveIntensity: 0.5,   // INTENSIDADE DO BRILHO DO ACENTO  ← aumentar/diminuir
         });
-        this._matEye = new THREE.MeshStandardMaterial({        // nativo emissivo (animado)
-            color: 0xff0000,
-            emissive: new THREE.Color(0xff0000), emissiveIntensity: 3.0,
-            roughness: 0.05
+        // matAccent usado em: anel do olho, anel da cintura
+
+        this._matEye = new THREE.MeshStandardMaterial({
+            color:             0xff0000,                    // COR DO OLHO  ← alterar aqui (vermelho)
+            emissive:          new THREE.Color(0xff0000),   // COR DO BRILHO DO OLHO  ← alterar aqui
+            emissiveIntensity: 3.0,   // INTENSIDADE DO BRILHO DO OLHO  ← aumentar/diminuir
+            roughness:         0.05,
         });
-        this._matOrb = new THREE.MeshStandardMaterial({        // nativo emissivo (animado)
-            color: 0xcc0000,
-            emissive: new THREE.Color(0xbb0000), emissiveIntensity: 1.8,
-            roughness: 0.05
+        // _matEye pulsa automaticamente (emissiveIntensity varia com sin() em update())
+
+        this._matOrb = new THREE.MeshStandardMaterial({
+            color:             0xcc0000,                    // COR DO ORBE ORBITAL  ← alterar aqui
+            emissive:          new THREE.Color(0xbb0000),   // COR DO BRILHO DO ORBE  ← alterar aqui
+            emissiveIntensity: 1.8,   // INTENSIDADE DO BRILHO DO ORBE  ← aumentar/diminuir
+            roughness:         0.05,
         });
+        // _matOrb pulsa e orbita em torno do corpo (rotação contínua em update())
 
         const root = new THREE.Group();
 
-        // ── 1. Spike da cabeça (ConeGeometry — nativo metal) ──────────────────
+        // ── GEOMETRIAS (TAMANHOS) ─────────────────────────────────────────────
+        // Cada comentário indica qual parâmetro controla o tamanho de cada dimensão
+
+        // ── 1. Spike da cabeça (ConeGeometry — metal) ─────────────────────────
+        // ConeGeometry(raio, ALTURA, nrFaces)
         const headSpike = new THREE.Mesh(
-            new THREE.ConeGeometry(0.07, 0.42, 6), matMetal);
-        headSpike.position.set(0, 2.6, 0);
+            new THREE.ConeGeometry(
+                0.07,  // raio da base do cone  ← aumentar = spike mais grosso
+                0.42,  // ALTURA DO SPIKE  ← alterar aqui
+                6      // nr de faces (4=pirâmide, 6=hexagonal, 12=mais redondo)
+            ), matMetal);
+        headSpike.position.set(0, 2.6, 0);  // Y=2.6 = topo da cabeça
         root.add(headSpike);
 
         // ── 2. Cabeça (SphereGeometry — textura importada) ────────────────────
+        // SphereGeometry(RAIO, segLargura, segAltura)
         const head = new THREE.Mesh(
-            new THREE.SphereGeometry(0.43, 10, 8), matPanel);
-        head.position.set(0, 2.05, 0);
+            new THREE.SphereGeometry(
+                0.43,  // RAIO DA CABEÇA  ← aumentar = cabeça maior
+                10,    // segmentos horizontais (mais = esfera mais redonda)
+                8      // segmentos verticais
+            ), matPanel);
+        head.position.set(0, 2.05, 0);  // Y=2.05 = altura da cabeça
         root.add(head);
 
-        // ── 3. Anel do olho (TorusGeometry — nativo accent) ───────────────────
+        // ── 3. Anel do olho (TorusGeometry — accent amarelo) ──────────────────
+        // TorusGeometry(RAIO, espessura, segTubo, segAnel)
         const eyeRing = new THREE.Mesh(
-            new THREE.TorusGeometry(0.16, 0.045, 6, 10), matAccent);
-        eyeRing.position.set(0, 2.05, 0.41);
-        eyeRing.rotation.x = Math.PI / 2;
+            new THREE.TorusGeometry(
+                0.16,   // RAIO DO ANEL DO OLHO  ← aumentar = anel maior
+                0.045,  // espessura do anel  ← aumentar = anel mais grosso
+                6,
+                10
+            ), matAccent);
+        eyeRing.position.set(0, 2.05, 0.41);  // Z=0.41 = colado à frente da cabeça
+        eyeRing.rotation.x = Math.PI / 2;     // roda para ficar vertical (na frente da cabeça)
         root.add(eyeRing);
 
-        // ── 4. Olho (SphereGeometry — nativo emissivo, animado) ───────────────
+        // ── 4. Olho (SphereGeometry — emissivo vermelho, animado) ─────────────
         const eye = new THREE.Mesh(
-            new THREE.SphereGeometry(0.13, 8, 8), this._matEye);
-        eye.position.set(0, 2.05, 0.52);
+            new THREE.SphereGeometry(
+                0.13,  // RAIO DO OLHO  ← aumentar = olho maior
+                8, 8
+            ), this._matEye);
+        eye.position.set(0, 2.05, 0.52);  // Z=0.52 = à frente do anel do olho
         root.add(eye);
 
-        // ── 5-6. Espigões dorsais (ConeGeometry × 2 — nativo metal) ──────────
+        // ── 5-6. Espigões dorsais (ConeGeometry × 2 — metal) ─────────────────
         const spikeL = new THREE.Mesh(
-            new THREE.ConeGeometry(0.055, 0.32, 5), matMetal);
-        spikeL.position.set(-0.22, 1.92, -0.44);
+            new THREE.ConeGeometry(
+                0.055,  // raio dos espigões  ← alterar aqui
+                0.32,   // ALTURA DOS ESPIGÕES DORSAIS  ← alterar aqui
+                5
+            ), matMetal);
+        spikeL.position.set(-0.22, 1.92, -0.44);  // esquerdo, atrás da cabeça
         spikeL.rotation.x = Math.PI * 0.55;
         spikeL.rotation.z = 0.18;
         root.add(spikeL);
 
         const spikeR = new THREE.Mesh(
             new THREE.ConeGeometry(0.055, 0.32, 5), matMetal);
-        spikeR.position.set(0.22, 1.92, -0.44);
+        spikeR.position.set(0.22, 1.92, -0.44);   // direito, atrás da cabeça
         spikeR.rotation.x = Math.PI * 0.55;
         spikeR.rotation.z = -0.18;
         root.add(spikeR);
 
-        // ── 7. Pescoço (CylinderGeometry — nativo metal) ──────────────────────
+        // ── 7. Pescoço (CylinderGeometry — metal) ─────────────────────────────
+        // CylinderGeometry(raioTopo, raioBase, ALTURA, nrFaces)
         const neck = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.13, 0.19, 0.26, 8), matMetal);
+            new THREE.CylinderGeometry(
+                0.13,  // raio do topo (junto à cabeça)
+                0.19,  // raio da base (mais largo → pescoço cónico)  ← alterar aqui
+                0.26,  // ALTURA DO PESCOÇO  ← alterar aqui
+                8
+            ), matMetal);
         neck.position.set(0, 1.65, 0);
         root.add(neck);
 
         // ── 8. Torso (CylinderGeometry — textura importada) ───────────────────
         const torso = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.39, 0.46, 0.78, 10), matPanel);
+            new THREE.CylinderGeometry(
+                0.39,  // raio do topo do torso  ← alterar aqui
+                0.46,  // raio da base (mais largo = torso em V invertido)  ← alterar aqui
+                0.78,  // ALTURA DO TORSO  ← alterar aqui (mais alto = corpo mais comprido)
+                10     // nr de faces (mais = torso mais redondo)
+            ), matPanel);
         torso.position.set(0, 1.14, 0);
         root.add(torso);
 
         // ── 9. Peito (BoxGeometry — textura importada) ────────────────────────
+        // BoxGeometry(LARGURA, ALTURA, PROFUNDIDADE)
         const chest = new THREE.Mesh(
-            new THREE.BoxGeometry(0.54, 0.40, 0.16), matPanel);
-        chest.position.set(0, 1.20, 0.45);
+            new THREE.BoxGeometry(
+                0.54,  // LARGURA DO PEITO  ← alterar aqui
+                0.40,  // ALTURA DO PEITO   ← alterar aqui
+                0.16   // espessura da placa de peito  ← alterar aqui
+            ), matPanel);
+        chest.position.set(0, 1.20, 0.45);  // Z=0.45 = colado à frente do torso
         root.add(chest);
 
-        // ── 10-11. Ombreiras (BoxGeometry × 2 — nativo metal) ─────────────────
+        // ── 10-11. Ombreiras (BoxGeometry × 2 — metal) ────────────────────────
         const shldL = new THREE.Mesh(
-            new THREE.BoxGeometry(0.24, 0.15, 0.30), matMetal);
-        shldL.position.set(-0.52, 1.48, 0);
+            new THREE.BoxGeometry(
+                0.24,  // LARGURA DA OMBREIRA  ← alterar aqui
+                0.15,  // ALTURA DA OMBREIRA   ← alterar aqui
+                0.30   // PROFUNDIDADE DA OMBREIRA  ← alterar aqui
+            ), matMetal);
+        shldL.position.set(-0.52, 1.48, 0);  // X negativo = ombro esquerdo
         shldL.rotation.z = 0.22;
         root.add(shldL);
 
         const shldR = new THREE.Mesh(
             new THREE.BoxGeometry(0.24, 0.15, 0.30), matMetal);
-        shldR.position.set(0.52, 1.48, 0);
+        shldR.position.set(0.52, 1.48, 0);   // X positivo = ombro direito
         shldR.rotation.z = -0.22;
         root.add(shldR);
 
@@ -176,7 +262,12 @@ export class StoneSentinel extends Enemy {
         this._armLPivot = new THREE.Group();
         this._armLPivot.position.set(-0.46, 1.32, 0);
         const armL = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.09, 0.11, 0.72, 7), matMetal);
+            new THREE.CylinderGeometry(
+                0.09,  // raio do topo do braço
+                0.11,  // raio da base (ligeiramente mais largo)
+                0.72,  // COMPRIMENTO DO BRAÇO  ← alterar aqui
+                7
+            ), matMetal);
         armL.position.set(-0.20, -0.33, 0);
         armL.rotation.z = 0.30;
         this._armLPivot.add(armL);
@@ -191,58 +282,84 @@ export class StoneSentinel extends Enemy {
         this._armRPivot.add(armR);
         root.add(this._armRPivot);
 
-        // ── 14-15. Punhos (SphereGeometry × 2 — nativo metal) ─────────────────
+        // ── 14-15. Punhos (SphereGeometry × 2 — metal) ────────────────────────
         const fistL = new THREE.Mesh(
-            new THREE.SphereGeometry(0.14, 7, 7), matMetal);
-        fistL.position.set(-0.64, 0.79, 0);
+            new THREE.SphereGeometry(
+                0.14,  // RAIO DOS PUNHOS  ← aumentar = punhos maiores
+                7, 7
+            ), matMetal);
+        fistL.position.set(-0.64, 0.79, 0);  // X negativo = punho esquerdo
         root.add(fistL);
 
         const fistR = new THREE.Mesh(
             new THREE.SphereGeometry(0.14, 7, 7), matMetal);
-        fistR.position.set(0.64, 0.79, 0);
+        fistR.position.set(0.64, 0.79, 0);   // X positivo = punho direito
         root.add(fistR);
 
-        // ── 16. Anel da cintura (TorusGeometry — nativo accent) ───────────────
+        // ── 16. Anel da cintura (TorusGeometry — accent amarelo) ──────────────
+        // TorusGeometry(RAIO, espessura, segTubo, segAnel)
         const waist = new THREE.Mesh(
-            new THREE.TorusGeometry(0.45, 0.07, 8, 14), matAccent);
-        waist.rotation.x = Math.PI / 2;
+            new THREE.TorusGeometry(
+                0.45,  // RAIO DO ANEL DA CINTURA  ← aumentar = cintura mais larga
+                0.07,  // espessura do anel  ← aumentar = anel mais grosso
+                8,
+                14
+            ), matAccent);
+        waist.rotation.x = Math.PI / 2;  // roda 90° para ficar horizontal
         waist.position.set(0, 0.73, 0);
         root.add(waist);
 
         // ── 17. Pélvis (CylinderGeometry — textura importada) ─────────────────
         const pelvis = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.33, 0.25, 0.40, 8), matPanel);
+            new THREE.CylinderGeometry(
+                0.33,  // raio do topo (junto ao torso)
+                0.25,  // raio da base (mais estreito = pélvis cónica)  ← alterar aqui
+                0.40,  // ALTURA DA PÉLVIS  ← alterar aqui
+                8
+            ), matPanel);
         pelvis.position.set(0, 0.43, 0);
         root.add(pelvis);
 
-        // ── 18-19. Pernas (CylinderGeometry × 2 — nativo metal) ──────────────
+        // ── 18-19. Pernas (CylinderGeometry × 2 — metal) ─────────────────────
         const legL = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.10, 0.09, 0.56, 7), matMetal);
-        legL.position.set(-0.20, 0.02, 0);
+            new THREE.CylinderGeometry(
+                0.10,  // raio do topo da perna
+                0.09,  // raio da base (ligeiramente mais estreito)
+                0.56,  // COMPRIMENTO DAS PERNAS  ← alterar aqui
+                7
+            ), matMetal);
+        legL.position.set(-0.20, 0.02, 0);  // X negativo = perna esquerda
         root.add(legL);
 
         const legR = new THREE.Mesh(
             new THREE.CylinderGeometry(0.10, 0.09, 0.56, 7), matMetal);
-        legR.position.set(0.20, 0.02, 0);
+        legR.position.set(0.20, 0.02, 0);   // X positivo = perna direita
         root.add(legR);
 
-        // ── 20-21. Pés (BoxGeometry × 2 — nativo metal) ───────────────────────
+        // ── 20-21. Pés (BoxGeometry × 2 — metal) ─────────────────────────────
         const footL = new THREE.Mesh(
-            new THREE.BoxGeometry(0.22, 0.13, 0.33), matMetal);
-        footL.position.set(-0.20, -0.29, 0.07);
+            new THREE.BoxGeometry(
+                0.22,  // LARGURA DO PÉ  ← alterar aqui
+                0.13,  // ALTURA DO PÉ   ← alterar aqui
+                0.33   // COMPRIMENTO DO PÉ  ← alterar aqui (mais longo = pé maior)
+            ), matMetal);
+        footL.position.set(-0.20, -0.29, 0.07);  // X negativo = pé esquerdo
         root.add(footL);
 
         const footR = new THREE.Mesh(
             new THREE.BoxGeometry(0.22, 0.13, 0.33), matMetal);
-        footR.position.set(0.20, -0.29, 0.07);
+        footR.position.set(0.20, -0.29, 0.07);   // X positivo = pé direito
         root.add(footR);
 
-        // ── 22. Orbe energético (SphereGeometry — nativo emissivo, orbital) ───
+        // ── 22. Orbe energético (SphereGeometry — emissivo vermelho, orbital) ─
         this._orbGroup = new THREE.Group();
-        this._orbGroup.position.set(0, 0.76, 0);
+        this._orbGroup.position.set(0, 0.76, 0);  // Y=0.76 = altura da cintura
         const orb = new THREE.Mesh(
-            new THREE.SphereGeometry(0.13, 9, 9), this._matOrb);
-        orb.position.set(0.56, 0, 0);
+            new THREE.SphereGeometry(
+                0.13,  // RAIO DO ORBE  ← aumentar = orbe maior
+                9, 9   // suavidade (mais = esfera mais redonda)
+            ), this._matOrb);
+        orb.position.set(0.56, 0, 0);  // offset lateral — orbita ao rodar o grupo pai
         this._orbGroup.add(orb);
         root.add(this._orbGroup);
 

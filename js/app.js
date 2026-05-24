@@ -410,7 +410,16 @@ function carregarSom(caminho, loop = false, volume = 1.0) {
     return som;
 }
 
-const musicaMenu = carregarSom('./Sounds/musicamenuinicial.mp3', true, 0.5);
+// musicaMenu usa loader inline para poder chamar _tryPlayMenuMusic assim que o buffer carrega.
+// Os outros sons usam carregarSom genérico porque não precisam de auto-play.
+const musicaMenu = new THREE.Audio(listener);
+audioLoader.load('./Sounds/musicamenuinicial.mp3', (buf) => {
+    musicaMenu.setBuffer(buf);
+    musicaMenu.setLoop(true);
+    musicaMenu.setVolume(0.5);
+    // Tenta tocar imediatamente (funciona se o AudioContext já foi resumido pelo utilizador)
+    if (typeof _tryPlayMenuMusic === 'function') _tryPlayMenuMusic();
+}, undefined, (err) => console.warn('Erro ao carregar musica do menu:', err));
 const somTiroRPG = carregarSom('./Sounds/firerpg2.wav', false, 0.7);
 const somAmmo = carregarSom('./Sounds/pickammo.wav', false, 0.9);
 const somMorte = carregarSom('./Sounds/deathenmies.wav', false, 0.8);
@@ -484,8 +493,11 @@ let bossRobotPortalActive = false;      // true quando portal pós-robot aparece
 let bossRobotPhase2Enemies = [];        // inimigos invocados na fase 2 do robot (morrem com o boss)
 let returnTriggerRef = null;  // trigger de regresso à superfície (sala secreta subterrânea)
 let torchTriggerRef = null;  // hitbox da tocha da spawn room → teleporte backrooms
-let torchLights = [];  // { light, flameMesh, emberMesh, baseIntensity } — para flickering
+let torchLights = [];  // { light, baseIntensity, flameMesh?, emberMesh?, iFlame?, iEmber?, idx?, flameWX?, flameWY?, flameWZ?, rotY? }
 let _flickerFrame = 0; // contador para throttle do flickering (atualiza a cada 3 frames)
+// Object3D reutilizável para compor matrizes de InstancedMesh de chamas (evita alloc por frame)
+const _flameDummy    = new THREE.Object3D();
+const _needsMatUpd   = new Set(); // InstancedMesh que precisam instanceMatrix.needsUpdate = true
 // Referências a ícones individuais do minimap — permitem removê-los ao apanhar o item
 let markerWeapon = null;
 let markerAmmoRPG = null;
@@ -994,6 +1006,9 @@ gltfLoader.load('./Models/patan_dhoka_lion_-_nepal_heritage.glb', (gltf) => {
     colliders.push(lionR);
     colliderBoxes.push(new THREE.Box3().setFromObject(lionR));
 
+    // O spatialHash foi construído durante carregarMapa() antes deste callback asíncrono disparar.
+    // Reconstruir agora para incluir os leões — caso contrário colideComMundo() ignora-os.
+    spatialHash.rebuild(colliders, colliderBoxes);
     console.log('Modelos Leão carregados nas fontes!');
 }, undefined, (err) => {
     console.error('[SASUTAD] Falha ao carregar modelo:', './Models/patan_dhoka_lion_-_nepal_heritage.glb', err);
@@ -2651,11 +2666,21 @@ document.addEventListener('pointerlockchange', () => {
     ignorarProximoMouseMove = isLocked;
 });
 
-document.addEventListener('click', () => {
-    if (!jogoIniciado && musicaMenu && musicaMenu.buffer && !musicaMenu.isPlaying) {
+// Tenta reproduzir a música. O AudioContext começa sempre "suspended" nos browsers modernos —
+// é obrigatório chamar context.resume() após uma interação do utilizador antes de play().
+function _tryPlayMenuMusic() {
+    if (!musicaMenu.buffer || musicaMenu.isPlaying) return;
+    const ctx = listener.context;
+    if (ctx.state === 'suspended') {
+        ctx.resume().then(() => {
+            if (!musicaMenu.isPlaying) musicaMenu.play();
+        }).catch(() => {});
+    } else {
         musicaMenu.play();
     }
-}, { once: true });
+}
+document.addEventListener('click',   _tryPlayMenuMusic);
+document.addEventListener('keydown', _tryPlayMenuMusic);
 
 const startBtn = document.getElementById('start-btn');
 const menuContainer = document.getElementById('menu-container');
@@ -2682,7 +2707,9 @@ startBtn.addEventListener('click', () => {
 
     renderer.domElement.requestPointerLock();
 
-    if (musicaMenu.isPlaying) musicaMenu.stop();
+    // Remove os listeners de auto-play (música continua em loop durante o jogo)
+    document.removeEventListener('click',   _tryPlayMenuMusic);
+    document.removeEventListener('keydown', _tryPlayMenuMusic);
 });
 
 const controlsBtn = document.getElementById('controls-btn');
@@ -2870,10 +2897,14 @@ fIlum.add(guiParams, 'Luz Ambiente').onChange(v => luzAmbiente.visible = v);
 fIlum.add(guiParams, 'Luz Direcional').onChange(v => luzDirecional.visible = v);
 fIlum.add(guiParams, 'Luzes de Ponto').onChange(v => { luzPonto1.visible = v; luzPonto2.visible = v; });
 fIlum.add(guiParams, 'Tochas').onChange(v => {
+    const _seen = new Set();
     torchLights.forEach(t => {
         if (t.light) t.light.visible = v;
         if (t.flameMesh) t.flameMesh.visible = v;
         if (t.emberMesh) t.emberMesh.visible = v;
+        // InstancedMesh: um mesmo mesh partilhado por várias entradas — só definir uma vez
+        if (t.iFlame && !_seen.has(t.iFlame)) { t.iFlame.visible = v; _seen.add(t.iFlame); }
+        if (t.iEmber && !_seen.has(t.iEmber)) { t.iEmber.visible = v; _seen.add(t.iEmber); }
     });
 });
 
@@ -3080,10 +3111,13 @@ document.addEventListener('keydown', (e) => {
             const firstLight = torchLights.find(t => t.light);
             const torchesOn = firstLight ? firstLight.light.visible : true;
             const novoEstado = !torchesOn;
+            const _seen0 = new Set();
             torchLights.forEach(t => {
                 if (t.light) t.light.visible = novoEstado;
                 if (t.flameMesh) t.flameMesh.visible = novoEstado;
                 if (t.emberMesh) t.emberMesh.visible = novoEstado;
+                if (t.iFlame && !_seen0.has(t.iFlame)) { t.iFlame.visible = novoEstado; _seen0.add(t.iFlame); }
+                if (t.iEmber && !_seen0.has(t.iEmber)) { t.iEmber.visible = novoEstado; _seen0.add(t.iEmber); }
             });
             guiParams['Tochas'] = novoEstado;
             syncGuiLighting();
@@ -3743,21 +3777,37 @@ function loop() {
     // t é partilhado por pêndulos, geysers e outras animações abaixo — deve ficar fora do if.
     const t = relogio.elapsedTime;
 
-    // Torch flickering — atualiza a cada 3 frames (20fps é suficiente para o efeito visual).
-    // matEmber é agora partilhado por cor, logo não é atualizado aqui (emissão estática).
-    // flameMesh.scale é por-mesh (não é material) — continua com variação independente por tocha.
+    // Torch flickering — atualiza a cada 3 frames (~20 fps, suficiente para o efeito visual).
+    // Distance culling: tochas a mais de 30u do jogador são ignoradas.
+    // iFlame (InstancedMesh): chama estática — sem animação de escala (melhor FPS).
+    // flameMesh (level 3, individual): ainda animado em escala.
     if (++_flickerFrame % 3 === 0) {
+        const _cpx = camara.position.x;
+        const _cpz = camara.position.z;
+        const _CULL_SQ = 900; // 30² — distância máxima ao quadrado
+
         for (const torch of torchLights) {
-            const px = torch.light?.position.x ?? 0;
-            const pz = torch.light?.position.z ?? 0;
+            // Sem luz e sem chama individual → nada a atualizar
+            if (!torch.light && !torch.flameMesh) continue;
+
+            const px = torch.light?.position.x ?? torch.flameWX ?? 0;
+            const pz = torch.light?.position.z ?? torch.flameWZ ?? 0;
+
+            // Culling por distância
+            const dx = px - _cpx, dz = pz - _cpz;
+            if (dx * dx + dz * dz > _CULL_SQ) continue;
+
             const flicker = 0.7 + 0.3 * Math.sin(t * 7.3 + px)
                 + 0.15 * Math.sin(t * 13.1 + pz)
                 + 0.05 * Math.sin(t * 23.7);
             if (torch.light) torch.light.intensity = torch.baseIntensity * flicker;
+
             if (torch.flameMesh) {
+                // Level 3 (meshes individuais): anima escala da chama
                 torch.flameMesh.scale.y = 0.85 + 0.3 * Math.sin(t * 11.0 + px);
                 torch.flameMesh.scale.x = 0.9  + 0.1 * Math.sin(t * 9.0);
             }
+            // iFlame (InstancedMesh): chama estática — sem setMatrixAt por frame
         }
     }
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'GLTFLoader';
-import { createWallTorch as _buildTorch } from '../props/torch.js';
+import { TorchBatch } from '../props/torch.js';
 
 /**
  * Constrói o Nível 2 — Arena Quake + Extensão de Lava + Backrooms + Sala do Boss Robot.
@@ -59,13 +59,10 @@ export function buildLevel2(scene) {
         tetos.push(mesh); colliders.push(mesh);
         return mesh;
     }
-    /** Wrapper local — delega construção ao módulo props/torch.js. */
+    /** Acumula no batch — InstancedMesh construído em _buildTorches() antes de scene.add. */
+    const _torchBatch = new TorchBatch();
     function createWallTorch(x, y, z, rotY, lightColor = 0xff8833, withLight = true) {
-        const { group, torchEntry } = _buildTorch(x, y, z, rotY, { texWall, lightColor, withLight });
-        worldGroup.add(group);
-        if (torchEntry.light) scene.add(torchEntry.light);
-        torchLights.push(torchEntry);
-        return group;
+        _torchBatch.add(x, y, z, rotY, { texWall, lightColor, withLight });
     }
 
     // ── NÍVEL 2 — ARENA QUAKE ────────────────────────────────────────────────────
@@ -750,6 +747,11 @@ export function buildLevel2(scene) {
         [srX - srW / 2 + 1.5, 0, srZ,        Math.PI / 3],
         [srX - srW / 2 + 1.5, 0, extN - 4.5, Math.PI * 0.7],
     ], 0.85);
+
+    // Constrói InstancedMesh de todas as tochas e adiciona ao worldGroup
+    const { instanceGroup: _tIG2, torchLights: _batchLights2 } = _torchBatch.build(scene);
+    worldGroup.add(_tIG2);
+    torchLights.push(..._batchLights2);
 
     scene.add(worldGroup);
 

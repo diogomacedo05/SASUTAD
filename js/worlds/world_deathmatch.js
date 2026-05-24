@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createWallTorch as _buildTorch } from '../props/torch.js';
+import { TorchBatch } from '../props/torch.js';
 
 /**
  * Constrói a Deathmatch Arena — versão expandida com lava, plataformas e cobertura.
@@ -64,13 +64,10 @@ export function buildDeathmatch(scene) {
         tetos.push(mesh); colliders.push(mesh);
         return mesh;
     }
-    /** Wrapper local — delega construção ao módulo props/torch.js (radius 14 para arena grande). */
+    /** Acumula no batch — InstancedMesh construído em _buildTorches() antes de scene.add. */
+    const _torchBatch = new TorchBatch();
     function createWallTorch(x, y, z, rotY, lightColor = 0xff8833, withLight = true) {
-        const { group, torchEntry } = _buildTorch(x, y, z, rotY, { texWall, lightColor, withLight, lightRadius: 14 });
-        worldGroup.add(group);
-        if (torchEntry.light) scene.add(torchEntry.light);
-        torchLights.push(torchEntry);
-        return group;
+        _torchBatch.add(x, y, z, rotY, { texWall, lightColor, withLight, lightRadius: 14 });
     }
 
     // ── DIMENSÕES ────────────────────────────────────────────────────────────────
@@ -196,6 +193,11 @@ export function buildDeathmatch(scene) {
         scene.add(ll);
         torchLights.push({ light: ll, baseIntensity: 2.0, flameMesh: null, emberMesh: null });
     }
+
+    // Constrói InstancedMesh de todas as tochas e adiciona ao worldGroup
+    const { instanceGroup: _tIGDM, torchLights: _batchLightsDM } = _torchBatch.build(scene);
+    worldGroup.add(_tIGDM);
+    torchLights.push(..._batchLightsDM);
 
     scene.add(worldGroup);
 

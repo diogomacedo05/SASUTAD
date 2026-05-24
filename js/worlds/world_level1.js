@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'GLTFLoader';
-import { createWallTorch as _buildTorch } from '../props/torch.js';
+import { TorchBatch } from '../props/torch.js';
 import { createRPGModel } from '../props/rpg_model.js';
 
 /**
@@ -63,13 +63,10 @@ export function buildLevel1(scene) {
         tetos.push(mesh); colliders.push(mesh);
         return mesh;
     }
-    /** Wrapper local — delega construção ao módulo props/torch.js. */
+    /** Acumula no batch — InstancedMesh construído em _buildTorches() antes de scene.add. */
+    const _torchBatch = new TorchBatch();
     function createWallTorch(x, y, z, rotY, lightColor = 0xff8833, withLight = true) {
-        const { group, torchEntry } = _buildTorch(x, y, z, rotY, { texWall, lightColor, withLight });
-        worldGroup.add(group); // Deve estar no worldGroup para ser removido no unload
-        if (torchEntry.light) scene.add(torchEntry.light);
-        torchLights.push(torchEntry);
-        return group;
+        _torchBatch.add(x, y, z, rotY, { texWall, lightColor, withLight });
     }
     function createPillar(x, z, roomHeight) {
         const group = new THREE.Group();
@@ -593,6 +590,11 @@ export function buildLevel1(scene) {
     loadDecorProp('./ObjetosExportados/skull.glb', [
         [room3X + room3W / 2 - 1.5, 0, room3Z - 3.0, Math.PI / 2],
     ], 0.4);
+
+    // Constrói InstancedMesh de todas as tochas e adiciona ao worldGroup
+    const { instanceGroup: _tIG1, torchLights: _batchLights1 } = _torchBatch.build(scene);
+    worldGroup.add(_tIG1);
+    torchLights.push(..._batchLights1);
 
     scene.add(worldGroup);
 
