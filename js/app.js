@@ -1665,58 +1665,70 @@ function criarDropBlaster(x, z) {
     texPanel.wrapS = texPanel.wrapT = THREE.RepeatWrapping;
     texPanel.repeat.set(1, 1);
 
-    // ── Materiais nativos ─────────────────────────────────────────────────────────
-    // Corpo: textura importada + metal escuro
+    // ── MATERIAIS ─────────────────────────────────────────────────────────────────
+    // Para mudar a cor de cada parte: alterar color: 0xRRGGBB
+    // Para mudar o brilho emissivo: alterar emissiveIntensity (0 = sem brilho)
+
+    // Corpo: textura importada + metal azul
     const matBody = new THREE.MeshStandardMaterial({
-        map: texPanel, color: 0x2244aa,
-        metalness: 0.85, roughness: 0.25
+        map: texPanel,
+        color: 0x2244aa,        // COR DO CORPO (azul metálico) ← alterar aqui
+        metalness: 0.85,        // 0 = plástico, 1 = espelho metálico
+        roughness: 0.25,
     });
-    // Núcleo de energia: emissivo ciano (MeshStandardMaterial)
+    // Núcleo de energia: emissivo ciano
     const matCore = new THREE.MeshStandardMaterial({
-        color: 0x00ffee, emissive: new THREE.Color(0x00ccdd),
-        emissiveIntensity: 2.5, roughness: 0.05, metalness: 0.9,
-        transparent: true, opacity: 0.92
+        color:             0x00ffee,                    // COR DO NÚCLEO ← alterar aqui
+        emissive:          new THREE.Color(0x00ccdd),   // COR DO BRILHO ← alterar aqui
+        emissiveIntensity: 2.5,   // INTENSIDADE DO BRILHO DO NÚCLEO ← aumentar/diminuir
+        roughness: 0.05, metalness: 0.9,
+        transparent: true, opacity: 0.92,
     });
     // Anel metálico de contenção
     const matRing = new THREE.MeshStandardMaterial({
-        color: 0x111122, metalness: 0.95, roughness: 0.1
+        color: 0x111122,        // COR DO ANEL METÁLICO ← alterar aqui
+        metalness: 0.95, roughness: 0.1,
     });
     // Conector de alimentação (amarelo/dourado)
     const matConnector = new THREE.MeshStandardMaterial({
-        color: 0xffcc00, emissive: new THREE.Color(0xff8800),
-        emissiveIntensity: 1.2, metalness: 0.7, roughness: 0.3
+        color:             0xffcc00,                    // COR DO CONECTOR ← alterar aqui
+        emissive:          new THREE.Color(0xff8800),   // COR DO BRILHO DO CONECTOR ← alterar aqui
+        emissiveIntensity: 1.2, metalness: 0.7, roughness: 0.3,
     });
-    // Tampa traseira (metal escuro fosco)
+    // Tampa (metal escuro fosco)
     const matCap = new THREE.MeshStandardMaterial({
-        color: 0x333355, metalness: 0.6, roughness: 0.6
+        color: 0x333355,        // COR DAS TAMPAS ← alterar aqui
+        metalness: 0.6, roughness: 0.6,
     });
-    // Aviso de perigo — plano emissivo vermelho/amarelo (DoubleSide)
+    // Aviso de perigo (vermelho emissivo)
     const matWarn = new THREE.MeshStandardMaterial({
-        color: 0xff4400, emissive: new THREE.Color(0xff2200),
-        emissiveIntensity: 1.8, side: THREE.DoubleSide,
-        transparent: true, opacity: 0.85
+        color:             0xff4400,                    // COR DO PAINEL DE AVISO ← alterar aqui
+        emissive:          new THREE.Color(0xff2200),
+        emissiveIntensity: 1.8,
+        side: THREE.DoubleSide, transparent: true, opacity: 0.85,
     });
 
-    // ── 1. Corpo principal: CylinderGeometry com textura importada ────────────────
+    // ── GEOMETRIAS ────────────────────────────────────────────────────────────────
+    // Nota: o tamanho GERAL é controlado por g.scale.setScalar() no final ↓
+
+    // 1. Corpo principal: CylinderGeometry(raioTopo, raioBase, COMPRIMENTO, faces)
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.38, 10), matBody);
-    body.rotation.z = Math.PI / 2; // deitado em X
+    body.rotation.z = Math.PI / 2;
     g.add(body);
 
-    // ── 2. Tampa frontal: BoxGeometry metal escuro ────────────────────────────────
+    // 2-3. Tampas: BoxGeometry(ESPESSURA, largura, altura)
     const capFront = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.26, 0.26), matCap);
     capFront.position.x = 0.225;
     g.add(capFront);
-
-    // ── 3. Tampa traseira: BoxGeometry metal escuro ───────────────────────────────
     const capBack = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.26, 0.26), matCap);
     capBack.position.x = -0.225;
     g.add(capBack);
 
-    // ── 4. Núcleo de energia: SphereGeometry emissivo ────────────────────────────
+    // 4. Núcleo de energia: SphereGeometry(RAIO, segL, segA)
     const core = new THREE.Mesh(new THREE.SphereGeometry(0.10, 10, 8), matCore);
     g.add(core);
 
-    // ── 5. Dois anéis de contenção: TorusGeometry metal ──────────────────────────
+    // 5. Anéis de contenção: TorusGeometry(RAIO, espessura, segTubo, segAnel)
     for (const ox of [-0.10, 0.10]) {
         const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.022, 8, 16), matRing);
         ring.rotation.y = Math.PI / 2;
@@ -1724,7 +1736,7 @@ function criarDropBlaster(x, z) {
         g.add(ring);
     }
 
-    // ── 6. Quatro conectores de alimentação: ConeGeometry dourado ─────────────────
+    // 6. Conectores de alimentação: ConeGeometry(raio, ALTURA, faces)
     for (const [sy, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
         const conn = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.10, 6), matConnector);
         conn.position.set(0, sy * 0.135, sz * 0.135);
@@ -1732,13 +1744,13 @@ function criarDropBlaster(x, z) {
         g.add(conn);
     }
 
-    // ── 7. Painel de aviso lateral: PlaneGeometry emissivo ───────────────────────
+    // 7. Painel de aviso: PlaneGeometry(LARGURA, ALTURA)
     const warnPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.10), matWarn);
     warnPlane.rotation.y = Math.PI / 2;
     warnPlane.position.set(0, 0.16, 0);
     g.add(warnPlane);
 
-    // ── 8. Seis facetas hexagonais de ventilação: BoxGeometry fino ───────────────
+    // 8. Ventilações: BoxGeometry finas em volta
     const matVent = new THREE.MeshStandardMaterial({ color: 0x001133, metalness: 0.9, roughness: 0.1 });
     for (let i = 0; i < 6; i++) {
         const angle = (i / 6) * Math.PI * 2;
@@ -1747,6 +1759,11 @@ function criarDropBlaster(x, z) {
         vent.position.set(0, Math.cos(angle) * 0.125, Math.sin(angle) * 0.125);
         g.add(vent);
     }
+
+    // ── TAMANHO GERAL DO PICKUP DE MUNIÇÃO DO BLASTER ────────────────────────────
+    // Alterar o número abaixo para mudar o tamanho do modelo inteiro:
+    //   1.0 = tamanho original | 1.5 = 50% maior | 2.0 = dobro do tamanho
+    g.scale.setScalar(2.0); // TAMANHO DO BLASTER AMMO PICKUP ← alterar aqui
 
     snapObjectToFloor(g, x, z);
     g.position.y += 0.6;
@@ -1792,24 +1809,77 @@ function criarDropAmmoRPG(x, z) {
         g.add(clone);
     } else {
         // Recriar geometria idêntica ao createAmmoCrate de world_story.js
-        const matBody  = new THREE.MeshStandardMaterial({ color: 0x3a5f1a, roughness: 0.6, metalness: 0.4 });
-        const matNose  = new THREE.MeshStandardMaterial({ color: 0xcc2200, emissive: new THREE.Color(0x661100), emissiveIntensity: 0.6 });
-        const matFin   = new THREE.MeshStandardMaterial({ color: 0x1e3a0a, roughness: 0.8 });
-        const matNozzle= new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.9, roughness: 0.2 });
-        const body   = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.45, 10), matBody);
+
+        // ── MATERIAIS — cor e aparência de cada parte do foguete ────────────────
+        const matBody = new THREE.MeshStandardMaterial({
+            color: 0x3a5f1a,  // COR DO CORPO DO FOGUETE (verde escuro)  ← alterar aqui
+            roughness: 0.6,
+            metalness: 0.4
+        });
+        const matNose = new THREE.MeshStandardMaterial({
+            color:            0xcc2200,                // COR DA OGIVA (vermelho)  ← alterar aqui
+            emissive:         new THREE.Color(0x661100), // COR DO BRILHO DA OGIVA  ← alterar aqui
+            emissiveIntensity: 0.6                     // INTENSIDADE DO BRILHO (0 = sem brilho, 1+ = brilhante)  ← alterar aqui
+        });
+        const matFin = new THREE.MeshStandardMaterial({
+            color: 0x1e3a0a,  // COR DAS ALETAS (verde muito escuro)  ← alterar aqui
+            roughness: 0.8
+        });
+        const matNozzle = new THREE.MeshStandardMaterial({
+            color:     0x222222, // COR DO BOCAL (metal escuro)  ← alterar aqui
+            metalness: 0.9,
+            roughness: 0.2
+        });
+
+        // ── CORPO — cilindro principal do foguete ────────────────────────────────
+        // CylinderGeometry(raioTopo, raioBase, COMPRIMENTO, nrFaces)
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(
+            0.06,  // raio do topo    ← alterar
+            0.07,  // raio da base    ← alterar
+            0.45,  // COMPRIMENTO DO CORPO  ← alterar aqui
+            10
+        ), matBody);
         body.position.y = 0; g.add(body);
-        const nose   = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.15, 10), matNose);
+
+        // ── OGIVA — cone na ponta do foguete ─────────────────────────────────────
+        // ConeGeometry(RAIO, ALTURA, nrFaces)
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(
+            0.06,  // RAIO DA BASE DA OGIVA  ← alterar aqui
+            0.15,  // ALTURA DA OGIVA  ← alterar aqui
+            10
+        ), matNose);
         nose.position.y = 0.30; g.add(nose);
-        const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.055, 0.06, 8), matNozzle);
+
+        // ── BOCAL — cilindro na cauda do foguete ─────────────────────────────────
+        // CylinderGeometry(raioTopo, raioBase, ALTURA, nrFaces)
+        const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(
+            0.04,   // raio do topo   ← alterar
+            0.055,  // raio da base   ← alterar
+            0.06,   // ALTURA DO BOCAL  ← alterar aqui
+            8
+        ), matNozzle);
         nozzle.position.y = -0.255; g.add(nozzle);
+
+        // ── ALETAS — 3 caixas em volta da cauda (distribuídas 120° entre si) ────
+        // BoxGeometry(ESPESSURA, ALTURA, PROFUNDIDADE)
         for (let i = 0; i < 3; i++) {
-            const fin = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.10, 0.08), matFin);
+            const fin = new THREE.Mesh(new THREE.BoxGeometry(
+                0.025, // ESPESSURA DA ALETA  ← alterar aqui
+                0.10,  // ALTURA DA ALETA     ← alterar aqui
+                0.08   // PROFUNDIDADE DA ALETA ← alterar aqui
+            ), matFin);
             const angle = (i / 3) * Math.PI * 2;
             fin.position.set(Math.cos(angle) * 0.07, -0.17, Math.sin(angle) * 0.07);
             fin.rotation.y = -angle;
             g.add(fin);
         }
     }
+
+    // ── TAMANHO GERAL DO PICKUP DE MUNIÇÃO DO RPG ────────────────────────────────
+    // Alterar o número abaixo para mudar o tamanho do modelo inteiro:
+    //   1.0 = tamanho original | 1.5 = 50% maior | 2.0 = dobro do tamanho
+    g.scale.setScalar(2.0); // TAMANHO DO RPG AMMO PICKUP ← alterar aqui
+
     snapObjectToFloor(g, x, z);
     g.position.y += 0.6;
     g.userData = { active: true, pickupType: 'rpg', respawnTimer: 0, isExtraPickup: true, level: salaAtual, isDrop: true };
@@ -1912,19 +1982,50 @@ function onEnemyKilled(enemy, weaponKilled) {
 }
 
 function atualizarHUD() {
-    const hudHp = document.getElementById('hud-hp');
-    const hudAmmo = document.getElementById('hud-ammo');
-    const hudKill = document.getElementById('hud-kills');
+    const hudHp         = document.getElementById('hud-hp');
+    const hudAmmo       = document.getElementById('hud-ammo');
+    const hudKill       = document.getElementById('hud-kills');
+    // Ícone de arma — texto atualizado conforme a arma ativa
+    // Para mudar os rótulos: alterar as strings 'SG', 'RPG', 'LZR' abaixo
+    // Para mudar cor/tamanho do ícone: ver #hud-weapon-icon no CSS do index.html
+    const hudWeaponIcon = document.getElementById('hud-weapon-icon');
+
+    // ── Saúde ────────────────────────────────────────────────────────────
     if (hudHp) {
         hudHp.textContent = Math.max(0, playerHP);
+        // Classe 'low' ativa quando HP ≤ 30 → muda cor para vermelho (ver .hud-number.low no CSS)
         hudHp.classList.toggle('low', playerHP <= 30);
     }
+
+    // ── Munição + classe de tamanho ───────────────────────────────────────
+    // 'hud-number-xl' aumenta o tamanho do número — aplicada nas armas 2 e 3
+    // Para desativar: remover as linhas classList.add abaixo
+    // Para alterar o tamanho: ver .hud-number-xl { font-size } no CSS do index.html
     if (hudAmmo) {
-        if (armaAtual === 1) hudAmmo.textContent = municaoShotgun;
-        else if (armaAtual === 2) hudAmmo.textContent = municaoRPG;
-        else if (armaAtual === 3) hudAmmo.textContent = municaoBlaster;
-        else hudAmmo.textContent = '0';
+        if (armaAtual === 1) {
+            hudAmmo.textContent = municaoShotgun;
+            hudAmmo.classList.remove('hud-number-xl');   // tamanho normal (32px)
+        } else if (armaAtual === 2) {
+            hudAmmo.textContent = municaoRPG;
+            hudAmmo.classList.add('hud-number-xl');      // tamanho grande (48px) ← alterar em .hud-number-xl no CSS
+        } else if (armaAtual === 3) {
+            hudAmmo.textContent = municaoBlaster;
+            hudAmmo.classList.add('hud-number-xl');      // tamanho grande (48px) ← alterar em .hud-number-xl no CSS
+        } else {
+            hudAmmo.textContent = '0';
+            hudAmmo.classList.remove('hud-number-xl');
+        }
     }
+
+    // ── Ícone de arma (canto direito do HUD) ─────────────────────────────
+    if (hudWeaponIcon) {
+        if      (armaAtual === 1) hudWeaponIcon.textContent = 'SG';    // Shotgun     ← alterar texto aqui
+        else if (armaAtual === 2) hudWeaponIcon.textContent = 'RPG';   // Lança-mísseis ← alterar texto aqui
+        else if (armaAtual === 3) hudWeaponIcon.textContent = 'LZR';   // Blaster/Laser ← alterar texto aqui
+        else                      hudWeaponIcon.textContent = '—';
+    }
+
+    // ── Kills ────────────────────────────────────────────────────────────
     if (hudKill) hudKill.textContent = kills;
 }
 

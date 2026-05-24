@@ -414,6 +414,29 @@
 
         /* =============================================
            QUAKE-STYLE HUD
+           ─────────────────────────────────────────
+           COMO ALTERAR PARA APRESENTAÇÃO:
+
+           FUNDO DO HUD   → background em #quake-hud
+           BORDA DO HUD   → border-top: 3px solid #6b3d0e  (cor = #RRGGBB)
+
+           COR DOS NÚMEROS (vida, munição, kills):
+             .hud-number { color: #c87820 }   ← alterar o hex
+             .hud-number.low { color: #cc2200 } ← cor quando vida ≤ 30
+
+           TAMANHO DOS NÚMEROS:
+             .hud-number { font-size: 32px }  ← tamanho normal (shotgun)
+             .hud-number-xl { font-size: 48px } ← tamanho grande (RPG + Blaster)
+                                                   aumentar = número maior no ecrã
+
+           ÍCONE DE ARMA (canto direito):
+             #hud-weapon-icon { font-size: 14px }  ← tamanho do texto SG/RPG/LZR
+             #hud-weapon-icon { color: #c87820 }   ← cor do texto
+             O texto é atualizado dinamicamente em atualizarHUD() (app.js)
+
+           LABELS (HEALTH / KILLS / AMMO):
+             .hud-label { font-size: 7px }  ← tamanho das etiquetas
+             .hud-label { color: #7a4a18 }  ← cor das etiquetas
         ============================================= */
         #quake-hud {
             position: absolute;
@@ -425,7 +448,9 @@
             align-items: center;
             justify-content: space-between;
             padding: 0 24px;
+            /* FUNDO DO HUD ← alterar as cores do gradiente aqui */
             background: linear-gradient(180deg, #0e0600 0%, #1f0d03 35%, #160802 65%, #0e0600 100%);
+            /* BORDA SUPERIOR DO HUD ← alterar cor (ex: #ff3300 = vermelho vivo) */
             border-top: 3px solid #6b3d0e;
             box-shadow: inset 0 4px 12px rgba(0,0,0,0.8), 0 -2px 6px rgba(0,0,0,0.6);
             pointer-events: none;
@@ -439,9 +464,11 @@
             gap: 12px;
         }
 
+        /* Caixa de ícone (coração, ícone de arma) */
         .hud-icon {
             width: 52px;
             height: 52px;
+            /* COR DA BORDA DO ÍCONE ← alterar aqui */
             border: 2px solid #6b3d0e;
             background: #1a0800;
             display: flex;
@@ -451,26 +478,47 @@
             box-shadow: inset 0 0 8px rgba(0,0,0,0.8);
         }
 
+        /* Ícone de arma (direita do HUD) — mostra SG / RPG / LZR */
+        #hud-weapon-icon {
+            font-size: 14px;       /* TAMANHO DO TEXTO DO ÍCONE DE ARMA ← alterar aqui */
+            color: #c87820;        /* COR DO TEXTO (ex: #ff3300 = laranja vivo) ← alterar aqui */
+            letter-spacing: 1px;
+            flex-direction: column;
+            line-height: 1.2;
+        }
+
         .hud-stat {
             display: flex;
             flex-direction: column;
             gap: 2px;
         }
 
+        /* Labels pequenas (HEALTH / KILLS / AMMO) */
         .hud-label {
-            font-size: 7px;
-            color: #7a4a18;
+            font-size: 7px;        /* TAMANHO DAS ETIQUETAS ← alterar aqui */
+            color: #7a4a18;        /* COR DAS ETIQUETAS ← alterar aqui */
             letter-spacing: 2px;
         }
 
+        /* Número principal (vida, kills, munição shotgun) */
         .hud-number {
-            font-size: 32px;
-            color: #c87820;
+            font-size: 32px;       /* TAMANHO NORMAL DOS NÚMEROS ← alterar aqui */
+            color: #c87820;        /* COR DOS NÚMEROS ← alterar aqui (ex: #ffff00 = amarelo) */
             text-shadow: 0 0 10px rgba(200,120,32,0.6), 2px 2px 0 #000;
             line-height: 1;
         }
 
-        .hud-number.low { color: #cc2200; text-shadow: 0 0 10px rgba(200,30,0,0.7), 2px 2px 0 #000; }
+        /* Número grande — usado para RPG (arma 2) e Blaster (arma 3) */
+        .hud-number-xl {
+            font-size: 48px;       /* TAMANHO GRANDE DA MUNIÇÃO RPG/BLASTER ← alterar aqui */
+            /* Aumentar = número ocupa mais espaço; reduzir = número mais discreto */
+        }
+
+        /* Número em vermelho quando vida está baixa (≤ 30 HP) */
+        .hud-number.low {
+            color: #cc2200;        /* COR QUANDO VIDA BAIXA ← alterar aqui */
+            text-shadow: 0 0 10px rgba(200,30,0,0.7), 2px 2px 0 #000;
+        }
 
         .hud-divider {
             width: 2px;
@@ -738,13 +786,20 @@
             <div class="hud-divider"></div>
         </div>
 
-        <!-- Direita: Ammo -->
+        <!-- Direita: Ammo + ícone de arma -->
+        <!-- TAMANHO DO NÚMERO: .hud-number { font-size } ou .hud-number-xl { font-size } (CSS acima) -->
+        <!-- COR DO NÚMERO: .hud-number { color } (CSS acima) -->
         <div class="hud-block">
             <div class="hud-stat" style="align-items:flex-end;">
                 <div class="hud-label">AMMO</div>
+                <!-- O tamanho sobe para .hud-number-xl quando a arma ativa é RPG ou Blaster -->
+                <!-- (controlado por atualizarHUD() em app.js) -->
                 <div class="hud-number" id="hud-ammo">0</div>
             </div>
-            <div class="hud-icon">🔫</div>
+            <!-- Ícone de arma: texto atualizado em atualizarHUD() (app.js) -->
+            <!-- SG = Shotgun | RPG = Lança-mísseis | LZR = Blaster/Laser -->
+            <!-- COR e TAMANHO: ver #hud-weapon-icon no CSS acima -->
+            <div class="hud-icon" id="hud-weapon-icon">—</div>
         </div>
     </div>
 
