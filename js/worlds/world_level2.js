@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'GLTFLoader';
 import { TorchBatch } from '../props/torch.js';
+import { Bus } from '../eventBus.js';
 
 /**
  * Constrói o Nível 2 — Arena Quake + Extensão de Lava + Backrooms + Sala do Boss Robot.
@@ -53,7 +54,7 @@ export function buildLevel2(scene) {
     }
     function createCeiling(w, d, x, y, z, mat) {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.25, d), mat);
-        mesh.position.set(x, y + 0.125, z);
+        mesh.position.set(x, y + 0.25, z); // face inferior em y+0.125, acima do topo das paredes (evita Z-fighting)
         mesh.receiveShadow = true;
         mesh.userData.isCeiling = true;
         tetos.push(mesh); colliders.push(mesh);
@@ -132,7 +133,7 @@ export function buildLevel2(scene) {
     addWall(0.5, l2H, spRoomD, spRoomX - spRoomW / 2, l2H / 2, spRoomZ, matWall);
     addWall(0.5, l2H, spRoomD, spRoomX + spRoomW / 2, l2H / 2, spRoomZ, matWall);
     addWall(spRoomW, l2H, 0.5, spRoomX, l2H / 2, spRoomZ + spRoomD / 2, matWall);
-    createWallTorch(spRoomX, 5.0, spRoomZ + spRoomD / 2 - 0.2, Math.PI, 0xff2200, false);
+    createWallTorch(spRoomX, 5.0, spRoomZ + spRoomD / 2 - 0.2, Math.PI, 0xff2200);
 
     const torchTriggerMesh = new THREE.Mesh(
         new THREE.BoxGeometry(1.5, 2.5, 1.5),
@@ -338,11 +339,11 @@ export function buildLevel2(scene) {
     }
 
     // Tochas nas paredes oeste/este (corredor de lava)
-    createWallTorch(l2X - l2W / 2 + 0.2, 5.0, northWallZ - 10, Math.PI / 2, 0xff4400, true);
-    createWallTorch(l2X + l2W / 2 - 0.2, 5.0, northWallZ - 20, -Math.PI / 2, 0xff4400, true);
-    createWallTorch(l2X - l2W / 2 + 0.2, 5.0, northWallZ - 32, Math.PI / 2, 0xff4400, false);
-    createWallTorch(l2X + l2W / 2 - 0.2, 5.0, northWallZ - 44, -Math.PI / 2, 0xff4400, false);
-    createWallTorch(l2X - l2W / 2 + 0.2, 5.0, northWallZ - 56, Math.PI / 2, 0xff4400, true);
+    createWallTorch(l2X - l2W / 2 + 0.2, 5.0, northWallZ - 10, Math.PI / 2, 0xff4400);
+    createWallTorch(l2X + l2W / 2 - 0.2, 5.0, northWallZ - 20, -Math.PI / 2, 0xff4400);
+    createWallTorch(l2X - l2W / 2 + 0.2, 5.0, northWallZ - 32, Math.PI / 2, 0xff4400);
+    createWallTorch(l2X + l2W / 2 - 0.2, 5.0, northWallZ - 44, -Math.PI / 2, 0xff4400);
+    createWallTorch(l2X - l2W / 2 + 0.2, 5.0, northWallZ - 56, Math.PI / 2, 0xff4400);
 
     const lavaLight1 = new THREE.PointLight(0xff3300, 3.5, 40);
     lavaLight1.position.set(l2X, 2.5, northWallZ - 18);
@@ -372,8 +373,8 @@ export function buildLevel2(scene) {
     worldGroup.add(createFloor(srW, srD, srX, 0, srZ, matFloor));
     worldGroup.add(createCeiling(srW, srD, srX, l2H, srZ, matCeiling));
 
-    createWallTorch(srX - 13, 5.5, srN + 0.2, 0, 0xffbb55, true);
-    createWallTorch(srX + 13, 5.5, srN + 0.2, 0, 0xffbb55, false);
+    createWallTorch(srX - 13, 5.5, srN + 0.2, 0, 0xffbb55);
+    createWallTorch(srX + 13, 5.5, srN + 0.2, 0, 0xffbb55);
     const srLight = new THREE.PointLight(0xffcc66, 2.8, 35);
     srLight.position.set(srX, 5, srZ);
     scene.add(srLight);
@@ -505,11 +506,11 @@ export function buildLevel2(scene) {
     addWall(1, bossRoomH, bossRoomD, srX + bossRoomW / 2, bossWallCY, bossRoomZc, matWall);
 
     const bsSideW = (bossRoomW - stairOpenW) / 2;
-    addWall(bsSideW, bossRoomH, 1, srX - stairOpenW / 2 - bsSideW / 2, bossWallCY, bossRoomZS, matWall);
-    addWall(bsSideW, bossRoomH, 1, srX + stairOpenW / 2 + bsSideW / 2, bossWallCY, bossRoomZS, matWall);
-
-    addWall(bsSideW, bossFloorY, 1, srX - stairOpenW / 2 - bsSideW / 2, bossFloorY / 2, bossRoomZS, matWall);
-    addWall(bsSideW, bossFloorY, 1, srX + stairOpenW / 2 + bsSideW / 2, bossFloorY / 2, bossRoomZS, matWall);
+    // Parede sul da boss room — lado da abertura da escada
+    // Uma única parede do chão (y=0) ao teto (y=bossCeilY) em vez de dois pedaços coplanares
+    // (antes: bossRoomH + bossFloorY separados partilhavam face em y=bossFloorY → Z-fighting)
+    addWall(bsSideW, bossCeilY, 1, srX - stairOpenW / 2 - bsSideW / 2, bossCeilY / 2, bossRoomZS, matWall);
+    addWall(bsSideW, bossCeilY, 1, srX + stairOpenW / 2 + bsSideW / 2, bossCeilY / 2, bossRoomZS, matWall);
 
     for (const [px, pz] of [
         [srX - 20, bossRoomZS - 12],
@@ -552,20 +553,20 @@ export function buildLevel2(scene) {
     scene.add(bossLight2);
     torchLights.push({ light: bossLight2, baseIntensity: 2.5, flameMesh: null, emberMesh: null });
 
-    createWallTorch(srX - bossRoomW / 2 + 0.2, bossFloorY + 5.0, bossRoomZc - 15, Math.PI / 2, 0xff3300, true);
-    createWallTorch(srX + bossRoomW / 2 - 0.2, bossFloorY + 5.0, bossRoomZc - 15, -Math.PI / 2, 0xff3300, false);
-    createWallTorch(srX - bossRoomW / 2 + 0.2, bossFloorY + 5.0, bossRoomZc + 15, Math.PI / 2, 0xff3300, false);
-    createWallTorch(srX + bossRoomW / 2 - 0.2, bossFloorY + 5.0, bossRoomZc + 15, -Math.PI / 2, 0xff3300, true);
+    createWallTorch(srX - bossRoomW / 2 + 0.2, bossFloorY + 5.0, bossRoomZc - 15, Math.PI / 2, 0xff3300);
+    createWallTorch(srX + bossRoomW / 2 - 0.2, bossFloorY + 5.0, bossRoomZc - 15, -Math.PI / 2, 0xff3300);
+    createWallTorch(srX - bossRoomW / 2 + 0.2, bossFloorY + 5.0, bossRoomZc + 15, Math.PI / 2, 0xff3300);
+    createWallTorch(srX + bossRoomW / 2 - 0.2, bossFloorY + 5.0, bossRoomZc + 15, -Math.PI / 2, 0xff3300);
 
     const arenaLight = new THREE.PointLight(0xffddaa, 2.0, 18);
     arenaLight.position.set(l2X, 6, l2Z);
     scene.add(arenaLight);
     torchLights.push({ light: arenaLight, baseIntensity: 2.0, flameMesh: null, emberMesh: null });
 
-    createWallTorch(l2X - l2W / 2 + 0.2, 5.0, l2Z, Math.PI / 2, 0xff6600, true);
-    createWallTorch(l2X + l2W / 2 - 0.2, 5.0, l2Z, -Math.PI / 2, 0xff6600, false);
-    createWallTorch(l2X - l2W / 4, 5.0, l2Z + l2D / 2 - 0.2, Math.PI, 0xff6600, true);
-    createWallTorch(l2X + l2W / 4, 5.0, l2Z + l2D / 2 - 0.2, Math.PI, 0xff6600, false);
+    createWallTorch(l2X - l2W / 2 + 0.2, 5.0, l2Z, Math.PI / 2, 0xff6600);
+    createWallTorch(l2X + l2W / 2 - 0.2, 5.0, l2Z, -Math.PI / 2, 0xff6600);
+    createWallTorch(l2X - l2W / 4, 5.0, l2Z + l2D / 2 - 0.2, Math.PI, 0xff6600);
+    createWallTorch(l2X + l2W / 4, 5.0, l2Z + l2D / 2 - 0.2, Math.PI, 0xff6600);
 
     // ── ESCADARIA SECRETA ──────────────────────────────────────────────────────
     const stairZ0 = l2Z - l2D / 2 + 6;  // z=-18
@@ -624,19 +625,35 @@ export function buildLevel2(scene) {
         const bbox = new THREE.Box3().setFromObject(room);
         const yCorr = -bbox.min.y;
         room.position.set(stairX, secFloorY + yCorr, glbZ);
+        worldGroup.add(room);
+
+        // Atualizar matrizes mundo DEPOIS de adicionar ao worldGroup e definir position,
+        // para que os raycasts de colisão usem as coordenadas mundiais corretas.
+        room.updateMatrixWorld(true);
+
         room.traverse(child => {
             if (child.isMesh) {
                 child.frustumCulled = false;
                 child.castShadow = false;
                 child.receiveShadow = false;
+                // Adicionar cada mesh às colisões — paredes, chão e teto do GLB passam
+                // a bloquear o jogador e são detetados pelo raycaster de chão/paredes.
+                colliders.push(child);
             }
         });
-        worldGroup.add(room);
-        console.log('[world_level2] backrooms GLB | tamanho (2.5×):', bbox.getSize(new THREE.Vector3()));
+
+        // Avisar o app.js para reconstruir o spatialHash — o GLB carregou depois do
+        // hash ter sido construído, por isso os seus colliders estariam invisíveis ao sistema.
+        Bus.emit('colliders:rebuilt');
+
+        console.log('[world_level2] backrooms GLB | tamanho (2.5×):', bbox.getSize(new THREE.Vector3()),
+                    '| meshes de colisão:', gltf.scene.children.length);
     }, undefined, err => console.warn('[world_level2] original_backrooms.glb:', err));
 
     const portalH = 3.2;
     const portalCY = secFloorY + portalH / 2 + 0.05;
+    const portalX = 167;   // ← alterar aqui para mover o portal horizontalmente
+    const portalZ = -260;  // ← alterar aqui para mover o portal em profundidade
     const matReturn = new THREE.MeshStandardMaterial({
         color: 0x0088ff,
         emissive: new THREE.Color(0x0044ff),
@@ -644,18 +661,18 @@ export function buildLevel2(scene) {
         side: THREE.DoubleSide,
     });
     const returnMark = new THREE.Mesh(new THREE.PlaneGeometry(4, portalH), matReturn);
-    returnMark.position.set(stairX, portalCY, mainZ1);
+    returnMark.position.set(portalX, portalCY, portalZ);
     worldGroup.add(returnMark);
 
     const portalLight = new THREE.PointLight(0x2255ff, 4.0, 20);
-    portalLight.position.set(stairX, secFloorY + 2, mainZ1 + 1);
+    portalLight.position.set(portalX, secFloorY + 2, portalZ + 1);
     scene.add(portalLight);
 
     const returnTriggerMesh = new THREE.Mesh(
         new THREE.BoxGeometry(4, portalH + 1, 2.0),
         new THREE.MeshBasicMaterial({ visible: false })
     );
-    returnTriggerMesh.position.set(stairX, portalCY, mainZ1 + 0.5);
+    returnTriggerMesh.position.set(portalX, portalCY, portalZ + 0.5);
     worldGroup.add(returnTriggerMesh);
 
     // ── Props decorativos GLB ─────────────────────────────────────────────────────

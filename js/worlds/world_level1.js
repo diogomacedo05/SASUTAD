@@ -57,7 +57,7 @@ export function buildLevel1(scene) {
     }
     function createCeiling(w, d, x, y, z, mat) {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.25, d), mat);
-        mesh.position.set(x, y + 0.125, z); // face inferior fica exatamente em y
+        mesh.position.set(x, y + 0.25, z); // face inferior fica em y+0.125, acima do topo das paredes (evita Z-fighting)
         mesh.receiveShadow = true;
         mesh.userData.isCeiling = true;
         tetos.push(mesh); colliders.push(mesh);
@@ -411,7 +411,7 @@ export function buildLevel1(scene) {
     addWall(1, floor2H, room3D, room3X + room3W / 2, f2wallCY, room3Z, matWall);
 
     createWallTorch(room3X - room3W / 2 + 0.2, roomHeight + 3.5, room3Z, Math.PI / 2);
-    createWallTorch(room3X + room3W / 2 - 0.2, roomHeight + 3.5, room3Z, -Math.PI / 2, 0xff8833, false);
+    createWallTorch(room3X + room3W / 2 - 0.2, roomHeight + 3.5, room3Z, -Math.PI / 2);
 
     // --- CORREDOR DO 2º ANDAR → ARENA DO BOSS ---
     const bcD = 10;
@@ -458,8 +458,8 @@ export function buildLevel1(scene) {
     addWall(1, floor2H, baD, baX + baW / 2, f2wallCY, baCZ, matWall);
 
     createWallTorch(baX - baW / 2 + 0.2, roomHeight + 3.5, baCZ - baD / 4, Math.PI / 2, 0xdd1100);
-    createWallTorch(baX - baW / 2 + 0.2, roomHeight + 3.5, baCZ + baD / 4, Math.PI / 2, 0xdd1100, false);
-    createWallTorch(baX + baW / 2 - 0.2, roomHeight + 3.5, baCZ - baD / 4, -Math.PI / 2, 0xdd1100, false);
+    createWallTorch(baX - baW / 2 + 0.2, roomHeight + 3.5, baCZ + baD / 4, Math.PI / 2, 0xdd1100);
+    createWallTorch(baX + baW / 2 - 0.2, roomHeight + 3.5, baCZ - baD / 4, -Math.PI / 2, 0xdd1100);
     createWallTorch(baX + baW / 2 - 0.2, roomHeight + 3.5, baCZ + baD / 4, -Math.PI / 2, 0xdd1100);
 
     const bossAtmLight = new THREE.PointLight(0x550000, 1.8, 60);
@@ -487,15 +487,15 @@ export function buildLevel1(scene) {
     worldGroup.add(bossDoor);
     colliders.push(bossDoor);
 
-    // Tochas do nível 1 (4 com PointLight, 4 só visuais)
+    // Tochas do nível 1 (todas com PointLight)
     createWallTorch(room1X - room1W / 2 + 0.2, 5.0, room1Z - 8, Math.PI / 2);
-    createWallTorch(room1X - room1W / 2 + 0.2, 5.0, room1Z + 8, Math.PI / 2, 0xff8833, false);
-    createWallTorch(room1X + room1W / 2 - 0.2, 5.0, room1Z - 8, -Math.PI / 2, 0xff8833, false);
+    createWallTorch(room1X - room1W / 2 + 0.2, 5.0, room1Z + 8, Math.PI / 2);
+    createWallTorch(room1X + room1W / 2 - 0.2, 5.0, room1Z - 8, -Math.PI / 2);
     createWallTorch(room1X + room1W / 2 - 0.2, 5.0, room1Z + 8, -Math.PI / 2);
-    createWallTorch(corridorX - corridorW / 2 + 0.2, 5.0, corridorZ, Math.PI / 2, 0xff8833, false);
-    createWallTorch(corridorX + corridorW / 2 - 0.2, 5.0, corridorZ, -Math.PI / 2, 0xff8833, false);
+    createWallTorch(corridorX - corridorW / 2 + 0.2, 5.0, corridorZ, Math.PI / 2);
+    createWallTorch(corridorX + corridorW / 2 - 0.2, 5.0, corridorZ, -Math.PI / 2);
     createWallTorch(room2X - room2W / 2 + 0.2, 5.0, room2Z - 5, Math.PI / 2);
-    createWallTorch(room2X + room2W / 2 - 0.2, 5.0, room2Z - 5, -Math.PI / 2, 0xff8833, false);
+    createWallTorch(room2X + room2W / 2 - 0.2, 5.0, room2Z - 5, -Math.PI / 2);
 
     // Porta
     const doorWidth = corridorW - 0.25;

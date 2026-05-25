@@ -105,7 +105,7 @@ export function buildLevel3(scene) {
     }
     function createCeiling(w, d, x, y, z, mat) {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.25, d), mat);
-        mesh.position.set(x, y + 0.125, z);
+        mesh.position.set(x, y + 0.25, z); // face inferior em y+0.125, acima do topo das paredes (evita Z-fighting)
         mesh.receiveShadow = true;
         mesh.userData.isCeiling = true;
         tetos.push(mesh); _addCollider(mesh);

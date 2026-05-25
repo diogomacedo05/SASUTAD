@@ -52,7 +52,7 @@ export function buildHub(scene) {
     }
     function createCeiling(w, d, x, y, z, mat) {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.25, d), mat);
-        mesh.position.set(x, y + 0.125, z); // face inferior fica exatamente em y
+        mesh.position.set(x, y + 0.25, z); // face inferior fica em y+0.125, acima do topo das paredes (evita Z-fighting)
         mesh.receiveShadow = true;
         mesh.userData.isCeiling = true; // snapObjectToFloor ignora tetos (drops não vão para cima do mapa)
         tetos.push(mesh);

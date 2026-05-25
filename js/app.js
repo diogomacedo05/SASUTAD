@@ -384,9 +384,10 @@ _rpgCamModel.visible = true; // bloqueado por defeito — jogador precisa apanha
 
 let crateModelGLTF = null; // modelo de caixa pré-carregado para o deathmatch
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: false }); // antialias desligado → menos carga GPU
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
+renderer.setPixelRatio(1); // fixar a 1 — ecrãs retina renderizavam a 4× os pixels sem ganho visível
+renderer.shadowMap.enabled = false; // sombras desligadas → elimina 1 render pass completo por frame
 document.body.appendChild(renderer.domElement);
 renderer.domElement.style.position = 'absolute';
 renderer.domElement.style.top = '0';
@@ -494,7 +495,7 @@ let bossRobotPhase2Enemies = [];        // inimigos invocados na fase 2 do robot
 let returnTriggerRef = null;  // trigger de regresso à superfície (sala secreta subterrânea)
 let torchTriggerRef = null;  // hitbox da tocha da spawn room → teleporte backrooms
 let torchLights = [];  // { light, baseIntensity, flameMesh?, emberMesh?, iFlame?, iEmber?, idx?, flameWX?, flameWY?, flameWZ?, rotY? }
-let _flickerFrame = 0; // contador para throttle do flickering (atualiza a cada 3 frames)
+// _flickerFrame removido — flickering desativado para FPS estável
 // Object3D reutilizável para compor matrizes de InstancedMesh de chamas (evita alloc por frame)
 const _flameDummy    = new THREE.Object3D();
 const _needsMatUpd   = new Set(); // InstancedMesh que precisam instanceMatrix.needsUpdate = true
@@ -1037,6 +1038,10 @@ let levelStartTime = 0;
 // ── Sistemas globais de optimização ──────────────────────────────────────────
 /** Spatial Hash para colisões — reconstruído em carregarMapa(). */
 const spatialHash = new SpatialHash(12);
+
+// Reconstruir o spatialHash quando um GLB assíncrono adicionar novos colliders
+// (ex: backrooms GLB carrega depois do hash inicial ter sido construído)
+Bus.on('colliders:rebuilt', () => spatialHash.rebuild(colliders, colliderBoxes));
 
 /** PathGrid para IA de inimigos — reconstruído em carregarMapa(). */
 let pathGrid = null;
@@ -1784,9 +1789,19 @@ function criarDropShotgunAmmo(x, z) {
         clone.position.y = 0.1;
         g.add(clone);
     } else {
-        // Fallback visual: cilindro amarelo (shell)
-        const mat = new THREE.MeshStandardMaterial({ color: 0xffcc00, metalness: 0.7, roughness: 0.3 });
-        const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.18, 8), mat);
+        // ── MATERIAL — cor e aparência da shell de espingarda ────────────────
+        const mat = new THREE.MeshStandardMaterial({
+            color:     0xffcc00,  // COR DA SHELL (amarelo dourado)  ← alterar aqui
+            metalness: 0.7,       // brilho metálico (0 = plástico, 1 = espelho)  ← alterar aqui
+            roughness: 0.3,       // rugosidade (0 = liso, 1 = fosco)  ← alterar aqui
+        });
+        // ── CORPO DA SHELL — CylinderGeometry(raioTopo, raioBase, ALTURA, nrFaces) ──
+        const shell = new THREE.Mesh(new THREE.CylinderGeometry(
+            0.04,   // raio do topo  ← alterar aqui
+            0.04,   // raio da base (igual = cilindro reto; maior = cónico)  ← alterar aqui
+            0.18,   // ALTURA DA SHELL  ← alterar aqui
+            8       // nrFaces (8 = octógono, 16 = mais redondo)  ← alterar aqui
+        ), mat);
         g.add(shell);
     }
     snapObjectToFloor(g, x, z);
@@ -1997,20 +2012,16 @@ function atualizarHUD() {
         hudHp.classList.toggle('low', playerHP <= 30);
     }
 
-    // ── Munição + classe de tamanho ───────────────────────────────────────
-    // 'hud-number-xl' aumenta o tamanho do número — aplicada nas armas 2 e 3
-    // Para desativar: remover as linhas classList.add abaixo
-    // Para alterar o tamanho: ver .hud-number-xl { font-size } no CSS do index.html
+    // ── Munição ───────────────────────────────────────────────────────────
+    // Todas as armas usam o mesmo tamanho (32px via .hud-number) para consistência visual
     if (hudAmmo) {
+        hudAmmo.classList.remove('hud-number-xl');   // garante que nunca fica com tamanho xl
         if (armaAtual === 1) {
             hudAmmo.textContent = municaoShotgun;
-            hudAmmo.classList.remove('hud-number-xl');   // tamanho normal (32px)
         } else if (armaAtual === 2) {
             hudAmmo.textContent = municaoRPG;
-            hudAmmo.classList.add('hud-number-xl');      // tamanho grande (48px) ← alterar em .hud-number-xl no CSS
         } else if (armaAtual === 3) {
             hudAmmo.textContent = municaoBlaster;
-            hudAmmo.classList.add('hud-number-xl');      // tamanho grande (48px) ← alterar em .hud-number-xl no CSS
         } else {
             hudAmmo.textContent = '0';
             hudAmmo.classList.remove('hud-number-xl');
@@ -2018,11 +2029,13 @@ function atualizarHUD() {
     }
 
     // ── Ícone de arma (canto direito do HUD) ─────────────────────────────
+    // Cor por arma: SG = laranja, RPG = vermelho, LZR = ciano  ← alterar classes no CSS
     if (hudWeaponIcon) {
-        if      (armaAtual === 1) hudWeaponIcon.textContent = 'SG';    // Shotgun     ← alterar texto aqui
-        else if (armaAtual === 2) hudWeaponIcon.textContent = 'RPG';   // Lança-mísseis ← alterar texto aqui
-        else if (armaAtual === 3) hudWeaponIcon.textContent = 'LZR';   // Blaster/Laser ← alterar texto aqui
-        else                      hudWeaponIcon.textContent = '—';
+        hudWeaponIcon.classList.remove('weapon-sg', 'weapon-rpg', 'weapon-lzr');
+        if      (armaAtual === 1) { hudWeaponIcon.textContent = 'SG';  hudWeaponIcon.classList.add('weapon-sg');  }
+        else if (armaAtual === 2) { hudWeaponIcon.textContent = 'RPG'; hudWeaponIcon.classList.add('weapon-rpg'); }
+        else if (armaAtual === 3) { hudWeaponIcon.textContent = 'LZR'; hudWeaponIcon.classList.add('weapon-lzr'); }
+        else                      { hudWeaponIcon.textContent = '—'; }
     }
 
     // ── Kills ────────────────────────────────────────────────────────────
@@ -2669,7 +2682,7 @@ cena.add(luzAmbiente);
 
 const luzDirecional = new THREE.DirectionalLight(0xffffff, 0.5);
 luzDirecional.position.set(10, 20, 10);
-luzDirecional.castShadow = true;
+luzDirecional.castShadow = false; // sombras desligadas para FPS (shadowMap.enabled = false)
 cena.add(luzDirecional);
 
 const luzPonto1 = new THREE.PointLight(0xffaa55, 1.5, 50);
@@ -3878,39 +3891,8 @@ function loop() {
     // t é partilhado por pêndulos, geysers e outras animações abaixo — deve ficar fora do if.
     const t = relogio.elapsedTime;
 
-    // Torch flickering — atualiza a cada 3 frames (~20 fps, suficiente para o efeito visual).
-    // Distance culling: tochas a mais de 30u do jogador são ignoradas.
-    // iFlame (InstancedMesh): chama estática — sem animação de escala (melhor FPS).
-    // flameMesh (level 3, individual): ainda animado em escala.
-    if (++_flickerFrame % 3 === 0) {
-        const _cpx = camara.position.x;
-        const _cpz = camara.position.z;
-        const _CULL_SQ = 900; // 30² — distância máxima ao quadrado
-
-        for (const torch of torchLights) {
-            // Sem luz e sem chama individual → nada a atualizar
-            if (!torch.light && !torch.flameMesh) continue;
-
-            const px = torch.light?.position.x ?? torch.flameWX ?? 0;
-            const pz = torch.light?.position.z ?? torch.flameWZ ?? 0;
-
-            // Culling por distância
-            const dx = px - _cpx, dz = pz - _cpz;
-            if (dx * dx + dz * dz > _CULL_SQ) continue;
-
-            const flicker = 0.7 + 0.3 * Math.sin(t * 7.3 + px)
-                + 0.15 * Math.sin(t * 13.1 + pz)
-                + 0.05 * Math.sin(t * 23.7);
-            if (torch.light) torch.light.intensity = torch.baseIntensity * flicker;
-
-            if (torch.flameMesh) {
-                // Level 3 (meshes individuais): anima escala da chama
-                torch.flameMesh.scale.y = 0.85 + 0.3 * Math.sin(t * 11.0 + px);
-                torch.flameMesh.scale.x = 0.9  + 0.1 * Math.sin(t * 9.0);
-            }
-            // iFlame (InstancedMesh): chama estática — sem setMatrixAt por frame
-        }
-    }
+    // Torch flickering desativado — luzes estáticas para FPS estável.
+    // (Para reativar o efeito de piscar, restaurar o bloco de animação aqui.)
 
     // ── PÊNDULOS — animação sinusoidal + dano letal ao toque ────────────────────────
     // Cada pivotGroup roda em Z com Math.sin(t * freq + phase) * amplitude (PI/4 = 45°).

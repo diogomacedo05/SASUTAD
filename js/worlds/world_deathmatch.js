@@ -58,7 +58,7 @@ export function buildDeathmatch(scene) {
     }
     function createCeiling(w, d, x, y, z, mat = matCeiling) {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.25, d), mat);
-        mesh.position.set(x, y + 0.125, z); // face inferior fica exatamente em y
+        mesh.position.set(x, y + 0.25, z); // face inferior em y+0.125, acima do topo das paredes (evita Z-fighting)
         mesh.receiveShadow = true;
         mesh.userData.isCeiling = true;
         tetos.push(mesh); colliders.push(mesh);
@@ -164,20 +164,20 @@ export function buildDeathmatch(scene) {
 
     // ── TOCHAS (azuis — identidade visual do deathmatch) ─────────────────────────
     // 4 tochas nas paredes laterais, espaçadas
-    createWallTorch(dmX - HW + 0.2, 5, dmZ - 20, Math.PI / 2, 0x3399ff, true);
-    createWallTorch(dmX - HW + 0.2, 5, dmZ + 20, Math.PI / 2, 0x3399ff, false);
-    createWallTorch(dmX + HW - 0.2, 5, dmZ - 20, -Math.PI / 2, 0x3399ff, true);
-    createWallTorch(dmX + HW - 0.2, 5, dmZ + 20, -Math.PI / 2, 0x3399ff, false);
+    createWallTorch(dmX - HW + 0.2, 5, dmZ - 20, Math.PI / 2, 0x3399ff);
+    createWallTorch(dmX - HW + 0.2, 5, dmZ + 20, Math.PI / 2, 0x3399ff);
+    createWallTorch(dmX + HW - 0.2, 5, dmZ - 20, -Math.PI / 2, 0x3399ff);
+    createWallTorch(dmX + HW - 0.2, 5, dmZ + 20, -Math.PI / 2, 0x3399ff);
     // 4 tochas nas paredes norte/sul (fora da zona de lava)
-    createWallTorch(dmX - 20, 5, dmZ - HD + 0.2, 0, 0x3399ff, true);
-    createWallTorch(dmX + 20, 5, dmZ - HD + 0.2, 0, 0x3399ff, false);
-    createWallTorch(dmX - 20, 5, dmZ + HD - 0.2, Math.PI, 0x3399ff, false);
-    createWallTorch(dmX + 20, 5, dmZ + HD - 0.2, Math.PI, 0x3399ff, true);
+    createWallTorch(dmX - 20, 5, dmZ - HD + 0.2, 0, 0x3399ff);
+    createWallTorch(dmX + 20, 5, dmZ - HD + 0.2, 0, 0x3399ff);
+    createWallTorch(dmX - 20, 5, dmZ + HD - 0.2, Math.PI, 0x3399ff);
+    createWallTorch(dmX + 20, 5, dmZ + HD - 0.2, Math.PI, 0x3399ff);
     // Tochas nos pilares da coroa interna (laranja-vermelho para dar calor de arena)
-    createWallTorch(-24 + 1.6, 4, -24, -Math.PI / 4, 0xff5500, true);
-    createWallTorch( 24 - 1.6, 4, -24, -3 * Math.PI / 4, 0xff5500, false);
-    createWallTorch(-24 + 1.6, 4,  24,  Math.PI / 4, 0xff5500, false);
-    createWallTorch( 24 - 1.6, 4,  24,  3 * Math.PI / 4, 0xff5500, true);
+    createWallTorch(-24 + 1.6, 4, -24, -Math.PI / 4, 0xff5500);
+    createWallTorch( 24 - 1.6, 4, -24, -3 * Math.PI / 4, 0xff5500);
+    createWallTorch(-24 + 1.6, 4,  24,  Math.PI / 4, 0xff5500);
+    createWallTorch( 24 - 1.6, 4,  24,  3 * Math.PI / 4, 0xff5500);
 
     // ── LUZ AMBIENTE ─────────────────────────────────────────────────────────────
     // Luz azul central (identidade de deathmatch)

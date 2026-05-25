@@ -123,7 +123,8 @@ function _getOrCreate(cache, key, factory) {
 }
 
 // ── Budget de PointLights ─────────────────────────────────────────────────────
-// 6 luzes dinâmicas por cena. Tochas acima do limite são só emissivas.
+// Máx. luzes dinâmicas por cena. Tochas acima do limite ficam só emissivas (sem custo shader extra).
+// Aumentar = mais atmosfera, menos FPS. Diminuir = mais FPS, menos atmosfera.
 const MAX_TORCH_LIGHTS = 6;
 let _lightCount = 0;
 
