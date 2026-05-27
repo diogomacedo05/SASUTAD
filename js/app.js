@@ -14,6 +14,63 @@
  *
  * Importa: WorldManager, Enemy, Boss, hud.js, Combat
  * Não exporta símbolos (módulo de topo; define variáveis globais de estado).
+ *
+ * ════════════════════════════════════════════════════════════════════════════
+ * ÍNDICE DOS 5 REQUISITOS — onde encontrar cada um neste ficheiro
+ * ════════════════════════════════════════════════════════════════════════════
+ *
+ *  REQ. 1 — Objetos 3D com primitivas + texturas
+ *  ─────────────────────────────────────────────────────────────────────────
+ *  Linha   ~82   → playerMesh: CapsuleGeometry (corpo do jogador)
+ *  Linha  ~1719  → criarDropBlaster(): cápsula de energia com 9 primitivas
+ *                  (Cylinder, Box, Sphere, Torus, Cone, Plane)
+ *                  usa textura importada robot_panel.png no corpo
+ *  Linha  ~1840  → criarDropShotgunAmmo(): munição de shotgun com primitivas
+ *  Linha  ~1873  → criarDropAmmoRPG(): foguete RPG com primitivas
+ *  Outros ficheiros:
+ *    props/rpg_model.js     → modelo do lança-mísseis (100% primitivas nativas)
+ *    enemies/custom_enemy.js → Stone Sentinel (22 primitivas + textura robot_panel.png)
+ *    worlds/world_level1.js  → paredes/chãos com texturas importadas (wall_stone.png, floor.png)
+ *
+ *  REQ. 2 — Configuração de câmara (perspetiva + ortográfica)
+ *  ─────────────────────────────────────────────────────────────────────────
+ *  Linha   ~63   → PerspectiveCamera (câmara principal 1ª pessoa, FOV 50–120°)
+ *  Linha   ~71   → PerspectiveCamera (câmara da arma, FOV 75° fixo)
+ *  Linha   ~94   → OrthographicCamera (câmara do minimap, vista de topo)
+ *  Linha  ~2934  → slider FOV nas Definições → camara.fov + updateProjectionMatrix()
+ *
+ *  REQ. 3 — Configuração de luzes (vários tipos, toggleáveis)
+ *  ─────────────────────────────────────────────────────────────────────────
+ *  Linha  ~2727  → AmbientLight    (iluminação base global, toggle: 'Luz Ambiente')
+ *  Linha  ~2730  → DirectionalLight (luz solar + sombras,   toggle: 'Luz Direcional')
+ *  Linha  ~2745  → PointLight warm  (tom quente 0xffaa55,   toggle: 'Luzes de Ponto')
+ *  Linha  ~2750  → PointLight cool  (tom frio  0x55aaff,    toggle: 'Luzes de Ponto')
+ *  Linha  ~3075  → lil-gui: toggles individuais por tipo de luz (tecla I)
+ *  Linha  ~3110  → teclas 8/9: atalhos de teclado para ligar/desligar luzes
+ *  Tochas → props/torch.js: PointLight por tocha, toggle: 'Tochas' nas Definições
+ *
+ *  REQ. 4 — Interação com a cena (rato + teclado)
+ *  ─────────────────────────────────────────────────────────────────────────
+ *  Linha  ~2512  → wheel event:    roda do rato cicla entre armas
+ *  Linha  ~2528  → mousedown:      botão esquerdo dispara a arma atual
+ *  Linha  ~2930  → mousemove:      rotação da câmara (yaw/pitch) via Pointer Lock
+ *  Linha  ~3325  → keydown:        W/A/S/D mover | Space saltar | Shift correr
+ *                                  E interagir | I abrir menu | 1/2/3 trocar arma
+ *  Linha  ~3505  → keyup:          limpa flags de movimento
+ *
+ *  REQ. 5 — Animação (repetível)
+ *  ─────────────────────────────────────────────────────────────────────────
+ *  Linha  ~3655  → Head-bobbing:   câmara oscila em Y ao andar (Math.sin)
+ *  Linha  ~3749  → Pickups:        objetosAnimados[] rodam em Y+X a cada frame
+ *  Linha  ~3997  → Lava UV scroll: textura de lava desloca-se (ilusão de fluxo)
+ *  Linha  ~4179  → Pêndulos:       pivotGroups oscilam com Math.sin (loop infinito)
+ *  Outros ficheiros:
+ *    enemies/custom_enemy.js → olho pulsa (sin), orbe orbita, corpo oscila
+ *    enemies/enemy.js        → animações esqueléticas GLB (idle, walk, attack, death)
+ *    bosses/boss*.js         → animações esqueléticas dos 3 bosses
+ *    props/torch.js          → chama animada (InstancedMesh update por frame)
+ *
+ * ════════════════════════════════════════════════════════════════════════════
  */
 
 import * as THREE from 'three';
@@ -94,59 +151,82 @@ playerMesh.castShadow = false;
 playerMesh.receiveShadow = true;
 cena.add(playerMesh);
 
-// --- ORTHOGRAPHIC CAMERA (minimap) ---
-// Câmara ortográfica fixada no eixo Y, voltada para baixo, para renderizar o minimap.
-// O up vector aponta para -Z para que "norte" (Z negativo) fique na parte de cima do mapa.
-const tamanhoMapa = 60;
-const aspeto = window.innerWidth / window.innerHeight;
+// ═══════════════════════════════════════════════════════════════════════════
+// REQUISITO 2 — CÂMARA ORTOGRÁFICA (minimap, vista de topo)
+// A câmara ortográfica não tem perspetiva — objetos afastados não ficam
+// mais pequenos. Ideal para mapas e HUDs. Usada APENAS no minimap.
+// ═══════════════════════════════════════════════════════════════════════════
+const tamanhoMapa = 60; // ZOOM DO MINIMAP ← aumentar = vê mais área (mais afastado)
+                        //                   diminuir = zoom maior (área menor visível)
+                        // Exemplo: 40 = muito zoom | 60 = normal | 100 = muito afastado
+
+const aspeto = window.innerWidth / window.innerHeight; // rácio do ecrã (automático)
+
+// OrthographicCamera(left, right, top, bottom, near, far)
+// Os valores left/right/top/bottom definem a "janela" visível em unidades do mundo.
+// São calculados a partir de tamanhoMapa para manter as proporções do ecrã.
 const camaraOrtografica = new THREE.OrthographicCamera(
-    -tamanhoMapa * aspeto / 2, tamanhoMapa * aspeto / 2,
-    tamanhoMapa / 2, -tamanhoMapa / 2,
-    1, 1000
+    -tamanhoMapa * aspeto / 2,  // left  — limite esquerdo da janela
+     tamanhoMapa * aspeto / 2,  // right — limite direito  (aspeto = não distorcer)
+     tamanhoMapa / 2,           // top   — limite superior
+    -tamanhoMapa / 2,           // bottom — limite inferior
+    1,    // near — distância mínima de clip (não alterar)
+    1000  // far  — distância máxima de clip (deve ser > altura da câmara, que é 50)
 );
-camaraOrtografica.position.set(0, 50, 20);
-camaraOrtografica.lookAt(0, 0, 20);
-camaraOrtografica.up.set(0, 0, -1);
 
-let camaraAtiva = camara;
+camaraOrtografica.position.set(0, 50, 20); // posição inicial (Y=50: voa acima do mundo)
+                                            // No loop, X e Z são atualizados para seguir o jogador
+camaraOrtografica.lookAt(0, 0, 20);        // aponta para baixo (lookAt com mesmo X,Z mas Y=0)
+camaraOrtografica.up.set(0, 0, -1);        // "norte" do mapa = direção -Z (corredores vão para +Z)
+                                            // Mudar para (0,0,1) inverteria o mapa verticalmente
 
-// --- FOG OF WAR PERSISTENTE (minimap) ────────────────────────────────────────
-// Substituído pelo módulo FogOfWar (fogOfWar.js) que mantém um stampCanvas
-// com os pixels visitados — áreas já exploradas ficam sempre reveladas mesmo
-// quando o jogador se afasta. O fogPlane continua na layer 1 (só minimap).
-const fogSize = 400;  // dimensão em unidades do mundo que o plano cobre
+let camaraAtiva = camara; // câmara ativa no render principal — começa na perspetiva (1ª pessoa)
+
+// ═══════════════════════════════════════════════════════════════════════════
+// FOG OF WAR — névoa de guerra persistente no minimap
+// Módulo fogOfWar.js mantém um canvas 2D com as áreas já exploradas.
+// Quando o jogador anda, revela um círculo à sua volta.
+// Áreas reveladas ficam visíveis mesmo depois de o jogador se afastar.
+// ═══════════════════════════════════════════════════════════════════════════
+const fogSize = 400; // ÁREA COBERTA pelo fog em unidades do mundo
+                     // Deve ser >= ao tamanho total dos mapas para cobrir tudo
+                     // Aumentar se houver áreas do mapa sem fog (a negro no minimap)
+
 const fowSystem = new FogOfWar({
-    worldSize:    fogSize,
-    canvasSize:   1024,
-    revealRadius: 60,
-    persistent:   true,
+    worldSize:    fogSize, // deve ser igual a fogSize acima
+    canvasSize:   1024,    // resolução do canvas 2D (píxeis) — 512=baixa, 1024=normal, 2048=alta
+                           // Aumentar = fog mais nítido mas mais memória de GPU
+    revealRadius: 60,      // RAIO DE VISÃO ← unidades do mundo reveladas ao redor do jogador
+                           // Aumentar = revela mais área ao andar | Diminuir = área mais pequena
+    persistent:   true,    // true = áreas reveladas ficam visíveis (fog persistente)
+                           // false = só mostra o que está perto do jogador agora
 });
 
-// Criar o fogPlane usando a texture do novo sistema
+// Plano que exibe o fog — colocado acima de toda a geometria para ser visível no minimap
 const fogMat = new THREE.MeshBasicMaterial({
-    map: fowSystem.texture,
+    map:         fowSystem.texture, // textura gerada pelo FogOfWar (canvas → texture)
     transparent: true,
-    opacity: 0.98,
-    depthWrite: false,
+    opacity:     0.98,   // OPACIDADE DO FOG ← 1.0 = totalmente opaco (negro absoluto)
+                         //                    0.5 = semi-transparente (vê-se tudo sob o fog)
+    depthWrite:  false,  // não escreve no depth buffer (evita artefactos visuais)
 });
 const fogPlane = new THREE.Mesh(new THREE.PlaneGeometry(fogSize, fogSize), fogMat);
-fogPlane.rotation.x = -Math.PI / 2;
-// y=30 garante que o plano fica acima do teto mais alto do jogo (boss robot room ≈20u)
-// e não é ocultado por geometria opaca na câmara ortográfica (minimap)
-fogPlane.position.y = 30;
-fogPlane.layers.set(1);
-camaraOrtografica.layers.enable(1);
+fogPlane.rotation.x = -Math.PI / 2; // deitado horizontalmente (paralelo ao chão)
+fogPlane.position.y = 30;           // altitude do plano — deve estar acima de todo o mapa
+                                    // Aumentar se o fog desaparecer atrás de geometria alta
+fogPlane.layers.set(1);             // layer 1 = só visível na câmara ortográfica (minimap)
+camaraOrtografica.layers.enable(1); // ativa layer 1 na câmara ortográfica
 cena.add(fogPlane);
 fowSystem.attachToScene(cena, fogPlane);
 
-// Alias de compatibilidade — fogCanvas/fogCtx/fogTexture ainda usados em poucos sítios
+// Aliases mantidos por compatibilidade com código mais antigo neste ficheiro
 const fogCanvas  = fowSystem.fogCanvas;
 const fogCtx     = fowSystem.fogCtx;
 const fogTexture = fowSystem.texture;
 
 /**
- * Preenche o canvas do fog-of-war a negro, ocultando toda a área do mapa.
- * Chamado ao mudar de mapa para que o jogador descubra novamente o espaço.
+ * Apaga o fog-of-war (torna tudo negro novamente).
+ * Chamado em carregarMapa() para que o jogador explore o novo mapa do zero.
  */
 function resetFogOfWar() {
     fowSystem.reset();
@@ -1716,120 +1796,277 @@ function criarInstanciaMedkit() {
  *   • Materiais nativos Three.js (MeshStandardMaterial com metalness/roughness/emissive)
  *   • Textura importada (robot_panel.png) aplicada ao corpo principal
  */
+/**
+ * criarDropBlaster — Pickup de munição do Blaster (cápsula de energia sci-fi).
+ *
+ * ════════════════════════════════════════════════════════════════════════════
+ * ÍNDICE — onde está cada coisa nesta função
+ * ════════════════════════════════════════════════════════════════════════════
+ *
+ *  SECÇÃO               LINHA    O QUE É
+ *  ─────────────────────────────────────────────────────────────────────────
+ *  Textura importada    +10      TextureLoader carrega robot_panel.png
+ *  matBody              +20      Material do corpo (textura + azul metálico)
+ *  matCore              +28      Material do núcleo (emissivo ciano, brilha)
+ *  matRing              +38      Material dos anéis (metal espelho)
+ *  matConnector         +44      Material dos conectores (dourado brilhante)
+ *  matCap               +52      Material das tampas (azul escuro)
+ *  matWarn              +58      Material do aviso (laranja brilhante)
+ *  body                 +72      GEOMETRIA 1 — CylinderGeometry (corpo)
+ *  capFront / capBack   +82      GEOMETRIA 2-3 — BoxGeometry (tampas)
+ *  core                 +92      GEOMETRIA 4 — SphereGeometry (núcleo)
+ *  ring ×2              +100     GEOMETRIA 5-6 — TorusGeometry (anéis)
+ *  conn ×4              +110     GEOMETRIA 7 — ConeGeometry (conectores)
+ *  warnPlane            +122     GEOMETRIA 8 — PlaneGeometry (painel aviso)
+ *  vent ×6              +130     GEOMETRIA 9 — BoxGeometry (ventilações)
+ *  g.scale              +142     TAMANHO GERAL do modelo inteiro
+ *  objetosAnimados      +150     Entra na lista de animação do loop
+ *
+ * ════════════════════════════════════════════════════════════════════════════
+ * REQUISITOS CUMPRIDOS
+ * ════════════════════════════════════════════════════════════════════════════
+ *
+ *  REQUISITO 1 — Objetos 3D com primitivas + texturas
+ *    → 9 primitivas Three.js diferentes (Cylinder, Box, Sphere, Torus, Cone, Plane)
+ *    → Material nativo:   MeshStandardMaterial em todas as peças
+ *    → Textura importada: robot_panel.png no corpo principal (matBody.map)
+ *
+ *  REQUISITO 5 — Animação repetível
+ *    → objetosAnimados.push(g) no final desta função
+ *    → No loop principal (~linha 3600): rotation.y += delta (roda para sempre)
+ *    → Para "repetir": recarregar o mapa reinicia todos os pickups
+ *
+ * ════════════════════════════════════════════════════════════════════════════
+ * REQUISITO 1 — Construção de objetos 3D complexos com primitivas Three.js
+ *   Este objeto é construído INTEIRAMENTE com primitivas básicas (sem GLB).
+ *   Usa DOIS tipos de materiais conforme o requisito:
+ *     a) Material nativo     → MeshStandardMaterial (cor, metalness, roughness)
+ *     b) Textura importada   → robot_panel.png aplicada no corpo principal
+ *
+ *   Primitivas usadas (8 no total):
+ *     1. CylinderGeometry → corpo principal horizontal (cápsula)
+ *     2. BoxGeometry      → tampa frontal
+ *     3. BoxGeometry      → tampa traseira
+ *     4. SphereGeometry   → núcleo de energia (emissivo, brilha no escuro)
+ *     5. TorusGeometry    → anel de contenção esquerdo
+ *     6. TorusGeometry    → anel de contenção direito
+ *     7. ConeGeometry ×4  → conectores de alimentação nos 4 cantos
+ *     8. PlaneGeometry    → painel de aviso de perigo (laranja)
+ *     9. BoxGeometry ×6   → grelhas de ventilação em redor do corpo
+ *
+ * REQUISITO 5 — Animação
+ *   O grupo 'g' é adicionado a objetosAnimados[].
+ *   No loop principal (app.js ~linha 3600), todos os objetos nesse array
+ *   rodam continuamente no eixo Y (rotation.y += delta).
+ *   A animação repete indefinidamente — o jogador pode sair e voltar à sala
+ *   e o pickup continua a rodar.
+ * ════════════════════════════════════════════════════════════════════════════
+ *
+ * @param {number} x  — posição X no mundo
+ * @param {number} z  — posição Z no mundo
+ */
 function criarDropBlaster(x, z) {
     const g = new THREE.Group();
 
-    // ── Textura importada (robot_panel.png) ──────────────────────────────────────
+    // ════════════════════════════════════════════════════════════════════════
+    // TEXTURA IMPORTADA (Requisito 1b)
+    // Carrega robot_panel.png do disco e aplica no corpo principal.
+    // Para usar outra textura: mudar o caminho './Images/robot_panel.png'
+    // ════════════════════════════════════════════════════════════════════════
     const _tl = new THREE.TextureLoader();
     const texPanel = _tl.load('./Images/robot_panel.png');
-    texPanel.wrapS = texPanel.wrapT = THREE.RepeatWrapping;
-    texPanel.repeat.set(1, 1);
+    texPanel.wrapS = texPanel.wrapT = THREE.RepeatWrapping; // textura repete-se
+    texPanel.repeat.set(1, 1); // 1×1 = sem repetição; 2×2 = repete 2 vezes em cada eixo
 
-    // ── MATERIAIS ─────────────────────────────────────────────────────────────────
-    // Para mudar a cor de cada parte: alterar color: 0xRRGGBB
-    // Para mudar o brilho emissivo: alterar emissiveIntensity (0 = sem brilho)
+    // ════════════════════════════════════════════════════════════════════════
+    // MATERIAIS NATIVOS (Requisito 1a)
+    // MeshStandardMaterial usa iluminação PBR (Physically Based Rendering).
+    //
+    // Propriedades que podes alterar:
+    //   color: 0xRRGGBB         → cor da superfície (ex: 0xff0000 = vermelho)
+    //   metalness: 0.0 a 1.0    → 0 = plástico fosco, 1 = espelho metálico
+    //   roughness: 0.0 a 1.0    → 0 = liso brilhante, 1 = rugoso sem reflexo
+    //   emissive: 0xRRGGBB      → cor da luz que o objeto emite (brilha no escuro)
+    //   emissiveIntensity: N    → intensidade do brilho (0 = sem brilho, 5 = muito intenso)
+    //   transparent: true       → ativa transparência
+    //   opacity: 0.0 a 1.0      → 0 = invisível, 1 = sólido
+    // ════════════════════════════════════════════════════════════════════════
 
-    // Corpo: textura importada + metal azul
+    // Corpo principal: textura robot_panel.png + tinte azul metálico
     const matBody = new THREE.MeshStandardMaterial({
-        map: texPanel,
-        color: 0x66aaff,        // COR DO CORPO (azul claro) ← alterar aqui
-        metalness: 0.85,        // 0 = plástico, 1 = espelho metálico
-        roughness: 0.25,
+        map:       texPanel,   // ← textura importada aplicada aqui
+        color:     0x66aaff,   // COR DO CORPO ← alterar (0x66aaff=azul claro, 0xff0000=vermelho)
+        metalness: 0.85,       // muito metálico
+        roughness: 0.25,       // superfície quase lisa
     });
-    // Núcleo de energia: emissivo ciano
+
+    // Núcleo de energia central: brilha com luz própria (emissivo)
     const matCore = new THREE.MeshStandardMaterial({
-        color:             0xaaffff,                    // COR DO NÚCLEO ← alterar aqui
-        emissive:          new THREE.Color(0x00eeff),   // COR DO BRILHO ← alterar aqui
-        emissiveIntensity: 3.0,   // INTENSIDADE DO BRILHO DO NÚCLEO ← aumentar/diminuir
-        roughness: 0.05, metalness: 0.9,
-        transparent: true, opacity: 0.92,
+        color:             0xaaffff,                  // COR DO NÚCLEO ← alterar
+        emissive:          new THREE.Color(0x00eeff), // COR DO BRILHO ← alterar (0x00eeff=ciano)
+        emissiveIntensity: 3.0,   // BRILHO DO NÚCLEO ← 0=apagado, 3=intenso, 6=muito intenso
+        roughness: 0.05,
+        metalness: 0.9,
+        transparent: true,
+        opacity:   0.92,          // ligeiramente translúcido
     });
-    // Anel metálico de contenção
+
+    // Anéis de contenção: metal quase espelho
     const matRing = new THREE.MeshStandardMaterial({
-        color: 0x88aadd,        // COR DO ANEL METÁLICO ← alterar aqui
-        metalness: 0.95, roughness: 0.1,
+        color:     0x88aadd,  // COR DOS ANÉIS ← alterar
+        metalness: 0.95,      // quase espelho
+        roughness: 0.1,
     });
-    // Conector de alimentação (amarelo/dourado)
+
+    // Conectores de alimentação: dourado com brilho quente
     const matConnector = new THREE.MeshStandardMaterial({
-        color:             0xffee55,                    // COR DO CONECTOR ← alterar aqui
-        emissive:          new THREE.Color(0xffcc00),   // COR DO BRILHO DO CONECTOR ← alterar aqui
-        emissiveIntensity: 1.8, metalness: 0.7, roughness: 0.3,
+        color:             0xffee55,                  // COR DOS CONECTORES ← alterar
+        emissive:          new THREE.Color(0xffcc00), // BRILHO DOS CONECTORES ← alterar (0xffcc00=dourado)
+        emissiveIntensity: 1.8,   // INTENSIDADE ← aumentar para brilhar mais
+        metalness: 0.7,
+        roughness: 0.3,
     });
-    // Tampa (metal azul claro)
+
+    // Tampas das extremidades: metal azul mais escuro
     const matCap = new THREE.MeshStandardMaterial({
-        color: 0x99aacc,        // COR DAS TAMPAS ← alterar aqui
-        metalness: 0.6, roughness: 0.6,
+        color:     0x99aacc,  // COR DAS TAMPAS ← alterar
+        metalness: 0.6,
+        roughness: 0.6,
     });
-    // Aviso de perigo (laranja brilhante)
+
+    // Painel de aviso: laranja brilhante translúcido
     const matWarn = new THREE.MeshStandardMaterial({
-        color:             0xff7733,                    // COR DO PAINEL DE AVISO ← alterar aqui
-        emissive:          new THREE.Color(0xff4400),
-        emissiveIntensity: 2.2,
-        side: THREE.DoubleSide, transparent: true, opacity: 0.85,
+        color:             0xff7733,                  // COR DO AVISO ← alterar (0xff7733=laranja)
+        emissive:          new THREE.Color(0xff4400), // BRILHO DO AVISO ← alterar
+        emissiveIntensity: 2.2,   // INTENSIDADE ← aumentar para brilhar mais
+        side:        THREE.DoubleSide, // visível dos dois lados
+        transparent: true,
+        opacity:     0.85,
     });
 
-    // ── GEOMETRIAS ────────────────────────────────────────────────────────────────
-    // Nota: o tamanho GERAL é controlado por g.scale.setScalar() no final ↓
+    // ════════════════════════════════════════════════════════════════════════
+    // GEOMETRIAS — PRIMITIVAS THREE.JS (Requisito 1)
+    //
+    // Como alterar tamanhos:
+    //   CylinderGeometry(raioTopo, raioBase, ALTURA, nrFaces)
+    //   BoxGeometry(LARGURA, ALTURA, PROFUNDIDADE)
+    //   SphereGeometry(RAIO, segmentosLargura, segmentosAltura)
+    //   TorusGeometry(RAIO, espessura, segTubo, segAnel)
+    //   ConeGeometry(RAIO, ALTURA, nrFaces)
+    //   PlaneGeometry(LARGURA, ALTURA)
+    //
+    // NOTA: o tamanho GERAL de todo o modelo é controlado por
+    //       g.scale.setScalar() no final desta função ↓
+    // ════════════════════════════════════════════════════════════════════════
 
-    // 1. Corpo principal: CylinderGeometry(raioTopo, raioBase, COMPRIMENTO, faces)
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.38, 10), matBody);
-    body.rotation.z = Math.PI / 2;
+    // 1. CORPO PRINCIPAL — cilindro horizontal (a cápsula de energia)
+    //    CylinderGeometry(raioTopo, raioBase, COMPRIMENTO, nrFaces)
+    //    Aumentar 0.38 → cápsula mais comprida | Aumentar 0.14 → mais grossa
+    const body = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.14, 0.38, 10),
+        matBody
+    );
+    body.rotation.z = Math.PI / 2; // roda 90° para ficar deitado (horizontal)
     g.add(body);
 
-    // 2-3. Tampas: BoxGeometry(ESPESSURA, largura, altura)
+    // 2-3. TAMPAS — caixas quadradas nas duas extremidades do cilindro
+    //      BoxGeometry(ESPESSURA, largura, altura)
+    //      capFront.position.x = 0.225 → distância ao centro (metade do comprimento + metade da espessura)
     const capFront = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.26, 0.26), matCap);
-    capFront.position.x = 0.225;
+    capFront.position.x =  0.225; // extremidade direita
     g.add(capFront);
-    const capBack = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.26, 0.26), matCap);
-    capBack.position.x = -0.225;
+    const capBack  = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.26, 0.26), matCap);
+    capBack.position.x  = -0.225; // extremidade esquerda
     g.add(capBack);
 
-    // 4. Núcleo de energia: SphereGeometry(RAIO, segL, segA)
-    const core = new THREE.Mesh(new THREE.SphereGeometry(0.10, 10, 8), matCore);
-    g.add(core);
+    // 4. NÚCLEO DE ENERGIA — esfera brilhante no centro do cilindro
+    //    SphereGeometry(RAIO, segmentosLargura, segmentosAltura)
+    //    Aumentar 0.10 → núcleo maior (não pode exceder o raio do corpo: 0.14)
+    const core = new THREE.Mesh(
+        new THREE.SphereGeometry(0.10, 10, 8),
+        matCore
+    );
+    g.add(core); // fica no centro do grupo (position 0,0,0)
 
-    // 5. Anéis de contenção: TorusGeometry(RAIO, espessura, segTubo, segAnel)
+    // 5. ANÉIS DE CONTENÇÃO — dois torus que abraçam o cilindro
+    //    TorusGeometry(RAIO_DO_ANEL, espessura, segTubo, segAnel)
+    //    Dois anéis a ±0.10 do centro (um de cada lado do núcleo)
     for (const ox of [-0.10, 0.10]) {
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.022, 8, 16), matRing);
-        ring.rotation.y = Math.PI / 2;
-        ring.position.x = ox;
+        const ring = new THREE.Mesh(
+            new THREE.TorusGeometry(0.15, 0.022, 8, 16),
+            matRing
+        );
+        ring.rotation.y = Math.PI / 2; // orienta o anel perpendicular ao eixo do cilindro
+        ring.position.x = ox;          // afasta do centro
         g.add(ring);
     }
 
-    // 6. Conectores de alimentação: ConeGeometry(raio, ALTURA, faces)
-    for (const [sy, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-        const conn = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.10, 6), matConnector);
-        conn.position.set(0, sy * 0.135, sz * 0.135);
-        conn.rotation.z = sy > 0 ? -Math.PI / 2 : Math.PI / 2;
+    // 6. CONECTORES DE ALIMENTAÇÃO — 4 cones nos cantos (cima-frente, cima-trás, baixo-frente, baixo-trás)
+    //    ConeGeometry(raio, ALTURA, nrFaces)
+    //    [sy, sz]: sy=+1 → cima, sy=-1 → baixo | sz=+1 → frente, sz=-1 → trás
+    for (const [sy, sz] of [[1,1],[1,-1],[-1,1],[-1,-1]]) {
+        const conn = new THREE.Mesh(
+            new THREE.ConeGeometry(0.025, 0.10, 6),
+            matConnector
+        );
+        conn.position.set(0, sy * 0.135, sz * 0.135); // 0.135 = distância ao centro
+        conn.rotation.z = sy > 0 ? -Math.PI / 2 : Math.PI / 2; // ponta para fora
         g.add(conn);
     }
 
-    // 7. Painel de aviso: PlaneGeometry(LARGURA, ALTURA)
-    const warnPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.10), matWarn);
-    warnPlane.rotation.y = Math.PI / 2;
-    warnPlane.position.set(0, 0.16, 0);
+    // 7. PAINEL DE AVISO — plano laranja no topo (etiqueta de perigo)
+    //    PlaneGeometry(LARGURA, ALTURA)
+    //    Aumentar 0.22 → painel mais largo | Aumentar 0.10 → painel mais alto
+    const warnPlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.22, 0.10),
+        matWarn
+    );
+    warnPlane.rotation.y  = Math.PI / 2; // vira para a frente (eixo Z)
+    warnPlane.position.set(0, 0.16, 0);  // ligeiramente acima do centro
     g.add(warnPlane);
 
-    // 8. Ventilações: BoxGeometry finas em volta
-    const matVent = new THREE.MeshStandardMaterial({ color: 0x001133, metalness: 0.9, roughness: 0.1 });
+    // 8. GRELHAS DE VENTILAÇÃO — 6 caixas finas distribuídas em anel à volta do cilindro
+    //    BoxGeometry(COMPRIMENTO, espessura, espessura)
+    //    6 ventilações a 60° de intervalo (360° / 6 = 60°)
+    const matVent = new THREE.MeshStandardMaterial({
+        color:     0x001133, // COR DAS VENTILAÇÕES ← alterar (0x001133=azul escuro)
+        metalness: 0.9,
+        roughness: 0.1,
+    });
     for (let i = 0; i < 6; i++) {
-        const angle = (i / 6) * Math.PI * 2;
+        const angle = (i / 6) * Math.PI * 2; // 0°, 60°, 120°, 180°, 240°, 300°
         const vent = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.025, 0.025), matVent);
         vent.rotation.z = angle;
         vent.position.set(0, Math.cos(angle) * 0.125, Math.sin(angle) * 0.125);
         g.add(vent);
     }
 
-    // ── TAMANHO GERAL DO PICKUP DE MUNIÇÃO DO BLASTER ────────────────────────────
-    // Alterar o número abaixo para mudar o tamanho do modelo inteiro:
-    //   1.0 = tamanho original | 1.5 = 50% maior | 2.0 = dobro do tamanho
-    g.scale.setScalar(2.0); // TAMANHO DO BLASTER AMMO PICKUP ← alterar aqui
+    // ════════════════════════════════════════════════════════════════════════
+    // TAMANHO GERAL DO MODELO
+    // Altera o tamanho de TODAS as peças ao mesmo tempo (escala uniforme).
+    //   1.0 = tamanho original das geometrias acima
+    //   1.5 = 50% maior
+    //   2.0 = dobro (valor atual — bom para ser visível no chão)
+    //   0.5 = metade do tamanho
+    // ════════════════════════════════════════════════════════════════════════
+    g.scale.setScalar(2.0); // TAMANHO GERAL ← alterar aqui
 
+    // Posicionar no mundo: cola ao chão e levanta 0.6 unidades (fica a flutuar)
     snapObjectToFloor(g, x, z);
-    g.position.y += 0.6;
-    g.userData = { active: true, pickupType: 'blaster', respawnTimer: 0, isExtraPickup: true, level: 3, isDrop: true };
+    g.position.y += 0.6; // ALTURA DO FLOAT ← 0.6 = flutua perto do chão
+
+    // Metadados para o sistema de pickups e animação
+    g.userData = {
+        active:        true,          // visível e apanhável
+        pickupType:   'blaster',      // tipo de pickup (usado em colideComPickups)
+        respawnTimer:  0,             // timer de reaparecimento após apanhar
+        isExtraPickup: true,          // é um drop extra (não o pickup original do nível)
+        level:         3,             // nivel onde este drop aparece
+        isDrop:        true,          // foi largado por um inimigo
+    };
+
     cena.add(g);
-    objetosAnimados.push(g);
+    objetosAnimados.push(g); // ← REQUISITO 5: entra na lista de animação (roda no loop)
     extraAmmoPickups.push(g);
 }
 
