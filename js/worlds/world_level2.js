@@ -37,7 +37,7 @@ export function buildLevel2(scene) {
     function createWall(w, h, d, x, y, z, mat) {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
         mesh.position.set(x, y, z);
-        mesh.receiveShadow = mesh.castShadow = true;
+        mesh.castShadow = false; mesh.receiveShadow = true;
         return mesh;
     }
     function addWall(w, h, d, x, y, z, mat) {
@@ -109,7 +109,7 @@ export function buildLevel2(scene) {
         new THREE.BoxGeometry(keyDoorW, l2H, 0.45), matKeyDoor
     );
     keyDoor.position.set(l2X, l2H / 2, northWallZ);
-    keyDoor.castShadow = keyDoor.receiveShadow = true;
+    keyDoor.castShadow = false; keyDoor.receiveShadow = true;
     keyDoor.userData = {
         isOpen: false,
         openY: l2H * 1.8,
@@ -158,7 +158,7 @@ export function buildLevel2(scene) {
         worldGroup.add(ps); colliders.push(ps);
         const pb = new THREE.Mesh(new THREE.BoxGeometry(cPlatW, cPlatH, cPlatD), matPlatform);
         pb.position.set(px, cPlatH / 2, pz);
-        pb.castShadow = pb.receiveShadow = true;
+        pb.castShadow = false; pb.receiveShadow = true;
         worldGroup.add(pb); colliders.push(pb);
     }
 
@@ -232,7 +232,7 @@ export function buildLevel2(scene) {
     ]) {
         const pb = new THREE.Mesh(new THREE.BoxGeometry(pW, pH, pD), matStonePlat);
         pb.position.set(px, pH / 2, pz);
-        pb.castShadow = pb.receiveShadow = true;
+        pb.castShadow = false; pb.receiveShadow = true;
         worldGroup.add(pb); colliders.push(pb);
         const pt = createFloor(pW, pD, px, pH + 0.01, pz, matFloor);
         worldGroup.add(pt); colliders.push(pt);
@@ -251,7 +251,7 @@ export function buildLevel2(scene) {
     ]) {
         const wpb = new THREE.Mesh(new THREE.BoxGeometry(wallPlatW, wallPlatH, wallPlatD), matWallPlat);
         wpb.position.set(wpX, wallPlatH / 2, wpZ);
-        wpb.castShadow = wpb.receiveShadow = true;
+        wpb.castShadow = false; wpb.receiveShadow = true;
         worldGroup.add(wpb); colliders.push(wpb);
         const wpt = createFloor(wallPlatW, wallPlatD, wpX, wallPlatH + 0.01, wpZ, matFloor);
         worldGroup.add(wpt); colliders.push(wpt);
@@ -282,7 +282,7 @@ export function buildLevel2(scene) {
             mk.position.set(_wpX, wallPlatH - mkBox2.min.y + 0.05, _wpZ);
             mk.traverse(child => {
                 if (child.isMesh) {
-                    child.castShadow = true;
+                    child.castShadow = false;
                     child.receiveShadow = true;
                     child.frustumCulled = false;
                 }
@@ -425,7 +425,7 @@ export function buildLevel2(scene) {
             );
             bars.traverse(child => {
                 if (child.isMesh) {
-                    child.castShadow = true;
+                    child.castShadow = false;
                     child.receiveShadow = true;
                     child.frustumCulled = false;
                 }
@@ -440,7 +440,7 @@ export function buildLevel2(scene) {
                     matWall
                 );
                 gapMesh.position.set(barsTargetX, barsWorldH + gapH / 2, barsTargetZ);
-                gapMesh.castShadow = gapMesh.receiveShadow = true;
+                gapMesh.castShadow = false; gapMesh.receiveShadow = true;
                 worldGroup.add(gapMesh);
                 colliders.push(gapMesh);
             }
@@ -530,7 +530,7 @@ export function buildLevel2(scene) {
         matDoor
     );
     bossRobotDoor.position.set(srX, bossFloorY + bossRobotDoorH / 2, bossRoomZS);
-    bossRobotDoor.castShadow = bossRobotDoor.receiveShadow = true;
+    bossRobotDoor.castShadow = false; bossRobotDoor.receiveShadow = true;
     bossRobotDoor.userData = {
         isDoor: false,
         isBossRobotDoor: true,
@@ -688,7 +688,7 @@ export function buildLevel2(scene) {
                 clone.position.set(px, py + yCorrection, pz);
                 clone.rotation.y = rotY;
                 clone.traverse(child => {
-                    if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; child.frustumCulled = false; }
+                    if (child.isMesh) { child.castShadow = false; child.receiveShadow = true; child.frustumCulled = false; }
                 });
                 worldGroup.add(clone);
             }
@@ -726,7 +726,7 @@ export function buildLevel2(scene) {
                 mesh.position.set(entry.px, entry.py + yOff, entry.pz);
                 mesh.rotation.y = entry.rotY;
                 mesh.traverse(c => {
-                    if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; c.frustumCulled = false; }
+                    if (c.isMesh) { c.castShadow = false; c.receiveShadow = true; c.frustumCulled = false; }
                 });
                 worldGroup.add(mesh);
                 entry.mesh = mesh;

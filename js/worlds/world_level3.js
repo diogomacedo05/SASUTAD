@@ -87,7 +87,7 @@ export function buildLevel3(scene) {
     function createWall(w, h, d, x, y, z, mat) {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
         mesh.position.set(x, y, z);
-        mesh.receiveShadow = mesh.castShadow = true;
+        mesh.castShadow = false; mesh.receiveShadow = true;
         return mesh;
     }
     function addWall(w, h, d, x, y, z, mat) {
@@ -139,7 +139,7 @@ export function buildLevel3(scene) {
         const matEdge = new THREE.MeshStandardMaterial({ color: 0xc8c8c8, metalness: 1.0, roughness: 0.03, emissive: new THREE.Color(0x330000), emissiveIntensity: 0.5 });
         
         const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, rodLen, 8), matMetal);
-        rod.position.y = -rodLen / 2; rod.castShadow = true; pivotGroup.add(rod);
+        rod.position.y = -rodLen / 2; rod.castShadow = false; pivotGroup.add(rod);
         
         const g1 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.6, bladeW), matEdge);
         g1.position.set(0, -rodLen - 0.2, 0); pivotGroup.add(g1);
@@ -199,7 +199,7 @@ export function buildLevel3(scene) {
                 mesh.position.set(entry.px, entry.py + yOff, entry.pz);
                 mesh.rotation.y = entry.rotY;
                 mesh.traverse(c => {
-                    if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; c.frustumCulled = false; }
+                    if (c.isMesh) { c.castShadow = false; c.receiveShadow = true; c.frustumCulled = false; }
                 });
                 targetGroup.add(mesh);
                 entry.mesh = mesh;
@@ -225,7 +225,7 @@ export function buildLevel3(scene) {
                 clone.position.set(px, py + yCorrection, pz);
                 clone.rotation.y = rotY;
                 clone.traverse(child => {
-                    if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; child.frustumCulled = false; }
+                    if (child.isMesh) { child.castShadow = false; child.receiveShadow = true; child.frustumCulled = false; }
                 });
                 targetGroup.add(clone);
             }
@@ -259,7 +259,7 @@ export function buildLevel3(scene) {
     for (const [px, pz] of [[-10, 4], [10, 4], [-10, -12], [10, -12]]) {
         const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.9, h, 12), matWall);
         pillar.position.set(px, h / 2, pz);
-        pillar.castShadow = pillar.receiveShadow = true;
+        pillar.castShadow = false; pillar.receiveShadow = true;
         _addCollider(pillar);
         _getTarget().add(pillar);
     }
@@ -279,21 +279,21 @@ export function buildLevel3(scene) {
     // Base do Pedestal (primeiro degrau)
     const pedestalBase1 = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.4, 0.4, 8), matPedestal);
     pedestalBase1.position.set(0, 0.2, -4);
-    pedestalBase1.castShadow = pedestalBase1.receiveShadow = true;
+    pedestalBase1.castShadow = false; pedestalBase1.receiveShadow = true;
     _getTarget().add(pedestalBase1);
     _addCollider(pedestalBase1);
 
     // Coluna do Pedestal (segundo degrau)
     const pedestalBase2 = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.9, 1.0, 8), matPedestal);
     pedestalBase2.position.set(0, 0.9, -4);
-    pedestalBase2.castShadow = pedestalBase2.receiveShadow = true;
+    pedestalBase2.castShadow = false; pedestalBase2.receiveShadow = true;
     _getTarget().add(pedestalBase2);
     _addCollider(pedestalBase2);
     
     // Anel dourado no topo do Pedestal
     const goldTop = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.1, 8), matGold);
     goldTop.position.set(0, 1.45, -4);
-    goldTop.castShadow = true;
+    goldTop.castShadow = false;
     _getTarget().add(goldTop);
     _addCollider(goldTop);
 
@@ -313,7 +313,7 @@ export function buildLevel3(scene) {
     _propLoader.load('./ObjetosExportados/jak_blaster_gun.glb', (gltf) => {
         gltf.scene.scale.setScalar(0.01);  // escala extremamente reduzida
         gltf.scene.traverse(child => {
-            if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; }
+            if (child.isMesh) { child.castShadow = false; child.receiveShadow = true; }
         });
         blasterPickupGroup.add(gltf.scene);
     }, undefined, err => console.warn('[world_level3] jak_blaster_gun.glb:', err));
@@ -453,7 +453,7 @@ export function buildLevel3(scene) {
             // Cone vertical apontando para cima
             const spike = new THREE.Mesh(new THREE.ConeGeometry(0.22, 2.2, 4), matSpike);
             spike.position.set(xOff, 1.1, 0); // centro a 1.1, ponta a 2.2
-            spike.castShadow = true;
+            spike.castShadow = false;
             group.add(spike);
             // Base metálica
             const base = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.3, 6), matSpikeEdge);

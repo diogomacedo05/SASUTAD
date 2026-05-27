@@ -1,4 +1,5 @@
 /**
+ * Verificar colisões contra o mundo (colideComMundo) é um dos maiores gargalos de desempenho,
  * spatialHash.js — Spatial Hashing 2D para optimização de colisões.
  *
  * Problema actual:

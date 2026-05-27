@@ -278,8 +278,8 @@ export class TorchBatch {
         // ── Stem + Rim: InstancedMesh único para TODOS (material ferro) ──────────
         const iStem = new THREE.InstancedMesh(_gStem, _matIron, n);
         const iRim  = new THREE.InstancedMesh(_gRim,  _matIron, n);
-        iStem.castShadow = iStem.receiveShadow = true;
-        iRim.castShadow  = iRim.receiveShadow  = true;
+        iStem.castShadow = false; iStem.receiveShadow = true;
+        iRim.castShadow  = false; iRim.receiveShadow  = true;
         for (let i = 0; i < n; i++) {
             const { x, y, z, rotY } = items[i];
             iStem.setMatrixAt(i, _worldMat(x, y, z, rotY, 0, 0.3,  0.35));
@@ -304,8 +304,8 @@ export class TorchBatch {
                 new THREE.MeshStandardMaterial({ map: tw, color: 0x4a3010, roughness: 0.8 }));
             const iSupp = new THREE.InstancedMesh(_gSupport, matS, idxs.length);
             const iCup  = new THREE.InstancedMesh(_gCup,     matC, idxs.length);
-            iSupp.castShadow = iSupp.receiveShadow = true;
-            iCup.castShadow  = iCup.receiveShadow  = true;
+            iSupp.castShadow = false; iSupp.receiveShadow = true;
+            iCup.castShadow  = false; iCup.receiveShadow  = true;
             idxs.forEach((gi, li) => {
                 const { x, y, z, rotY } = items[gi];
                 iSupp.setMatrixAt(li, _worldMat(x, y, z, rotY, 0, 0.2,  0.25));

@@ -40,7 +40,7 @@ export function buildLevel1(scene) {
     function createWall(w, h, d, x, y, z, mat) {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
         mesh.position.set(x, y, z);
-        mesh.receiveShadow = mesh.castShadow = true;
+        mesh.castShadow = false; mesh.receiveShadow = true;
         return mesh;
     }
     function addWall(w, h, d, x, y, z, mat) {
@@ -73,7 +73,7 @@ export function buildLevel1(scene) {
         const matPillar = new THREE.MeshStandardMaterial({ map: texPillar, roughness: 0.9 });
         const matCapital = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.5 });
         const base = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.8, 0.5, 8), matCapital); base.position.y = 0.25; group.add(base);
-        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.55, roomHeight - 0.6, 8), matPillar); shaft.position.y = roomHeight / 2 + 0.1; shaft.castShadow = shaft.receiveShadow = true; group.add(shaft);
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.55, roomHeight - 0.6, 8), matPillar); shaft.position.y = roomHeight / 2 + 0.1; shaft.castShadow = false; shaft.receiveShadow = true; group.add(shaft);
         const capital = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.52, 0.55, 8), matCapital); capital.position.y = roomHeight - 0.15; group.add(capital);
         group.position.set(x, 0, z);
         worldGroup.add(group); colliders.push(shaft);
@@ -100,7 +100,7 @@ export function buildLevel1(scene) {
 
         const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, rodLen, 8), matMetal);
         rod.position.y = -rodLen / 2;
-        rod.castShadow = true;
+        rod.castShadow = false;
         pivotGroup.add(rod);
 
         const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.09, 0.24, 8), matMetal);
@@ -112,7 +112,7 @@ export function buildLevel1(scene) {
             [matEdge, matEdge, matFlat, matFlat, matMetal, matMetal]
         );
         blade.position.y = -rodLen - 0.14;
-        blade.castShadow = true;
+        blade.castShadow = false;
         pivotGroup.add(blade);
 
         const matSpike = new THREE.MeshStandardMaterial({ color: 0xe8e8e8, metalness: 1.0, roughness: 0.015 });
@@ -125,7 +125,7 @@ export function buildLevel1(scene) {
                 0
             );
             spike.rotation.z = Math.PI;
-            spike.castShadow = true;
+            spike.castShadow = false;
             pivotGroup.add(spike);
         }
 
@@ -157,7 +157,7 @@ export function buildLevel1(scene) {
 
                 const spike = new THREE.Mesh(new THREE.ConeGeometry(0.09, spikeH, 6), matSpike);
                 spike.position.set(px, spikeH / 2, pz);
-                spike.castShadow = true;
+                spike.castShadow = false;
                 group.add(spike);
 
                 const ring = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 6, 8), matRing);
@@ -366,7 +366,7 @@ export function buildLevel1(scene) {
         matElev
     );
     elevPlatform.position.set(elevX, elevGroundY, elevZ);
-    elevPlatform.castShadow = true;
+    elevPlatform.castShadow = false;
     elevPlatform.receiveShadow = true;
     elevPlatform.userData = {
         isElevator: true,
@@ -473,7 +473,7 @@ export function buildLevel1(scene) {
         matDoor
     );
     bossDoor.position.set(bcX, roomHeight + bossDoorH / 2, bcEndZ);
-    bossDoor.castShadow = bossDoor.receiveShadow = true;
+    bossDoor.castShadow = false; bossDoor.receiveShadow = true;
     bossDoor.userData = {
         isDoor: true,
         isBossDoor: true,
@@ -502,7 +502,7 @@ export function buildLevel1(scene) {
     const doorHeight = roomHeight;
     const door1 = new THREE.Mesh(new THREE.BoxGeometry(doorWidth, doorHeight, 0.35), matDoor);
     door1.position.set(corridorX, doorHeight / 2, corridorZ + 1.5);
-    door1.castShadow = door1.receiveShadow = true;
+    door1.castShadow = false; door1.receiveShadow = true;
     door1.userData = {
         isDoor: true,
         isOpen: false,
@@ -557,11 +557,12 @@ export function buildLevel1(scene) {
     worldGroup.add(ammoShotgunGroup);
     const ammoShotgun = ammoShotgunGroup;
 
-    // Props decorativos GLB
-    function loadDecorProp(path, positions, scale = 1.0) {
+    // Props decorativos GLB (withCollision=true adiciona hitbox invisível baseada no bbox do modelo)
+    function loadDecorProp(path, positions, scale = 1.0, withCollision = false) {
         _propLoader.load(path, (gltf) => {
             const bbox = new THREE.Box3().setFromObject(gltf.scene);
             const yCorrection = -bbox.min.y * scale;
+            const size = bbox.getSize(new THREE.Vector3()).multiplyScalar(scale);
 
             for (const [px, py, pz, rotY = 0] of positions) {
                 const clone = gltf.scene.clone(true);
@@ -570,12 +571,23 @@ export function buildLevel1(scene) {
                 clone.rotation.y = rotY;
                 clone.traverse(child => {
                     if (child.isMesh) {
-                        child.castShadow = true;
+                        child.castShadow = false;
                         child.receiveShadow = true;
                         child.frustumCulled = false;
                     }
                 });
                 worldGroup.add(clone);
+
+                if (withCollision) {
+                    const collBox = new THREE.Mesh(
+                        new THREE.BoxGeometry(size.x * 0.85, size.y, size.z * 0.85),
+                        new THREE.MeshBasicMaterial({ visible: false })
+                    );
+                    collBox.position.set(px, py + yCorrection + size.y / 2, pz);
+                    collBox.rotation.y = rotY;
+                    worldGroup.add(collBox);
+                    colliders.push(collBox);
+                }
             }
         }, undefined,
             (err) => console.warn(`[world_level1] Não foi possível carregar ${path}:`, err));
@@ -584,7 +596,7 @@ export function buildLevel1(scene) {
     // Lápide do boss 1 (O Enterrado) — parede sul da arena (entrada), virada para o interior
     loadDecorProp('./ObjetosExportados/ps1_gravestone.glb', [
         [baX, roomHeight, baCZ + 22, Math.PI],
-    ], 5.0);
+    ], 5.0, true); // withCollision = true → hitbox automática do bbox
 
     // Caveira — na salinha do elevador
     loadDecorProp('./ObjetosExportados/skull.glb', [

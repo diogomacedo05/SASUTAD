@@ -59,6 +59,14 @@ cena.background = new THREE.Color(0x000000);
 const nevoeiroOriginal = new THREE.FogExp2(0x000000, 0.02);
 cena.fog = nevoeiroOriginal;
 
+// ═══════════════════════════════════════════════════════════════════════════════
+// REQUISITO 2 — CONFIGURAÇÃO DE CÂMARA
+//   • PerspectiveCamera  → câmara principal em 1ª pessoa (FOV ajustável 50–120°)
+//   • OrthographicCamera → câmara do minimap (vista de topo, eixo Y, bottom-up)
+//   • WeaponCamera       → câmara separada FOV 75° para a arma (sem distorção)
+// Alternância:  o jogador usa o slider "Field of View" nas Definições (tecla I)
+//               para ajustar a perspetiva em tempo real.
+// ═══════════════════════════════════════════════════════════════════════════════
 // FOV 75° é próximo do ângulo de visão Quake; near=0.01 evita z-fighting em pickups próximos.
 const camara = new THREE.PerspectiveCamera(120, window.innerWidth / window.innerHeight, 0.01, 1000);
 camara.position.set(-150, 6, -17);
@@ -82,7 +90,7 @@ weaponScene.add(_wepDirLight);
 const playerGeo = new THREE.CapsuleGeometry(0.7, 1.4, 4, 12);
 const playerMat = new THREE.MeshStandardMaterial({ color: 0x5a5a5a, roughness: 0.8 });
 const playerMesh = new THREE.Mesh(playerGeo, playerMat);
-playerMesh.castShadow = true;
+playerMesh.castShadow = false;
 playerMesh.receiveShadow = true;
 cena.add(playerMesh);
 
@@ -387,7 +395,8 @@ let crateModelGLTF = null; // modelo de caixa pré-carregado para o deathmatch
 const renderer = new THREE.WebGLRenderer({ antialias: false }); // antialias desligado → menos carga GPU
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(1); // fixar a 1 — ecrãs retina renderizavam a 4× os pixels sem ganho visível
-renderer.shadowMap.enabled = false; // sombras desligadas → elimina 1 render pass completo por frame
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap; // sombras suaves (melhor qualidade visual)
 document.body.appendChild(renderer.domElement);
 renderer.domElement.style.position = 'absolute';
 renderer.domElement.style.top = '0';
@@ -496,6 +505,7 @@ let returnTriggerRef = null;  // trigger de regresso à superfície (sala secret
 let torchTriggerRef = null;  // hitbox da tocha da spawn room → teleporte backrooms
 let torchLights = [];  // { light, baseIntensity, flameMesh?, emberMesh?, iFlame?, iEmber?, idx?, flameWX?, flameWY?, flameWZ?, rotY? }
 let torchesEnabled = true; // estado persistente do toggle de tochas (sincronizado com guiParams['Tochas'])
+let shadowsEnabled = false; // sombras começam desligadas — ativar nas Definições
 // _flickerFrame removido — flickering desativado para FPS estável
 // Object3D reutilizável para compor matrizes de InstancedMesh de chamas (evita alloc por frame)
 const _flameDummy    = new THREE.Object3D();
@@ -850,7 +860,7 @@ if (layout) {
 gltfLoader.load('./ObjetosExportados/portal.glb', (gltf) => {
     portalInstance = gltf.scene;
     portalInstance.traverse((child) => {
-        if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; }
+        if (child.isMesh) { child.castShadow = false; child.receiveShadow = true; }
     });
 
     portalInstance.updateMatrixWorld(true);
@@ -998,7 +1008,7 @@ gltfLoader.load('./Models/mutant_grunt.glb', (gltf) => {
 // Caixa destruível — pré-carregada para o deathmatch (spawnar após cada wave)
 gltfLoader.load('./ObjetosExportados/psx_style_low_poly_crate_1.glb', (gltf) => {
     gltf.scene.traverse(child => {
-        if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; }
+        if (child.isMesh) { child.castShadow = false; child.receiveShadow = true; }
     });
     crateModelGLTF = gltf;
 }, undefined, () => { /* ignorar erro — caixa fica sem modelo visual */ });
@@ -1006,7 +1016,7 @@ gltfLoader.load('./ObjetosExportados/psx_style_low_poly_crate_1.glb', (gltf) => 
 // Chave do nível 2 — carregada para ser clonada quando o portador morre
 gltfLoader.load('./ObjetosExportados/rust_key_level2.glb', (gltf) => {
     gltf.scene.traverse(child => {
-        if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; }
+        if (child.isMesh) { child.castShadow = false; child.receiveShadow = true; }
     });
     keyModelGLTF = gltf;
     console.log('[SASUTAD] Chave GLB carregada.');
@@ -1034,7 +1044,7 @@ gltfLoader.load('./Models/patan_dhoka_lion_-_nepal_heritage.glb', (gltf) => {
 
     const lionL = gltf.scene;
     lionL.traverse((child) => {
-        if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; }
+        if (child.isMesh) { child.castShadow = false; child.receiveShadow = true; }
     });
     lionL.position.set(-150 - 25, 2.6, 5);
     lionL.scale.setScalar(0.1);
@@ -1662,7 +1672,7 @@ function criarInstanciaMedkit() {
         const mk = modeloMedkit.clone(true);
         mk.traverse((child) => {
             if (child.isMesh) {
-                child.castShadow = true;
+                child.castShadow = false;
                 child.receiveShadow = true;
                 child.frustumCulled = false;
                 if (child.material) {
@@ -1689,7 +1699,7 @@ function criarInstanciaMedkit() {
     const geom = new THREE.BoxGeometry(0.5, 0.25, 0.35);
     const mat = new THREE.MeshStandardMaterial({ color: 0xffffff });
     const mesh = new THREE.Mesh(geom, mat);
-    mesh.castShadow = true;
+    mesh.castShadow = false;
     mesh.receiveShadow = true;
     return mesh;
 }
@@ -2265,7 +2275,7 @@ gltfLoader.load('./ObjetosExportados/jak_blaster_gun.glb', (gltf) => {
 gltfLoader.load('./ObjetosExportados/medical_container.glb', (gltf) => {
     modeloMedkit = gltf.scene;
     modeloMedkit.traverse((child) => {
-        if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; child.frustumCulled = false; }
+        if (child.isMesh) { child.castShadow = false; child.receiveShadow = true; child.frustumCulled = false; }
     });
     console.log('Medkit (medical_container.glb) carregado.');
 }, undefined, (err) => console.warn('Erro ao carregar medical_container.glb', err));
@@ -2341,6 +2351,22 @@ const combat = new Combat({
     onCrateHit: (hitboxMesh) => destroyCrate(hitboxMesh),
 });
 
+// ═══════════════════════════════════════════════════════════════════════════════
+// REQUISITO 4 — INTERAÇÃO COM A CENA (rato + teclado)
+//   Rato:
+//     mousemove  → rotação da câmara (yaw/pitch) via Pointer Lock API
+//     wheel      → ciclar armas (scroll up/down)
+//     mousedown  → disparar (botão esquerdo); acção context. (botão direito)
+//   Teclado:
+//     W/A/S/D    → movimento Quake-style (câmara-relativo, com aceleração/atrito)
+//     Space      → salto (impulso vertical + gravidade)
+//     Shift      → correr (velocidade ×1.8 + head-bob mais rápido)
+//     E          → interagir (portais, elevadores, portas, chave)
+//     I          → abrir/fechar menu de configurações (lil-gui + Definições)
+//     Escape     → pausa / libertar pointer lock
+//     1/2/3      → selecionar arma diretamente
+//     8/9        → toggle luz direcional / luzes de ponto (atalho admin)
+// ═══════════════════════════════════════════════════════════════════════════════
 // Weapon scroll — cicla por todos os slots desbloqueados com a roda do rato
 document.addEventListener('wheel', (e) => {
     if (!jogoIniciado || !isLocked || !wm.temArma) return;
@@ -2561,7 +2587,7 @@ function spawnDeathmatchCrates(count = 4) {
             mesh.position.set(px, py + yOff, pz);
             mesh.rotation.y = entry.rotY;
             mesh.traverse(ch => {
-                if (ch.isMesh) { ch.castShadow = true; ch.receiveShadow = true; ch.frustumCulled = false; }
+                if (ch.isMesh) { ch.castShadow = false; ch.receiveShadow = true; ch.frustumCulled = false; }
             });
             cena.add(mesh);
             entry.mesh = mesh;
@@ -2719,16 +2745,33 @@ const impulsoSalto = 9;   // velocidade vertical inicial do salto em u/s
 let velocidadeVertical = 0; // aceleração vertical acumulada (positivo = subir, negativo = cair)
 let estaNoChao = true; // falso durante o ar; impede salto duplo
 
-// -------------------------------------------------------------------
-// 3. LIGHTS
-// -------------------------------------------------------------------
+// ═══════════════════════════════════════════════════════════════════════════════
+// REQUISITO 3 — CONFIGURAÇÃO DE LUZES
+//   • AmbientLight      → iluminação base global (0.2 intensity) — toggle: 'Luz Ambiente'
+//   • DirectionalLight  → luz solar com sombras (castShadow toggleável) — toggle: 'Luz Direcional'
+//                         segue a câmara para manter sombras nítidas à volta do jogador
+//   • PointLight × 2    → luzes de ponto warm/cool para atmosfera — toggle: 'Luzes de Ponto'
+//   • PointLight × N    → tochas (1 por tocha, budget limitado) — toggle: 'Tochas'
+// Controlos:  menu admin (tecla I > Iluminação) desliga cada tipo individualmente
+//             menu Definições (tecla I > Lighting) tem toggles: Torches + Shadows
+// ═══════════════════════════════════════════════════════════════════════════════
 const luzAmbiente = new THREE.AmbientLight(0xffffff, 0.2);
 cena.add(luzAmbiente);
 
 const luzDirecional = new THREE.DirectionalLight(0xffffff, 0.5);
 luzDirecional.position.set(10, 20, 10);
-luzDirecional.castShadow = false; // sombras desligadas para FPS (shadowMap.enabled = false)
+luzDirecional.castShadow = false; // começa desligado — ativar nas Definições (I)
+luzDirecional.shadow.mapSize.width  = 2048; // resolução do shadow map (mais = mais nítido)
+luzDirecional.shadow.mapSize.height = 2048;
+luzDirecional.shadow.camera.near   = 0.5;
+luzDirecional.shadow.camera.far    = 60;   // alcance das sombras à volta do jogador
+luzDirecional.shadow.camera.left   = -25;  // frustum centrado no jogador (via loop)
+luzDirecional.shadow.camera.right  =  25;
+luzDirecional.shadow.camera.top    =  25;
+luzDirecional.shadow.camera.bottom = -25;
+luzDirecional.shadow.bias = -0.001;        // evita shadow acne (artefactos nas superfícies)
 cena.add(luzDirecional);
+cena.add(luzDirecional.target); // target precisa de estar na cena para seguir a câmara
 
 const luzPonto1 = new THREE.PointLight(0xffaa55, 1.5, 50);
 luzPonto1.position.set(0, 4, 0);
@@ -2945,6 +2988,13 @@ settingsTorches.addEventListener('change', (e) => {
         if (t.iFlame && !_seen.has(t.iFlame)) { t.iFlame.visible = v; _seen.add(t.iFlame); }
         if (t.iEmber && !_seen.has(t.iEmber)) { t.iEmber.visible = v; _seen.add(t.iEmber); }
     });
+});
+
+const settingsShadows = document.getElementById('settings-shadows');
+settingsShadows.addEventListener('change', (e) => {
+    shadowsEnabled = e.target.checked;
+    luzDirecional.castShadow = shadowsEnabled;
+    if (guiParams) guiParams['Sombras'] = shadowsEnabled;
 });
 
 // Init volumes
@@ -3445,6 +3495,8 @@ function loop() {
             if (!colideComMundo(camara.position.x, novoZ)) camara.position.z = novoZ;
             else velocidadeJogador.z = 0;
 
+            // ── REQUISITO 5 — ANIMAÇÃO: head-bobbing do jogador ──────────────
+            // Oscilação sinusoidal na câmara para simular o balanço ao caminhar.
             // Head bobbing: sinusoide no Y da câmara sincronizada com a velocidade de andar
             if (inputDir.lengthSq() > 0 && estaNoChao) {
                 const freq = estadoTeclas.shift ? 12 : 8;  // mais rápido a correr
@@ -3537,7 +3589,12 @@ function loop() {
         // Weapon recoil — delegado ao WeaponManager
         wm.update(delta);
 
-        // Animate pickups
+        // ── REQUISITO 5 — ANIMAÇÃO: objetos pickup ────────────────────────────
+        // Todos os pickups (armas, munições, medkits) rodam continuamente no eixo Y.
+        // Armas também rodam em X para dar sensação 3D.
+        // Repetem indefinidamente (não há estado "parado") — o jogador pode sair
+        // e voltar à sala e a animação continua desde onde ficou.
+        // Para "rever" a animação: carregar o mapa reinicia todos os objetos animados.
         for (const obj of objetosAnimados) {
             if (obj && obj.visible && (obj.userData.active !== false)) {
                 obj.rotation.y += 1 * delta;
@@ -3780,6 +3837,9 @@ function loop() {
             }
         }
 
+        // ── REQUISITO 5 — ANIMAÇÃO: UV Scroll da Lava ────────────────────────────
+        // Move o offset UV da textura de lava a cada frame → ilusão de lava a fluir.
+        // Velocidade diagonal (X + Y) para movimento mais orgânico.
         // ── Lava parkour (nível 2 sala de extensão) ──────────────────────────────
         // UV scroll da textura de lava (cria ilusão de lava a fluir)
         if (lavaTexture) {
@@ -3959,8 +4019,13 @@ function loop() {
     // Torch flickering desativado — luzes estáticas para FPS estável.
     // (Para reativar o efeito de piscar, restaurar o bloco de animação aqui.)
 
+    // ── REQUISITO 5 — ANIMAÇÃO: Pêndulos ────────────────────────────────────────
+    // Animação sinusoidal contínua (Math.sin) em pivotGroups hierárquicos:
+    //   - O pivot está no teto; a haste e a lâmina são filhos → herdam a rotação.
+    //   - Frequência e fase diferente por pêndulo → evita sincronismo visual.
+    //   - Animação repetida indefinidamente; dano ao jogador se distância < 2.3 u.
     // ── PÊNDULOS — animação sinusoidal + dano letal ao toque ────────────────────────
-    // Cada pivotGroup roda em Z com Math.sin(t * freq + phase) * amplitude (PI/4 = 45°).
+    // Cada pivotGroup roda em X com Math.sin(t * freq + phase) * amplitude (PI/2.8 ≈ 64°).
     // Estrutura hierárquica: a lâmina (filho) herda a rotação do grupo pai (pivot no teto).
     pendulumHitCooldown -= delta;
     for (const pg of pendulums) {
@@ -4508,6 +4573,20 @@ function loop() {
 
         // Fog of War — gerido pelo fowSystem (reveal/syncTexture/followPlayer no game loop acima)
     }
+
+    // --- SOMBRAS — luz direcional segue a câmara para manter boa resolução ---
+    // O frustum pequeno (±25 unidades) centra-se no jogador → sombras nítidas perto
+    luzDirecional.position.set(
+        camara.position.x + 10,
+        camara.position.y + 20,
+        camara.position.z +  5
+    );
+    luzDirecional.target.position.set(
+        camara.position.x,
+        camara.position.y,
+        camara.position.z
+    );
+    luzDirecional.target.updateMatrixWorld();
 
     // --- MAIN RENDER ---
     renderer.setScissorTest(false);

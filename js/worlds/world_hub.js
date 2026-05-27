@@ -34,7 +34,7 @@ export function buildHub(scene) {
     function createWall(w, h, d, x, y, z, mat) {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
         mesh.position.set(x, y, z);
-        mesh.receiveShadow = mesh.castShadow = true;
+        mesh.castShadow = false; mesh.receiveShadow = true;
         return mesh;
     }
     function addWall(w, h, d, x, y, z, mat) {

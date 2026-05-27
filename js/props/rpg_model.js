@@ -1,6 +1,14 @@
 /**
  * props/rpg_model.js — Modelo 3D do lança-mísseis sci-fi (construído com primitivas Three.js).
  *
+ * ── REQUISITO 1: Construção de objetos 3D com primitivas básicas ─────────────
+ *   Utiliza APENAS materiais nativos (MeshStandardMaterial) sem texturas externas.
+ *   Todas as geometrias são primitivas Three.js:
+ *     CylinderGeometry × 4  → corpo, tampa, anel exterior (boca), parafusos
+ *     BoxGeometry      × 3  → calha superior, punho, ventilações laterais
+ *     TorusGeometry    × 2  → anel da boca, anel brilhante
+ *     SphereGeometry   × 1  → esfera de plasma (emissiva)
+ *
  * Usado em dois contextos:
  *   - Pickup no mapa (world_level1.js) — posicionado no mundo
  *   - Modelo de câmara em 1ª pessoa (app.js / deathmatch) — adicionado à câmara

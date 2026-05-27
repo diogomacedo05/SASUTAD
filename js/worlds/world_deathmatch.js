@@ -45,7 +45,7 @@ export function buildDeathmatch(scene) {
     function addWall(w, h, d, x, y, z, mat = matWall) {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
         mesh.position.set(x, y, z);
-        mesh.receiveShadow = mesh.castShadow = true;
+        mesh.castShadow = false; mesh.receiveShadow = true;
         worldGroup.add(mesh); colliders.push(mesh);
     }
     function createFloor(w, d, x, y, z, mat = matFloor) {
@@ -132,7 +132,7 @@ export function buildDeathmatch(scene) {
         // Inclinar ligeiramente as rampas norte/sul
         if (rx === dmX && rz < dmZ) ramp.rotation.x = Math.PI / 12;
         if (rx === dmX && rz > dmZ) ramp.rotation.x = -Math.PI / 12;
-        ramp.castShadow = ramp.receiveShadow = true;
+        ramp.castShadow = false; ramp.receiveShadow = true;
         worldGroup.add(ramp); colliders.push(ramp);
     }
 
