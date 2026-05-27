@@ -495,6 +495,7 @@ let bossRobotPhase2Enemies = [];        // inimigos invocados na fase 2 do robot
 let returnTriggerRef = null;  // trigger de regresso à superfície (sala secreta subterrânea)
 let torchTriggerRef = null;  // hitbox da tocha da spawn room → teleporte backrooms
 let torchLights = [];  // { light, baseIntensity, flameMesh?, emberMesh?, iFlame?, iEmber?, idx?, flameWX?, flameWY?, flameWZ?, rotY? }
+let torchesEnabled = true; // estado persistente do toggle de tochas (sincronizado com guiParams['Tochas'])
 // _flickerFrame removido — flickering desativado para FPS estável
 // Object3D reutilizável para compor matrizes de InstancedMesh de chamas (evita alloc por frame)
 const _flameDummy    = new THREE.Object3D();
@@ -532,10 +533,13 @@ const worldManager = new WorldManager(cena);
 // Configuração do Fog of War por mapa — worldSize cobre toda a área jogável,
 // centerX/centerZ é o centro geográfico do mapa, revealRadius em píxeis do canvas.
 const FOG_MAP_CONFIG = {
-    hub:        { worldSize: 340, centerX: -100, centerZ:  30, revealRadius:  65 },
-    story:      { worldSize: 380, centerX:  150, centerZ: -65, revealRadius:  60 },
-    level3:     { worldSize: 560, centerX:    0, centerZ:-230, revealRadius:  55 },
-    deathmatch: { worldSize: 200, centerX:    0, centerZ:   0, revealRadius:  80 },
+    hub:        { worldSize: 340, centerX: -100, centerZ:   30, revealRadius:  65 },
+    story:      { worldSize: 380, centerX:  150, centerZ:  -65, revealRadius:  60 },
+    // Nível 2: arena (Z:34→-24), lava (Z:-24→-84), sala de escadas (Z:-84→-145),
+    // backrooms (Z:-180→-370), portal de regresso (Z:-260). Centro ≈ (140, -168).
+    level2:     { worldSize: 440, centerX:  140, centerZ: -168, revealRadius:  60 },
+    level3:     { worldSize: 560, centerX:    0, centerZ: -230, revealRadius:  55 },
+    deathmatch: { worldSize: 200, centerX:    0, centerZ:    0, revealRadius:  80 },
 };
 
 // Drops soltos na cena (munições, armas). Declarado antes de carregarMapa
@@ -621,13 +625,42 @@ function carregarMapa(mapId) {
     if (data.objetosAnimados) {
         objetosAnimados.push(...data.objetosAnimados);
 
-        // Ícones no minimap para pickups do mapa story
+        // Ícones no minimap para pickups do mapa story (nível 1 + nível 2 juntos)
         // Ordem de objetosAnimados: [0]=weapon(RPG), [1]=ammoRPG, [2]=ammoShotgun
         if (mapId === 'story') {
             const picks = data.objetosAnimados;
             if (picks[0]?.position) markerWeapon = createMinimapIcon(picks[0].position.x, picks[0].position.z, 'weapon');
             if (picks[1]?.position) markerAmmoRPG = createMinimapIcon(picks[1].position.x, picks[1].position.z, 'ammo_rpg');
             if (picks[2]?.position) markerAmmoSG = createMinimapIcon(picks[2].position.x, picks[2].position.z, 'ammo_sg');
+            // Nível 2 é carregado dentro do mapa 'story' (worldManager combina os dois)
+            if (data.layout?.breakableCrates) {
+                for (const crate of data.layout.breakableCrates) {
+                    createMinimapIcon(crate.px, crate.pz, 'ammo_sg');
+                }
+            }
+            if (data.layout?.lavaHealthPickups) {
+                for (const hp of data.layout.lavaHealthPickups) {
+                    if (hp.mesh?.position) createMinimapIcon(hp.mesh.position.x, hp.mesh.position.z, 'medkit');
+                }
+            }
+            if (data.layout?.returnTrigger?.position) {
+                createMinimapIcon(data.layout.returnTrigger.position.x, data.layout.returnTrigger.position.z, 'portal');
+            }
+        }
+
+        // ── Ícones no minimap para o nível 3 ────────────────────────────────────
+        if (mapId === 'level3') {
+            // Arma: Blaster (objetosAnimados[0] = blasterPickupGroup)
+            const blasterGroup = data.objetosAnimados?.find(o => o?.userData?.isBlasterPickup);
+            if (blasterGroup?.position) {
+                markerWeapon = createMinimapIcon(blasterGroup.position.x, blasterGroup.position.z, 'weapon');
+            }
+            // Caixas destruíveis → ícone laranja (munição potencial)
+            if (data.layout?.breakableCrates) {
+                for (const crate of data.layout.breakableCrates) {
+                    createMinimapIcon(crate.px, crate.pz, 'ammo_sg');
+                }
+            }
         }
     }
     if (data.colliders) colliders.push(...data.colliders);
@@ -664,7 +697,21 @@ function carregarMapa(mapId) {
         if (bossRobotModelGLTF) bossRobot.setModel(bossRobotModelGLTF);
     }
     
-    if (data.torchLights) torchLights.push(...data.torchLights);
+    if (data.torchLights) {
+        torchLights.push(...data.torchLights);
+        // Aplicar o estado atual do toggle de tochas às novas tochas carregadas
+        // (garante persistência do estado entre transições de nível)
+        if (!torchesEnabled) {
+            const _seen = new Set();
+            data.torchLights.forEach(t => {
+                if (t.light) t.light.visible = false;
+                if (t.flameMesh) t.flameMesh.visible = false;
+                if (t.emberMesh) t.emberMesh.visible = false;
+                if (t.iFlame && !_seen.has(t.iFlame)) { t.iFlame.visible = false; _seen.add(t.iFlame); }
+                if (t.iEmber && !_seen.has(t.iEmber)) { t.iEmber.visible = false; _seen.add(t.iEmber); }
+            });
+        }
+    }
     if (data.layout) layout = data.layout;
 
     // ── Boss Gnome (Sala 5, Nível 3) ─────────────────────────────────────────
@@ -1366,7 +1413,6 @@ function avancarSala() {
             municaoShotgun = 50;
             municaoRPG = 20;
             if (weaponPickupModel) weaponPickupModel.visible = false;
-            removeMinimapIcon(markerWeapon); markerWeapon = null;
             trocarArma(1);
         } else {
             // Portal normal nível 2 → Deathmatch (pit room)
@@ -1472,7 +1518,6 @@ window.startLevel = function (level) {
         _unlockRPG();
         // Garantir que o pickup do blaster está visível (pedestal no nível 3)
         if (ammoBlasterModel) ammoBlasterModel.visible = true;
-        removeMinimapIcon(markerWeapon); markerWeapon = null;
         trocarArma(1);
     } else if (level === 4) {
         carregarMapa('deathmatch');
@@ -1677,39 +1722,39 @@ function criarDropBlaster(x, z) {
     // Corpo: textura importada + metal azul
     const matBody = new THREE.MeshStandardMaterial({
         map: texPanel,
-        color: 0x2244aa,        // COR DO CORPO (azul metálico) ← alterar aqui
+        color: 0x66aaff,        // COR DO CORPO (azul claro) ← alterar aqui
         metalness: 0.85,        // 0 = plástico, 1 = espelho metálico
         roughness: 0.25,
     });
     // Núcleo de energia: emissivo ciano
     const matCore = new THREE.MeshStandardMaterial({
-        color:             0x00ffee,                    // COR DO NÚCLEO ← alterar aqui
-        emissive:          new THREE.Color(0x00ccdd),   // COR DO BRILHO ← alterar aqui
-        emissiveIntensity: 2.5,   // INTENSIDADE DO BRILHO DO NÚCLEO ← aumentar/diminuir
+        color:             0xaaffff,                    // COR DO NÚCLEO ← alterar aqui
+        emissive:          new THREE.Color(0x00eeff),   // COR DO BRILHO ← alterar aqui
+        emissiveIntensity: 3.0,   // INTENSIDADE DO BRILHO DO NÚCLEO ← aumentar/diminuir
         roughness: 0.05, metalness: 0.9,
         transparent: true, opacity: 0.92,
     });
     // Anel metálico de contenção
     const matRing = new THREE.MeshStandardMaterial({
-        color: 0x111122,        // COR DO ANEL METÁLICO ← alterar aqui
+        color: 0x88aadd,        // COR DO ANEL METÁLICO ← alterar aqui
         metalness: 0.95, roughness: 0.1,
     });
     // Conector de alimentação (amarelo/dourado)
     const matConnector = new THREE.MeshStandardMaterial({
-        color:             0xffcc00,                    // COR DO CONECTOR ← alterar aqui
-        emissive:          new THREE.Color(0xff8800),   // COR DO BRILHO DO CONECTOR ← alterar aqui
-        emissiveIntensity: 1.2, metalness: 0.7, roughness: 0.3,
+        color:             0xffee55,                    // COR DO CONECTOR ← alterar aqui
+        emissive:          new THREE.Color(0xffcc00),   // COR DO BRILHO DO CONECTOR ← alterar aqui
+        emissiveIntensity: 1.8, metalness: 0.7, roughness: 0.3,
     });
-    // Tampa (metal escuro fosco)
+    // Tampa (metal azul claro)
     const matCap = new THREE.MeshStandardMaterial({
-        color: 0x333355,        // COR DAS TAMPAS ← alterar aqui
+        color: 0x99aacc,        // COR DAS TAMPAS ← alterar aqui
         metalness: 0.6, roughness: 0.6,
     });
-    // Aviso de perigo (vermelho emissivo)
+    // Aviso de perigo (laranja brilhante)
     const matWarn = new THREE.MeshStandardMaterial({
-        color:             0xff4400,                    // COR DO PAINEL DE AVISO ← alterar aqui
-        emissive:          new THREE.Color(0xff2200),
-        emissiveIntensity: 1.8,
+        color:             0xff7733,                    // COR DO PAINEL DE AVISO ← alterar aqui
+        emissive:          new THREE.Color(0xff4400),
+        emissiveIntensity: 2.2,
         side: THREE.DoubleSide, transparent: true, opacity: 0.85,
     });
 
@@ -2884,6 +2929,24 @@ settingsFog.addEventListener('input', (e) => {
     settingsFogVal.textContent = v.toFixed(3);
 });
 
+// Toggle de tochas no painel de Settings
+// Sincronizado com o guiParams['Tochas'] do painel admin para consistência
+const settingsTorches = document.getElementById('settings-torches');
+settingsTorches.addEventListener('change', (e) => {
+    const v = e.target.checked;
+    torchesEnabled = v;
+    guiParams['Tochas'] = v;
+    // Aplicar a todas as tochas da cena atual
+    const _seen = new Set();
+    torchLights.forEach(t => {
+        if (t.light) t.light.visible = v;
+        if (t.flameMesh) t.flameMesh.visible = v;
+        if (t.emberMesh) t.emberMesh.visible = v;
+        if (t.iFlame && !_seen.has(t.iFlame)) { t.iFlame.visible = v; _seen.add(t.iFlame); }
+        if (t.iEmber && !_seen.has(t.iEmber)) { t.iEmber.visible = v; _seen.add(t.iEmber); }
+    });
+});
+
 // Init volumes
 listener.setMasterVolume(parseFloat(volMaster.value));
 musicaMenu.setVolume(parseFloat(volMusic.value));
@@ -3011,6 +3074,7 @@ fIlum.add(guiParams, 'Luz Ambiente').onChange(v => luzAmbiente.visible = v);
 fIlum.add(guiParams, 'Luz Direcional').onChange(v => luzDirecional.visible = v);
 fIlum.add(guiParams, 'Luzes de Ponto').onChange(v => { luzPonto1.visible = v; luzPonto2.visible = v; });
 fIlum.add(guiParams, 'Tochas').onChange(v => {
+    torchesEnabled = v; // sincronizar com a variável persistente
     const _seen = new Set();
     torchLights.forEach(t => {
         if (t.light) t.light.visible = v;
@@ -3575,6 +3639,7 @@ function loop() {
                 ammoBlasterModel.userData.active = false;
                 ammoBlasterModel.visible = false;
                 if (ammoBlasterModel.parent) ammoBlasterModel.parent.remove(ammoBlasterModel);
+                removeMinimapIcon(markerWeapon); markerWeapon = null; // remove ícone do minimap ao apanhar
                 if (municaoBlaster > 0) {
                     // Jogador já tem a arma — só recarregar munição (não forçar troca)
                     municaoBlaster = Math.min(municaoBlaster + 50, 200);
@@ -3899,7 +3964,8 @@ function loop() {
     // Estrutura hierárquica: a lâmina (filho) herda a rotação do grupo pai (pivot no teto).
     pendulumHitCooldown -= delta;
     for (const pg of pendulums) {
-        pg.rotation.z = Math.sin(t * pg.userData.freq + pg.userData.phase) * pg.userData.amplitude;
+        // Oscila no eixo X (frente/trás ao longo do corredor) para não clippar nas paredes laterais
+        pg.rotation.x = Math.sin(t * pg.userData.freq + pg.userData.phase) * pg.userData.amplitude;
         if (jogoIniciado && isLocked && pendulumHitCooldown <= 0) {
             const bladePos = new THREE.Vector3();
             pg.userData.blade.getWorldPosition(bladePos);
