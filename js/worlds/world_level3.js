@@ -148,7 +148,7 @@ export function buildLevel3(scene) {
         g2.position.set(0, -rodLen, 0); pivotGroup.add(g2);
         
         _getTarget().add(pivotGroup);
-        pivotGroup.userData = { freq, phase, amplitude, blade: g1 };
+        pivotGroup.userData = { freq, phase, amplitude, blade: g1, swingAxis: 'z' }; // eixo Z = lado a lado (sala aberta)
         return pivotGroup;
     }
 

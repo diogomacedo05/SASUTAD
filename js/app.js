@@ -4266,8 +4266,11 @@ function loop() {
     // Estrutura hierárquica: a lâmina (filho) herda a rotação do grupo pai (pivot no teto).
     pendulumHitCooldown -= delta;
     for (const pg of pendulums) {
-        // Oscila no eixo X (frente/trás ao longo do corredor) para não clippar nas paredes laterais
-        pg.rotation.x = Math.sin(t * pg.userData.freq + pg.userData.phase) * pg.userData.amplitude;
+        // Eixo de oscilação definido por swingAxis no userData:
+        //   'x' → frente/trás (nível 1 — corredor estreito, evita clippar paredes laterais)
+        //   'z' → lado a lado (nível 3 — sala aberta, pêndulo varre lateralmente)
+        const swingAxis = pg.userData.swingAxis || 'z';
+        pg.rotation[swingAxis] = Math.sin(t * pg.userData.freq + pg.userData.phase) * pg.userData.amplitude;
         if (jogoIniciado && isLocked && pendulumHitCooldown <= 0) {
             const bladePos = new THREE.Vector3();
             pg.userData.blade.getWorldPosition(bladePos);

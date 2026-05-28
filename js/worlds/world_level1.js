@@ -130,7 +130,7 @@ export function buildLevel1(scene) {
         }
 
         worldGroup.add(pivotGroup);
-        pivotGroup.userData = { freq, phase, amplitude, blade };
+        pivotGroup.userData = { freq, phase, amplitude, blade, swingAxis: 'x' }; // eixo X = frente/trás (corredor estreito)
         return pivotGroup;
     }
 
